@@ -13,6 +13,7 @@
   import JavaCard from "./organisms/JavaCard.svelte";
   import { java, javaLabel } from "./lib/java.svelte";
   import SideView from "./organisms/SideView.svelte";
+  import SearchEverywhere from "./organisms/SearchEverywhere.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
   import { app } from "./lib/state.svelte";
@@ -26,8 +27,21 @@
 
   /** App-wide keys. Ctrl B folds the sidebar (also by the physical key, for a Thai layout), Ctrl J the bottom panel, Ctrl , Settings.
    *  The keymaps (VS Code / IntelliJ / own, lane L8) will replace this list. */
+  let lastShift = 0;
   function onkeydown(e: KeyboardEvent) {
+    // Shift Shift (two quick presses of Shift alone) = search everywhere
+    if (e.key === "Shift") {
+      if (!e.repeat) { const now = Date.now(); if (lastShift && now - lastShift < 400) { lastShift = 0; app.palette = "all"; } else lastShift = now; }
+    } else lastShift = 0;
     if (handleZoomKey(e)) { e.preventDefault(); return; }
+    if (matches(e, "Mod+K")) { e.preventDefault(); app.palette = "all"; return; }
+    if (matches(e, "Mod+P")) { e.preventDefault(); app.palette = "files"; return; }
+    if (matches(e, "Mod+Shift+P")) { e.preventDefault(); app.palette = "commands"; return; }
+    if (matches(e, "Mod+T")) { e.preventDefault(); app.palette = "symbols"; return; }
+    if (matches(e, "Mod+Shift+F")) { e.preventDefault(); app.showSearch(false); return; }
+    if (matches(e, "Mod+Shift+H")) { e.preventDefault(); app.showSearch(true); return; }
+    if (matches(e, "Mod+F")) { e.preventDefault(); app.openFind("find"); return; }
+    if (matches(e, "Mod+H")) { e.preventDefault(); app.openFind("replace"); return; }
     if (isSidebarKey(e)) { e.preventDefault(); layout.toggleSidebar(); return; }
     if (matches(e, "Mod+J")) { e.preventDefault(); app.bottom = app.bottom ? null : "problems"; }
     else if (matches(e, "Mod+,")) { e.preventDefault(); app.page = "settings"; }
@@ -40,9 +54,10 @@
 <Tooltip />
 {#if java.open}<JavaCard />{/if}
 <ContextMenu />
+{#if app.palette}<SearchEverywhere />{/if}
 
 <div class="frame">
-  <TitleBar {layout} appName={t("app.name")} brandHref="">
+  <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>

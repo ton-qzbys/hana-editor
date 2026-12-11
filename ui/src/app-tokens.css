@@ -7,6 +7,8 @@
   --w-right-panel: 380px;
   /* the Java card above the status bar */
   --w-java-card: 480px;
+  --w-find-field: 420px;
+  --w-review: 720px;
   --h-bottom-panel: 240px;
   --h-bottom-panel-min: 120px;
   --h-editor-tab: 40px;

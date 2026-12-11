@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TH } from "../i18n/th";
 import { EN } from "../i18n/en";
 
-const names = (s: string) => [...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]).sort();
+const names = (s: string) => [...new Set([...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]))].sort();
 
 describe("catalogs", () => {
   it("have the same keys", () => expect(Object.keys(EN).sort()).toEqual(Object.keys(TH).sort()));

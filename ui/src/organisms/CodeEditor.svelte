@@ -5,7 +5,8 @@
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
   import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
   import { closeBrackets, closeBracketsKeymap, autocompletion } from "@codemirror/autocomplete";
-  import { searchKeymap } from "@codemirror/search";
+  import { search as cmSearch, openSearchPanel } from "@codemirror/search";
+  import { editorRef } from "../lib/editorView";
   import { app, type OpenFile } from "../lib/state.svelte";
   import { langOf } from "../lib/files";
   import { languageExtension } from "../lib/editorLang";
@@ -17,13 +18,18 @@
    *  from the language helper, L5 gutter marks, L6 ghost text and Harness hunks. */
   let host: HTMLDivElement | undefined = $state();
   let view: EditorView | undefined;
-  const states = new Map<string, EditorState>();
+  /** The state of each file we left, with the content object it was made from (a file read again after a project replace starts fresh). */
+  const states = new Map<string, { state: EditorState; content: OpenFile["content"] }>();
+  let currentContent: OpenFile["content"] | undefined;
 
   function extensions(file: OpenFile): Extension[] {
     return [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
-      autocompletion(), indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      autocompletion(),
+      // the find bar is our own (FindBar.svelte); CodeMirror only keeps the query and paints the matches, in a panel that has no size
+      cmSearch({ createPanel: () => ({ dom: document.createElement("div") }) }),
+      indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       languageExtension(langOf(file.name)), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {
         const f = app.openFiles.find((x) => x.path === file.path);
@@ -42,12 +48,29 @@
     const file = app.current;
     if (!host) return;
     // keep the editor state of the file we leave (undo history, cursor), then show the one in front
-    if (view && currentPath) states.set(currentPath, view.state);
-    if (!file) { view?.destroy(); view = undefined; currentPath = ""; return; }
-    const state = states.get(file.path) ?? EditorState.create({ doc: file.text, extensions: extensions(file) });
+    if (view && currentPath && currentContent) states.set(currentPath, { state: view.state, content: currentContent });
+    if (!file) { view?.destroy(); view = undefined; editorRef.view = undefined; currentPath = ""; return; }
+    const kept = states.get(file.path);
+    const state = kept && kept.content === file.content ? kept.state : EditorState.create({ doc: file.text, extensions: extensions(file) });
     if (!view) view = new EditorView({ state, parent: host });
     else view.setState(state);
+    editorRef.view = view;
+    openSearchPanel(view);
     currentPath = file.path;
+    currentContent = file.content;
+  });
+
+  // "open at line": once the file is in front, the cursor goes to the line and the line scrolls to the middle
+  let lastJump = 0;
+  $effect(() => {
+    const j = app.jump;
+    if (!j || j.n === lastJump || !view || app.current?.path !== j.path || currentPath !== j.path) return;
+    lastJump = j.n;
+    const doc = view.state.doc;
+    const line = doc.line(Math.max(1, Math.min(doc.lines, j.line)));
+    const pos = Math.min(line.to, line.from + Math.max(0, j.col - 1));
+    view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+    view.focus();
   });
   onDestroy(() => view?.destroy());
 </script>
@@ -57,4 +80,6 @@
 <style>
   .code { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .code :global(.cm-editor) { height: 100%; }
+  /* the search panel CodeMirror keeps open to paint matches has no size and no border */
+  .code :global(.cm-panels) { display: none; }
 </style>
