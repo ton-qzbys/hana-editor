@@ -1,5 +1,8 @@
 /** Thai catalog of Hana Editor. Tech terms (Java, Gradle, Git, Spring Boot, JDK, Lombok) stay English. English: `en.ts` has the same keys. */
+import { MCP_TH } from "./parts/mcp.th";
+
 export const TH = {
+  ...MCP_TH,
   "app.name": "Hana Editor",
   "app.mock": "ข้อมูลตัวอย่าง (ไม่ใช่โปรเจกต์จริง)",
   "nav.explorer": "ไฟล์ในโปรเจกต์",
@@ -106,6 +109,12 @@ export const TH = {
   "engine.linkBad": "ลิงก์นี้ Hana Editor อ่านไม่เข้าใจ",
   "engine.linkNewer": "ลิงก์นี้มาจากแอปรุ่นใหม่กว่า ให้อัปเดต Hana Editor",
   "engine.linkUnknownFolder": "ไฟล์นี้ไม่ได้อยู่ในโฟลเดอร์ที่ Hana Editor รู้จัก ให้เปิดโฟลเดอร์ก่อน",
+  "engine.alreadyExists": "มีไฟล์หรือโฟลเดอร์ชื่อนี้อยู่แล้ว",
+  "engine.isFolder": "นี่คือโฟลเดอร์ ไม่ใช่ไฟล์",
+  "engine.fileTooBig": "ไฟล์นี้ใหญ่เกินกว่าจะเปิดที่นี่ (เกิน 64 MB)",
+  "engine.binaryFile": "นี่ไม่ใช่ไฟล์ข้อความ Hana Editor จึงไม่เปิด",
+  "engine.noRight": "Hana Editor ไม่มีสิทธิ์แก้ไฟล์นี้",
+  "engine.fileFailed": "อ่านหรือเขียนไฟล์ไม่สำเร็จ",
   "engine.lsp.noHelper": "ไฟล์ชนิดนี้ยังไม่มีตัวช่วยภาษา",
   "engine.lsp.lightMode": "เปิดโหมดเบาอยู่ ตัวช่วย Java จึงปิด",
   "engine.lsp.nodeMissing": "ยังไม่ได้ติดตั้ง Node.js ตัวช่วย TypeScript จึงเริ่มไม่ได้",

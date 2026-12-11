@@ -10,9 +10,12 @@ use crate::l7::{self, L7};
 use crate::links;
 use crate::lsp::{self, Lsp};
 use crate::mcp::KeyStore;
+use crate::project::{self, Project};
 use crate::search::{self, Search};
 use crate::secrets::{KeyringSecrets, Secrets};
 use crate::settings;
+use crate::textio;
+use crate::watch::{Emitter, Watch};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +28,12 @@ pub struct Core {
     root: Mutex<Option<PathBuf>>,
     /// L2: file index, text search, replace.
     pub search: Search,
+    /// L1: the open folder (path rules, tree, files) and its watcher.
+    project: Mutex<Option<Project>>,
+    watch: Mutex<Option<Watch>>,
+    emitter: Mutex<Option<Emitter>>,
+    /// Set by the watcher when files were created, deleted or renamed; the next command drops the file index first.
+    tree_dirty: Arc<AtomicBool>,
     pub l4: L4,
     pub lsp: Lsp,
     /// The folders the Editor knows (`set_root` adds the open one; the recent list is added by L1): a `hanaeditor://` link and a
@@ -38,6 +47,10 @@ pub struct Core {
     pub harness: Harness,
     /// L7: the AI server and the state the window publishes.
     pub l7: L7,
+}
+
+fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, EditorError> {
+    args[key].as_str().ok_or_else(|| EditorError::Internal(format!("missing argument: {key}")))
 }
 
 impl Core {
@@ -65,6 +78,10 @@ impl Core {
             data_dir,
             root: Mutex::new(None),
             search: Search::default(),
+            project: Mutex::new(None),
+            watch: Mutex::new(None),
+            emitter: Mutex::new(None),
+            tree_dirty: Arc::new(AtomicBool::new(false)),
             l4,
             lsp,
             l7,
@@ -90,6 +107,88 @@ impl Core {
         self.set_project_root(root.clone());
         *self.root.lock().unwrap() = root;
         self.search.invalidate();
+    }
+
+    /// Run `f` on the open project, or answer `engine.noProject`.
+    fn with_project<T>(&self, f: impl FnOnce(&Project) -> Result<T, EditorError>) -> Result<T, EditorError> {
+        match self.project.lock().unwrap().as_ref() {
+            Some(p) => f(p),
+            None => Err(EditorError::NotFound("engine.noProject".into())),
+        }
+    }
+
+    fn open_folder(&self, path: &str) -> Result<Value, EditorError> {
+        let p = Project::open(path)?;
+        let info = p.info();
+        project::remember(&self.data_dir, &info)?;
+        // the old watcher stops first; the new one starts only if there is somewhere to send events
+        *self.watch.lock().unwrap() = None;
+        if let Some(emit) = self.emitter.lock().unwrap().clone() {
+            let dirty = self.tree_dirty.clone();
+            let wrapped: Emitter = Arc::new(move |name, v| {
+                if name == "file_changed" && v["kind"] != "modified" {
+                    dirty.store(true, Ordering::Relaxed);
+                }
+                emit(name, v);
+            });
+            *self.watch.lock().unwrap() = Watch::start(&p.root, wrapped).ok();
+        }
+        self.set_root(Some(p.root.clone()));
+        *self.project.lock().unwrap() = Some(p);
+        Ok(json!(info))
+    }
+
+    fn close_folder(&self) {
+        *self.watch.lock().unwrap() = None;
+        *self.project.lock().unwrap() = None;
+        self.set_root(None);
+    }
+
+    /// The commands of lane L1 (folder, tree, files).
+    fn handle_files(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
+        match command {
+            "open_folder" => self.open_folder(arg_str(args, "path")?),
+            "close_folder" => {
+                self.close_folder();
+                Ok(Value::Null)
+            }
+            "recent_projects" => Ok(json!(project::load_recent(&self.data_dir))),
+            "forget_recent" => project::forget(&self.data_dir, arg_str(args, "path")?).map(|_| Value::Null),
+            "list_dir" => self.with_project(|p| p.list_dir(arg_str(args, "path")?)).map(|v| json!(v)),
+            "read_file" => self
+                .with_project(|p| {
+                    let (abs, rel) = p.resolve(arg_str(args, "path")?)?;
+                    textio::read(&abs, &rel)
+                })
+                .map(|v| json!(v)),
+            "save_file" => self
+                .with_project(|p| {
+                    let (abs, rel) = p.resolve(arg_str(args, "path")?)?;
+                    textio::write(&abs, &rel, arg_str(args, "text")?, arg_str(args, "encoding")?, arg_str(args, "lineEnding")?)
+                })
+                .map(|_| Value::Null),
+            "create_entry" => {
+                let r = self.with_project(|p| p.create_entry(arg_str(args, "path")?, args["isDir"].as_bool().unwrap_or(false)));
+                self.files_changed();
+                r.map(|_| Value::Null)
+            }
+            "rename_entry" => {
+                let r = self.with_project(|p| p.rename_entry(arg_str(args, "from")?, arg_str(args, "to")?));
+                self.files_changed();
+                r.map(|_| Value::Null)
+            }
+            "delete_entry" => {
+                let r = self.with_project(|p| p.delete_entry(&self.data_dir, arg_str(args, "path")?));
+                self.files_changed();
+                r.map(|t| json!(t))
+            }
+            "undo_delete" => {
+                let r = self.with_project(|p| p.undo_delete(&self.data_dir, arg_str(args, "token")?));
+                self.files_changed();
+                r.map(|_| Value::Null)
+            }
+            _ => Err(EditorError::Internal(format!("unknown command: {command}"))),
+        }
     }
 
     /// A file or folder was created, deleted or renamed (the watcher of lane L1 calls this): the file index is walked again.
@@ -145,6 +244,7 @@ impl Core {
 
     /// Where the core sends events (`index_progress`, `run_output` ...): the shell emits them to the window.
     pub fn set_event_sink(&self, sink: EventSink) {
+        *self.emitter.lock().unwrap() = Some(sink.clone());
         self.l7.set_emit(sink.clone());
         self.lsp.set_event_sink(sink.clone());
         self.search.set_emitter(sink.clone());
@@ -170,6 +270,10 @@ impl Core {
     }
 
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
+        // files came or went outside the editor: the next search builds its index again
+        if self.tree_dirty.swap(false, Ordering::Relaxed) {
+            self.files_changed();
+        }
         let path = settings::settings_path(&self.data_dir);
         match command {
             "app_info" => Ok(json!(contract::app_info(&self.data_dir.to_string_lossy()))),
@@ -199,6 +303,8 @@ impl Core {
                 self.ui_ready.store(true, Ordering::SeqCst);
                 Ok(json!(self.inbox.take().iter().map(|l| links::parse(l, &self.known)).collect::<Vec<_>>()))
             }
+            "open_folder" | "close_folder" | "recent_projects" | "forget_recent" | "list_dir" | "read_file" | "save_file"
+            | "create_entry" | "rename_entry" | "delete_entry" | "undo_delete" => self.handle_files(command, args),
             "list_commands" => Ok(json!(search::list_commands())),
             "search_files" | "search_text" | "cancel_search" | "replace_preview" | "replace_apply" | "undo_replace" | "search_symbols" => {
                 self.handle_search(command, args)
@@ -268,10 +374,40 @@ mod tests {
                 && !lsp::command_names().contains(c)
                 && contract::lane_of(c) != Some("L2")
                 && contract::lane_of(c) != Some("L6")
+                && contract::lane_of(c) != Some("L1")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));
+    }
+
+    #[test]
+    fn l1_commands_work_end_to_end_inside_one_folder() {
+        let c = core("l1");
+        let root = c.data_dir.join("proj");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/A.java"), "class A {}\r\n").unwrap();
+        // no folder open yet
+        assert_eq!(c.handle("list_dir", &json!({ "path": "" })), Err(EditorError::NotFound("engine.noProject".into())));
+        let info = c.handle("open_folder", &json!({ "path": root.to_str().unwrap() })).unwrap();
+        assert_eq!(info["name"], "proj");
+        assert_eq!(c.handle("recent_projects", &json!({})).unwrap()[0]["name"], "proj");
+        assert_eq!(c.handle("list_dir", &json!({ "path": "src" })).unwrap()[0]["path"], "src/A.java");
+        let f = c.handle("read_file", &json!({ "path": "src/A.java" })).unwrap();
+        assert_eq!((f["text"].as_str(), f["line_ending"].as_str()), (Some("class A {}\n"), Some("CRLF")));
+        c.handle("save_file", &json!({ "path": "src/A.java", "text": "class B {}\n", "encoding": "UTF-8", "lineEnding": "CRLF" })).unwrap();
+        assert_eq!(std::fs::read(root.join("src/A.java")).unwrap(), b"class B {}\r\n");
+        assert_eq!(c.handle("read_file", &json!({ "path": "../x" })), Err(EditorError::NotFound("engine.outsideProject".into())));
+        let token = c.handle("delete_entry", &json!({ "path": "src" })).unwrap();
+        assert!(!root.join("src").exists());
+        c.handle("undo_delete", &json!({ "token": token })).unwrap();
+        assert!(root.join("src/A.java").exists());
+        // the same folder is the root of search and Java
+        assert_eq!(c.root().unwrap(), std::fs::canonicalize(&root).unwrap());
+        c.handle("close_folder", &json!({})).unwrap();
+        assert!(c.handle("read_file", &json!({ "path": "src/A.java" })).is_err());
+        assert!(c.root().is_err());
+        let _ = std::fs::remove_dir_all(&c.data_dir);
     }
 
     #[test]
