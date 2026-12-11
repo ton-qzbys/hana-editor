@@ -1,6 +1,7 @@
-import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ProjectInfo, Settings } from "../contract";
+import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, OpenLink, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+import { harnessMock } from "./harness";
 
 const SETTINGS_KEY = "editor.mock.settings";
 
@@ -32,6 +33,10 @@ export function createMockApi(): Api {
     listeners.set(name, set);
     return Promise.resolve(() => set.delete(handler as (p: never) => void));
   };
+  const emit = (name: string, payload: unknown) => listeners.get(name as EventName)?.forEach((h) => (h as (p: unknown) => void)(payload));
+  const pendingLinks: OpenLink[] = [];
+  // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error })
+  (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => { pendingLinks.push({ path: null, line: null, col: null, error: null, ...l }); emit("link_open", pendingLinks[pendingLinks.length - 1]); };
   const saved = (): Settings => {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
   };
@@ -51,7 +56,6 @@ export function createMockApi(): Api {
     },
     saveFile: async () => {},
     listProblems: async () => [],
-    harnessStatus: async () => ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
       { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
       { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
@@ -61,7 +65,7 @@ export function createMockApi(): Api {
       { what: "helper", java: "17", ok: true }, { what: "run", java: "17", ok: true }, { what: "gradle", java: "17", ok: true }, { what: "terminal", java: "17", ok: true }, { what: "outside_terminal", java: "11", ok: false },
     ] }),
     checkUpdate: async () => ({ kind: "none", version: null }),
-    takeOpenLinks: async () => [],
+    ...harnessMock(emit, pendingLinks),
   };
   return new Proxy(base as Api, {
     get(target, prop: string) {

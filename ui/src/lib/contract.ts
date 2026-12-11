@@ -66,6 +66,9 @@ export const COMMANDS = [
   "harness_changes",
   "decide_hunk",
   "take_open_links",
+  "harness_set_key",
+  "harness_forget_key",
+  "harness_threads",
   "mcp_status",
   "mcp_set_enabled",
   "mcp_new_key",
@@ -161,6 +164,9 @@ export const ARGS: Record<Command, readonly string[]> = {
   harness_changes: ["threadId"],
   decide_hunk: ["threadId", "hunkId", "accept"],
   take_open_links: [],
+  harness_set_key: ["key"],
+  harness_forget_key: [],
+  harness_threads: ["path"],
   mcp_status: [],
   mcp_set_enabled: ["enabled"],
   mcp_new_key: [],
@@ -463,6 +469,21 @@ export interface HarnessStatus {
   chat_model: string | null;
   completion_model: string | null;
   used_today: string | null;
+  /** A Harness key (`hhk_`) is saved in the credential store. */
+  key_set: boolean;
+  /** When not running: the words key why (`engine.harnessNoKey`, `...NotRunning`, `...Unauthorized`, `...Off`). */
+  reason: string | null;
+  version: string | null;
+}
+
+/** A Harness thread whose project folder or worktree holds the open folder. `status`: working | waiting | done | failed | stopped. */
+export interface HarnessThread {
+  id: string;
+  title: string;
+  status: string;
+  project: string;
+  worktree: string | null;
+  updated: string;
 }
 
 /** `kind`: "file" | "selection". */
@@ -521,6 +542,8 @@ export interface OpenLink {
   path: string | null;
   line: number | null;
   col: number | null;
+  /** A words key (`engine.linkBad`, `engine.linkNewer`, `engine.linkUnknownFolder`) when the link cannot be opened. */
+  error: string | null;
 }
 
 export interface McpStatus {
@@ -593,6 +616,8 @@ export interface AiChatChunk {
   session_id: string;
   text: string;
   done: boolean;
+  /** A words key when the answer ended with an error. */
+  error: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -693,6 +718,9 @@ export interface Api {
   harnessChanges(threadId: string): Promise<HarnessChanges>;
   decideHunk(threadId: string, hunkId: string, accept: boolean): Promise<void>;
   takeOpenLinks(): Promise<OpenLink[]>;
+  harnessSetKey(key: string): Promise<HarnessStatus>;
+  harnessForgetKey(): Promise<void>;
+  harnessThreads(path: string): Promise<HarnessThread[]>;
   mcpStatus(): Promise<McpStatus>;
   mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
   mcpNewKey(): Promise<string>;

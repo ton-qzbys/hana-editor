@@ -3,6 +3,14 @@
 pub mod contract;
 pub mod error;
 pub mod handlers;
+pub mod handoff;
+pub mod harness;
+pub mod http;
+pub mod hunks;
+pub mod known;
+pub mod links;
+pub mod scrub;
+pub mod secrets;
 pub mod selftest;
 pub mod settings;
 pub mod words;
