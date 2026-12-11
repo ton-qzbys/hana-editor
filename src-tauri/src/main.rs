@@ -29,9 +29,9 @@ fn main() {
         .setup({
             let core = core.clone();
             move |app| {
-                // core events (file_changed ...) leave as Tauri events with the contract's names
+                // events go to the window under the contract's names (`lsp_state`, ...)
                 let handle = app.handle().clone();
-                core.set_emitter(Arc::new(move |name, payload| {
+                core.set_event_sink(Arc::new(move |name, payload| {
                     let _ = handle.emit(name, payload);
                 }));
                 Ok(())
