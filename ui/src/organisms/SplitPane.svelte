@@ -3,14 +3,14 @@
   import { Compartment, EditorState } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-  import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
+  import { bracketMatching, indentOnInput } from "@codemirror/language";
   import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { tip } from "../hana-ui/lib/tooltip";
   import { app } from "../lib/state.svelte";
   import { langOf } from "../lib/files";
   import { loadLanguage } from "../lib/editorLang";
-  import { themeStyle } from "../lib/editorThemes";
+  import { codeStyle, tabCompartment, tabExtension } from "../lib/editorLook";
   import { hanaTheme } from "../lib/editorTheme";
   import { t } from "../lib/i18n";
 
@@ -35,7 +35,7 @@
         doc: f.text,
         extensions: [
           lineNumbers(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
-          indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(f.content.read_only),
+          tabCompartment.of(tabExtension(app.settings.tab_size)), EditorState.readOnly.of(f.content.read_only),
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]), slot.of([]), hanaTheme,
           EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${f.name}` }),
           EditorView.updateListener.of((u) => {
@@ -54,6 +54,7 @@
     const text = file?.text;
     if (view && text !== undefined && view.state.doc.toString() !== text) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   });
+  $effect(() => { const n = app.settings.tab_size; view?.dispatch({ effects: tabCompartment.reconfigure(tabExtension(n)) }); });
   onDestroy(() => view?.destroy());
 </script>
 
@@ -63,7 +64,7 @@
       <span class="name">{file.name}</span>
       <button type="button" class="x" aria-label={t("split.close")} use:tip={t("split.close")} onclick={() => (app.split = null)} data-testid="split-close"><Icon name="x" size="sm" /></button>
     </header>
-    <div class="code" bind:this={host} data-testid="split-editor" style={themeStyle(app.settings.editor_theme)} style:--editor-font-size="{app.settings.font_size}px"></div>
+    <div class="code" bind:this={host} data-testid="split-editor" style={codeStyle(app.settings)}></div>
   </section>
 {/if}
 
