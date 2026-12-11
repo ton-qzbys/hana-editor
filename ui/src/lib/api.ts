@@ -28,3 +28,13 @@ export function errorKind(e: unknown): EditorError {
   if (e && typeof e === "object" && "kind" in e) return e as EditorError;
   return { kind: "internal", detail: String(e) };
 }
+
+/** The system's folder picker (shell command `pick_folder`); `null` = cancelled, or there is no shell (the browser mock answers from
+ *  `window.__editorMock.pick`, set by a test). */
+export async function pickFolder(): Promise<string | null> {
+  if (inTauri()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return (await invoke<string | null>("pick_folder").catch(() => null)) ?? null;
+  }
+  return (window as unknown as { __editorMock?: { pick?: string | null } }).__editorMock?.pick ?? null;
+}

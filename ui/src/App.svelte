@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { lsp, detailText } from "./lib/lsp.svelte";
   import TitleBar from "./hana-ui/organisms/TitleBar.svelte";
   import Sidebar from "./hana-ui/organisms/Sidebar.svelte";
   import StatusBar from "./hana-ui/organisms/StatusBar.svelte";
@@ -12,6 +14,7 @@
   import JavaCard from "./organisms/JavaCard.svelte";
   import { java, javaLabel } from "./lib/java.svelte";
   import { run } from "./lib/run.svelte";
+  import { git } from "./lib/git.svelte";
   import { tests } from "./lib/tests.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EntryDialog from "./organisms/EntryDialog.svelte";
@@ -29,7 +32,7 @@
   import { harness } from "./lib/harness.svelte";
   import { ai } from "./lib/ai.svelte";
   import { layout } from "./lib/layout";
-  import { t } from "./lib/i18n";
+  import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
@@ -39,7 +42,7 @@
   $effect(() => ai.start());
   $effect(() => { void ops.listen(); });
   /** The Java overview is read again whenever a project opens (lane L4). */
-  $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); });
+  $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); void lsp.init(); });
 
   /** App-wide keys: zoom is hana-ui's; every other key goes through the keymap (VS Code / IntelliJ / own keys, lib/keymap). A feature
    *  registers its handler there with `keymap.on(id, fn)`; these are the ones the frame itself owns. */
@@ -47,6 +50,7 @@
     const offs = [
       keymap.on("view.sidebar", () => layout.toggleSidebar()),
       keymap.on("view.bottomPanel", () => { app.bottom = app.bottom ? null : "problems"; }),
+      keymap.on("view.terminal", () => { app.bottom = app.bottom === "terminal" ? null : "terminal"; }),
       keymap.on("app.settings", () => { app.page = "settings"; }),
       keymap.on("tab.close", () => { if (app.active) app.closeFile(app.active); }),
       // lane L1: files
@@ -75,6 +79,13 @@
     keymap.keydown(e);
   }
   const project = $derived(app.project);
+  // git and the terminal start once the app has its project; the git state follows the folder and the cursor (who changed this line)
+  $effect(() => { if (app.project) void git.refresh(); });
+  // a file opened later gets its gutter marks too
+  $effect(() => { void app.openFiles.length; void git.status; void untrack(() => git.refreshMarks()); });
+  $effect(() => { git.watchCursor(app.current?.path ?? null, app.cursor.line); });
+  const branch = $derived(git.branch || project?.branch || "");
+  const blame = $derived(git.blame);
 </script>
 
 <svelte:window {onkeydown} onkeyup={(e) => keymap.keyup(e)} />
@@ -102,7 +113,9 @@
   </div>
   <StatusBar>
     {#snippet left()}
-      {#if project?.branch}<StatusItem icon="branch" words={t("status.branch", { name: project.branch })} testid="status-branch" />{/if}
+      {#if branch}<StatusItem icon="branch" words={t("status.branch", { name: branch })} testid="status-branch" />{/if}
+      {#if git.status && (git.status.ahead || git.status.behind)}<StatusItem words={`↑${git.status.ahead} ↓${git.status.behind}`} testid="status-sync" />{/if}
+      {#if lsp.stateOf("java")?.state === "starting"}<StatusItem dot="warn" words={detailText(lsp.stateOf("java")?.detail) || t("lsp.state.starting")} tipText={t("status.helper")} testid="status-helper" />{:else if app.helperReady}<StatusItem dot="ok" words={t("status.helperReady")} tipText={t("status.helper")} testid="status-helper" />{/if}
       <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
     {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}
@@ -110,6 +123,7 @@
       <ZoomChip />
       {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
       {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
+      {#if blame}<StatusItem words={blame.summary.startsWith("engine.") ? t(blame.summary as MsgKey) : t("git.blame", { author: blame.author, when: blame.when, summary: blame.summary })} tipText={t("git.blameTip")} testid="status-blame" />{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />
         <StatusMenu words={app.current.content.encoding} tipText={t("status.encodingTip")} label={t("status.encodingLabel")} options={ENCODINGS.map((e) => ({ value: e, label: e }))} value={app.current.content.encoding} onpick={(v) => ops.setEncoding(v)} testid="status-encoding" />
         <StatusMenu words={app.current.content.line_ending} tipText={t("status.eolTip")} label={t("status.eolLabel")} options={[{ value: "LF", label: t("status.eolLf") }, { value: "CRLF", label: t("status.eolCrlf") }]} value={app.current.content.line_ending} onpick={(v) => ops.setLineEnding(v)} testid="status-eol" />{/if}

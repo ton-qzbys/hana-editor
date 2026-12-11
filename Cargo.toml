@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/editor-core", "src-tauri"]
+members = ["crates/editor-core", "crates/hana-term", "src-tauri"]
 default-members = ["crates/editor-core"]
 
 [workspace.package]

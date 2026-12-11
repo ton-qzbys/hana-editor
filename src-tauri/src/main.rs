@@ -41,6 +41,18 @@ fn receive_links(app: &tauri::AppHandle, urls: &[String]) {
     show_main(app);
 }
 
+/// The system's folder picker (the one place the shell asks for a path itself). `None` = the user cancelled. The UI keeps its path box
+/// as a fallback, so a refused or missing dialog never blocks opening a folder.
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().file().pick_folder(move |p| {
+        let _ = tx.send(p.map(|f| f.to_string()));
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten()).await.ok().flatten()
+}
+
 fn main() {
     let is_selftest = std::env::args().any(|a| a == "--selftest");
     // `--selftest` never touches the credential store or opens a port
@@ -61,6 +73,7 @@ fn main() {
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(State(core.clone()))
         .setup(move |app| {
             use tauri_plugin_deep_link::DeepLinkExt;
@@ -89,12 +102,14 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call])
+        .invoke_handler(tauri::generate_handler![call, pick_folder])
         .build(tauri::generate_context!())
         .expect("Hana Editor could not start")
         .run(|app, event| {
             // a clean quit tells Hana Monitor "closed"
             if let tauri::RunEvent::Exit = event {
+                // every terminal shell ends with the app
+                app.state::<State>().0.shutdown();
                 if let Some(status) = app.try_state::<editor_core::status_file::StatusFile>() {
                     status.closed();
                 }

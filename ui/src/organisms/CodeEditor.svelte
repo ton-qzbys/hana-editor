@@ -3,19 +3,24 @@
   import { Compartment, EditorState, type Extension } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-  import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
+  import { bracketMatching, indentOnInput } from "@codemirror/language";
   import { closeBrackets, closeBracketsKeymap, autocompletion } from "@codemirror/autocomplete";
   import { search as cmSearch, openSearchPanel } from "@codemirror/search";
   import { editorRef } from "../lib/editorView";
   import { app, type OpenFile } from "../lib/state.svelte";
   import { langOf } from "../lib/files";
   import { loadLanguage } from "../lib/editorLang";
-  import { themeStyle } from "../lib/editorThemes";
+  import { codeStyle, tabCompartment, tabExtension } from "../lib/editorLook";
   import { hanaTheme } from "../lib/editorTheme";
   import { t } from "../lib/i18n";
+  import { git } from "../lib/git.svelte";
+  import { gitGutter, setGitMarks } from "../lib/gitGutter";
+  import { diffExtensions } from "../lib/diffView";
   import { tests } from "../lib/tests.svelte";
   import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
   import { aiKeys } from "../lib/aiEditor";
+  import { lspExtensions } from "../lib/lspExtensions";
+  import { hasHelper } from "../lib/lsp.svelte";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -32,7 +37,7 @@
   function attachLanguage(file: OpenFile) {
     const slot = langSlots.get(file.path);
     if (!slot) return;
-    void loadLanguage(langOf(file.name)).then((ext) => {
+    void loadLanguage(langOf(file.diff?.source ?? file.name)).then((ext) => {
       if (langSlots.get(file.path) !== slot) return; // the state was made again meanwhile
       if (view && currentPath === file.path) view.dispatch({ effects: slot.reconfigure(ext) });
       else { const kept = states.get(file.path); if (kept) states.set(file.path, { ...kept, state: kept.state.update({ effects: slot.reconfigure(ext) }).state }); }
@@ -43,12 +48,13 @@
     const slot = new Compartment();
     langSlots.set(file.path, slot);
     return [
-      lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
-      autocompletion(),
+      ...(file.diff ? [diffExtensions(file.diff.kinds, file.diff.numbers)] : [lineNumbers(), highlightActiveLineGutter(), gitGutter({ add: t("git.gutter.add"), mod: t("git.gutter.mod"), del: t("git.gutter.del") })]),
+      highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
+      hasHelper(file.path) && !file.diff ? lspExtensions(file.path) : autocompletion(),
       // the find bar is our own (FindBar.svelte); CodeMirror only keeps the query and paints the matches, in a panel that has no size
       cmSearch({ createPanel: () => ({ dom: document.createElement("div") }) }),
-      indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
-      ...(isTestFile(file.path) ? [testGutter({
+      tabCompartment.of(tabExtension(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
+      ...(isTestFile(file.path) && !file.diff ? [testGutter({
         status: (cls, method) => tests.statusOf(cls, method),
         onRun: (cls, method) => void tests.start(tests.serviceFor(file.path), method ? `${cls}.${method}` : cls),
         label: (s) => (s.method ? t("tests.runOne", { name: s.method }) : t("tests.runClass", { name: s.cls.split(".").pop() ?? s.cls })),
@@ -81,11 +87,14 @@
     if (!view) view = new EditorView({ state, parent: host });
     else view.setState(state);
     editorRef.view = view;
+    view.dispatch({ effects: tabCompartment.reconfigure(tabExtension(app.settings.tab_size)) }); // a kept state may hold an older tab size
     openSearchPanel(view);
     currentPath = file.path;
     currentContent = file.content;
     if (fresh) attachLanguage(file);
   });
+  // the tab size was changed in Settings: the file in front follows at once (kept files on their next turn in front)
+  $effect(() => { const n = app.settings.tab_size; view?.dispatch({ effects: tabCompartment.reconfigure(tabExtension(n)) }); });
   // a file closed in the tab bar: drop its editor state (a reopened file starts from disk)
   $effect(() => {
     const open = new Set(app.openFiles.map((f) => f.path));
@@ -109,10 +118,16 @@
     void tests.results.length; void tests.running;
     view?.dispatch({ effects: testsChanged.of(null) });
   });
+  // the git marks of the file in front (changed lines against HEAD), after the file or the status changed
+  $effect(() => {
+    const path = app.active;
+    const marks = path ? git.marks[path] : undefined;
+    if (view && path && path === currentPath) view.dispatch({ effects: setGitMarks.of(marks ?? new Map()) });
+  });
   onDestroy(() => view?.destroy());
 </script>
 
-<div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={themeStyle(app.settings.editor_theme)} style:--editor-font-size="{app.settings.font_size}px"></div>
+<div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={codeStyle(app.settings)}></div>
 
 <style>
   .code { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }

@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "commit": "1ad3caaa0cd24e34e95b5ecc5b0c7cbcc27cf5cf",
+  "files": {
+    "Cargo.toml": "88feb87859525da4de327d74d097dfb889131a43762c927bf2eb8d71af380ae1",
+    "rustfmt.toml": "c9511f04fe1c6229c42e745918ce10179dbbe5d70eba82e43a4412a33d2f7f5a",
+    "src/error.rs": "3b59a1b7e46c05d530555c57b1a2f95d122fcd252d31516cf93f42a7b3ee0d71",
+    "src/lib.rs": "9e2b99c2f3c0adeec97ec86aa047b634944b5dedb521dcb9fefd626f5d201c3c",
+    "src/marks.rs": "d54633ceea83718742b49596c71e5a1d54328aff59a23bc6e3ca7bb72b015f1a",
+    "src/shell.rs": "f8df63627847c639eec083f0467e02a600d18ad010a103e1cc8b42b3fb37d734",
+    "src/types.rs": "7c796d702b163e805f1c2741944e8cb4885d9b22c6ff85be0caccf4c52a755da"
+  }
+}

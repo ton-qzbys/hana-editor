@@ -17,6 +17,8 @@
 
   Cloud result 2026-12-11: both pass (JDK 21, Linux, ~8 s with a warm Gradle cache).
 
+- **AI/MCP state** (done): `services`, `lastRunId`, `lastTestRunId` go to `publish_state` from the window (`publishState.svelte.ts`) and the core adds them itself (`L4::state_hints`) when missing; test `run_log_and_test_results_answer_from_the_cores_own_runs` (l7.rs, Unix) drives `editor_run_log`, `editor_test_results` and `editor_state` from fake runs.
+
 ## Where
 `crates/editor-core/src/{jdk,l4,services,run,junit}.rs`, `ui/src/organisms/JavaCard.svelte`, `ui/src/lib/{java,run,tests}.svelte.ts`, `ui/src/lib/testGutter.ts`, `ui/src/organisms/{ServiceList,RunLog,TestPanel}.svelte`, mock in `ui/src/lib/mock/index.ts`.
 
