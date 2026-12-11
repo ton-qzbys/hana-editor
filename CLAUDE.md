@@ -34,3 +34,4 @@ In the cloud: `apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-de
 - [L7 MCP and status file](docs/areas/mcp-status.md): HTTP MCP 47645 `hek_`, 9 tools, `publish_state`, `editor.json`, Monitor + Harness presets
 - [L8 First run, settings, keymaps](docs/areas/first-run-settings.md): onboarding, read-only VS Code import, keymap (VS Code / IntelliJ / own keys, `keymap.on`), theme grid, Settings pages, empty states
 - [T9 Release and update](docs/areas/release-update.md): `release.ps1` (dry run needs no key), feeds `release-lib.mjs`, in-app update (shell `update.rs`, chip + Settings card), update marker; not tried on Windows
+- [Speed and memory](docs/perf.md): numbers measured in the cloud, budgets, what needs the work PC
