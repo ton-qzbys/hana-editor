@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { contrast, DEFAULT_EDITOR_THEME, EDITOR_THEMES, themeById, themeStyle } from "./editorThemes";
 import { DEFAULT_SETTINGS } from "./contract";
+import { THEME_LIST } from "./themes/list";
+import { codeStyle } from "./editorLook";
 
 describe("editor themes", () => {
   it("has 12 dark and 3 light themes with unique ids; the default is Hana Dark", () => {
@@ -29,5 +31,19 @@ describe("editor themes", () => {
       expect(contrast(v["--c-text"], v["--c-bg"]), `${t.id} text`).toBeGreaterThan(4.5);
       for (const k of Object.keys(v).filter((x) => x.startsWith("--c-syn-"))) expect(contrast(v[k], v["--c-bg"]), `${t.id} ${k}`).toBeGreaterThan(3);
     }
+  });
+
+  it("the settings tiles read the same palettes (same ids, order and colours)", () => {
+    expect(THEME_LIST.map((t) => t.id)).toEqual(EDITOR_THEMES.map((t) => t.id));
+    for (const t of EDITOR_THEMES.filter((x) => x.vars["--c-bg"])) expect(THEME_LIST.find((x) => x.id === t.id)!.preview.bg).toBe(t.vars["--c-bg"]);
+  });
+
+  it("the code area style carries the theme, the font size and the font family", () => {
+    const s = { ...DEFAULT_SETTINGS, editor_theme: "nord", font_size: 16, font_family: "Fira Code" };
+    expect(codeStyle(s)).toContain("--c-bg:#2e3440");
+    expect(codeStyle(s)).toContain("--editor-font-size:16px");
+    expect(codeStyle(s)).toContain("--editor-font-family:Fira Code, var(--font-term)");
+    expect(codeStyle({ ...DEFAULT_SETTINGS })).not.toContain("--editor-font-family");
+    expect(codeStyle({ ...s, font_family: "x;}<" })).not.toMatch(/[<>}]/);
   });
 });
