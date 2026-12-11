@@ -1,14 +1,18 @@
 //! The core's command table. `handle` is what the shell (and later the MCP server) calls with a command name and its
 //! arguments as a JSON object (camelCase keys). A command whose lane has not landed answers `NotBuilt` with a `words` key, so
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
-use crate::contract::{self, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
+use crate::contract::{self, AiChatRequest, AiCompleteRequest, HandOffRequest, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
 use crate::error::EditorError;
+use crate::harness::Harness;
+use crate::known::KnownFolders;
 use crate::l4::{EventSink, L4};
 use crate::l7::{self, L7};
+use crate::links;
 use crate::lsp::{self, Lsp};
 use crate::mcp::KeyStore;
 use crate::project::{self, Project};
 use crate::search::{self, Search};
+use crate::secrets::{KeyringSecrets, Secrets};
 use crate::settings;
 use crate::textio;
 use crate::watch::{Emitter, Watch};
@@ -32,6 +36,15 @@ pub struct Core {
     tree_dirty: Arc<AtomicBool>,
     pub l4: L4,
     pub lsp: Lsp,
+    /// The folders the Editor knows (`set_root` adds the open one; the recent list is added by L1): a `hanaeditor://` link and a
+    /// hand-off may only name a path inside one of them.
+    pub known: Arc<KnownFolders>,
+    /// `hanaeditor://` links waiting for the UI (the shell pushes them).
+    pub inbox: links::Inbox,
+    /// The UI has called `take_open_links` (so it listens for `link_open`).
+    ui_ready: AtomicBool,
+    /// L6: the Hana Harness apps API client.
+    pub harness: Harness,
     /// L7: the AI server and the state the window publishes.
     pub l7: L7,
 }
@@ -47,6 +60,17 @@ impl Core {
 
     /// The shell passes the OS credential store for the MCP key; tests and `--selftest` use memory.
     pub fn with_key_store(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>) -> Core {
+        Core::with_stores(data_dir, store, Arc::new(KeyringSecrets))
+    }
+
+    /// Tests: memory for the Harness key too.
+    pub fn with_secrets(data_dir: PathBuf, secrets: Arc<dyn Secrets>) -> Core {
+        Core::with_stores(data_dir, None, secrets)
+    }
+
+    fn with_stores(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>, secrets: Arc<dyn Secrets>) -> Core {
+        let known = Arc::new(KnownFolders::default());
+        let harness = Harness::new(secrets, data_dir.clone(), known.clone());
         let l7 = L7::new(data_dir.clone(), store);
         let l4 = L4::new(data_dir.clone());
         let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone())).manage_java(
@@ -65,6 +89,10 @@ impl Core {
             l4,
             lsp,
             l7,
+            known,
+            inbox: links::Inbox::default(),
+            ui_ready: AtomicBool::new(false),
+            harness,
         }
     }
 
@@ -77,6 +105,9 @@ impl Core {
     /// The open folder changed (`None` = closed): lane L1's `open_folder` / `close_folder` call this. Search drops everything built
     /// for the old folder; Java, Run and Test (L4) work inside the new one.
     pub fn set_root(&self, root: Option<PathBuf>) {
+        if let Some(r) = &root {
+            self.known.add(r);
+        }
         self.set_project_root(root.clone());
         *self.root.lock().unwrap() = root;
         self.search.invalidate();
@@ -221,7 +252,25 @@ impl Core {
         self.l7.set_emit(sink.clone());
         self.lsp.set_event_sink(sink.clone());
         self.search.set_emitter(sink.clone());
+        self.harness.set_emitter(sink.clone());
         *self.l4.sink.lock().unwrap() = Some(sink);
+    }
+
+    /// A `hanaeditor://` link from the shell (command line, second start, open-url). Before the page has called
+    /// `take_open_links` it waits in the inbox (a link that comes while the app starts is not lost); after that the UI is told
+    /// with a `link_open` event whose payload is the link (the same event the MCP `editor_open` tool sends).
+    pub fn receive_link(&self, raw: &str) -> bool {
+        match links::accept(raw) {
+            Some(l) if self.ui_ready.load(Ordering::SeqCst) => {
+                self.harness.emit("link_open", json!(links::parse(&l, &self.known)));
+                true
+            }
+            Some(l) => {
+                self.inbox.push(l);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
@@ -237,6 +286,26 @@ impl Core {
                 let s: Settings = serde_json::from_value(args["settings"].clone()).map_err(|e| EditorError::Settings(e.to_string()))?;
                 settings::save(&path, &s)?;
                 Ok(json!(s))
+            }
+            "harness_status" => Ok(json!(self.harness.status())),
+            "harness_set_key" => {
+                self.harness.set_key(&Self::arg::<String>(args, "key")?)?;
+                Ok(json!(self.harness.status()))
+            }
+            "harness_forget_key" => self.harness.forget_key().map(|_| Value::Null),
+            "harness_threads" => Ok(json!(self.harness.threads(&Self::arg::<String>(args, "path")?)?)),
+            "ai_chat_send" => self.harness.chat_send(&Self::arg::<AiChatRequest>(args, "request")?).map(|_| Value::Null),
+            "ai_chat_cancel" => self.harness.cancel(&Self::arg::<String>(args, "sessionId")?).map(|_| Value::Null),
+            "ai_complete" => Ok(json!(self.harness.complete(&Self::arg::<AiCompleteRequest>(args, "request")?)?)),
+            "hand_off_to_harness" => Ok(json!(self.harness.hand_off(&Self::arg::<HandOffRequest>(args, "request")?)?)),
+            "harness_changes" => Ok(json!(self.harness.changes(&Self::arg::<String>(args, "threadId")?)?)),
+            "decide_hunk" => self
+                .harness
+                .decide(&Self::arg::<String>(args, "threadId")?, &Self::arg::<String>(args, "hunkId")?, Self::arg::<bool>(args, "accept")?)
+                .map(|_| Value::Null),
+            "take_open_links" => {
+                self.ui_ready.store(true, Ordering::SeqCst);
+                Ok(json!(self.inbox.take().iter().map(|l| links::parse(l, &self.known)).collect::<Vec<_>>()))
             }
             "import_vscode" => Ok(json!(crate::firstrun::import_vscode(args["what"].as_str().unwrap_or("vscode")))),
             "list_themes" => Ok(json!(crate::firstrun::list_themes())),
@@ -283,7 +352,7 @@ mod tests {
     fn core(name: &str) -> Core {
         let d = std::env::temp_dir().join(format!("hana-editor-h-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        Core::new(d)
+        Core::with_secrets(d, Arc::new(crate::secrets::MemorySecrets::default()))
     }
 
     #[test]
@@ -343,6 +412,7 @@ mod tests {
                 && !l7::COMMANDS.contains(c)
                 && !lsp::command_names().contains(c)
                 && contract::lane_of(c) != Some("L2")
+                && contract::lane_of(c) != Some("L6")
                 && contract::lane_of(c) != Some("L1")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
@@ -377,5 +447,34 @@ mod tests {
         assert!(c.handle("read_file", &json!({ "path": "src/A.java" })).is_err());
         assert!(c.root().is_err());
         let _ = std::fs::remove_dir_all(&c.data_dir);
+    }
+
+    #[test]
+    fn harness_commands_are_wired_and_say_why_when_there_is_no_key() {
+        let c = core("c");
+        let st = c.handle("harness_status", &json!({})).unwrap();
+        assert_eq!((st["running"].clone(), st["reason"].clone()), (json!(false), json!("engine.harnessNoKey")));
+        assert_eq!(c.handle("harness_set_key", &json!({ "key": "nope" })), Err(EditorError::Harness("engine.harnessKeyShape".into())));
+        assert_eq!(c.handle("harness_threads", &json!({ "path": "/x" })), Err(EditorError::Harness("engine.harnessNoKey".into())));
+        assert!(c.handle("harness_threads", &json!({})).is_err());
+    }
+
+    #[test]
+    fn links_wait_in_the_inbox_and_are_checked_against_the_open_folder() {
+        let c = core("d");
+        c.set_root(Some(PathBuf::from("/work/p")));
+        assert!(c.receive_link("hanaeditor://open?v=1&path=%2Fwork%2Fp%2FA.java&line=3"));
+        assert!(c.receive_link("hanaeditor://open?v=1&path=%2Fetc%2Fpasswd"));
+        assert!(!c.receive_link("https://example.com"));
+        let v = c.handle("take_open_links", &json!({})).unwrap();
+        // from now on the UI listens: a link is sent as an event, not kept
+        let got = Arc::new(Mutex::new(vec![]));
+        let g = got.clone();
+        c.set_event_sink(Arc::new(move |n, p| g.lock().unwrap().push((n.to_string(), p))));
+        assert!(c.receive_link("hanaeditor://open?v=1&path=%2Fwork%2Fp%2FB.java"));
+        assert_eq!(got.lock().unwrap()[0].1["path"], "/work/p/B.java");
+        assert_eq!((v[0]["path"].clone(), v[0]["line"].clone()), (json!("/work/p/A.java"), json!(3)));
+        assert_eq!(v[1]["error"], "engine.linkUnknownFolder");
+        assert_eq!(c.handle("take_open_links", &json!({})).unwrap(), json!([]));
     }
 }

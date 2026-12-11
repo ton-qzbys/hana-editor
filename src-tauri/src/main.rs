@@ -23,6 +23,24 @@ async fn call(state: tauri::State<'_, State>, command: String, args: Option<Valu
         .map_err(|e| EditorError::Internal(e.to_string()))?
 }
 
+/// Brings the window forward (a link or a second start).
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// `hanaeditor://` links: into the core's inbox, window forward, the UI told (`link_open`).
+fn receive_links(app: &tauri::AppHandle, urls: &[String]) {
+    let core = app.state::<State>().0.clone();
+    for u in urls {
+        core.receive_link(u);
+    }
+    show_main(app);
+}
+
 fn main() {
     let is_selftest = std::env::args().any(|a| a == "--selftest");
     // `--selftest` never touches the credential store or opens a port
@@ -36,11 +54,17 @@ fn main() {
         println!("{report}");
         std::process::exit(if report["ok"] == true { 0 } else { 1 });
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Windows: a second start shows the first one's window instead of a second app (the plugin forwards a link to open-url).
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(State(core.clone()))
         .setup(move |app| {
-            // events go to the window under the contract's names (`lsp_state`, `link_open`, ...); the AI server starts if it is on
+            use tauri_plugin_deep_link::DeepLinkExt;
+            // events go to the window under the contract's names (`lsp_state`, `ai_chat_chunk`, `link_open`, ...); the AI server starts if it is on
             let handle = app.handle().clone();
             core.set_event_sink(Arc::new(move |name, payload| {
                 let _ = handle.emit(name, payload);
@@ -48,6 +72,20 @@ fn main() {
             core.attach();
             if let Some(status) = mcp_shell::status_file(core.clone()) {
                 app.manage(status);
+            }
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |ev| {
+                let urls: Vec<String> = ev.urls().iter().map(|u| u.to_string()).collect();
+                receive_links(&handle, &urls);
+            });
+            // the link the app was started with (Windows / Linux: the command line; Mac: open-url, above)
+            let mut first: Vec<String> =
+                app.deep_link().get_current().ok().flatten().unwrap_or_default().iter().map(|u| u.to_string()).collect();
+            if first.is_empty() {
+                first = std::env::args().skip(1).collect();
+            }
+            for link in &first {
+                core.receive_link(link);
             }
             Ok(())
         })

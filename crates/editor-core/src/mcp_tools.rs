@@ -141,6 +141,7 @@ impl Tools {
                     path: Some(path.clone()),
                     line: if reveal { None } else { num_arg(args, "line") },
                     col: if reveal { None } else { num_arg(args, "col") },
+                    error: None,
                 };
                 self.backend.open(&link).map_err(|_| "The editor window is not open.".to_string())?;
                 Ok(if reveal { format!("Showing {path} in the folder tree.") } else { format!("Opened {path}.") })

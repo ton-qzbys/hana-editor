@@ -1,7 +1,8 @@
-import type { TestResult, Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, ProjectInfo, Settings } from "../contract";
+import type { TestResult, Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, OpenLink, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
 import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+import { harnessMock } from "./harness";
 import * as L2 from "./search";
 
 const SETTINGS_KEY = "editor.mock.settings";
@@ -35,8 +36,16 @@ export function createMockApi(): Api {
     listeners.set(name, set);
     return Promise.resolve(() => set.delete(handler as (p: never) => void));
   };
-  // `?scene=no-jdk` / `no-harness` (the mock only): look at those empty states
+  // `?scene=no-jdk` / `no-harness` / `no-key` (the mock only): look at those empty states
   const scene = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scene") : null;
+  const pendingLinks: OpenLink[] = [];
+  // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error }). Like the core: a
+  // link waits until the UI has called `takeOpenLinks`, after that it comes as a `link_open` event with the link as payload.
+  let linkUiReady = false;
+  (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => {
+    const link = { path: null, line: null, col: null, error: null, ...l };
+    if (linkUiReady) emit("link_open", link as OpenLink); else pendingLinks.push(link);
+  };
   // the mock starts past the first run, so every other screen is one click away; `?scene=first-run` starts it
   const saved = (): Settings => {
     try { return { ...DEFAULT_SETTINGS, onboarded: scene !== "first-run", ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
@@ -140,7 +149,6 @@ export function createMockApi(): Api {
     searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
     undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
     listProblems: async () => [],
-    harnessStatus: async () => scene === "no-harness" ? { running: false, chat_model: null, completion_model: null, used_today: null } : ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
       { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
       { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
@@ -155,7 +163,8 @@ export function createMockApi(): Api {
       keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
     }),
     checkUpdate: async () => ({ kind: "none", version: null }),
-    takeOpenLinks: async () => [],
+    ...harnessMock((name, payload) => emit(name as EventName, payload as never), scene),
+    takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
     mcpStatus: async () => mcpStatus(),
     mcpSetEnabled: async (enabled) => { mcpOn = enabled; localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved(), mcp_enabled: enabled })); return mcpStatus(); },
     mcpNewKey: async () => { mcpKey = "hek_" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64); return mcpKey; },
