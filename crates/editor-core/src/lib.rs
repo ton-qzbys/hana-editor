@@ -5,6 +5,7 @@ pub mod error;
 pub mod handlers;
 pub mod jdk;
 pub mod l4;
+pub mod lsp;
 pub mod run;
 pub mod selftest;
 pub mod settings;

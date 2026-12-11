@@ -33,6 +33,7 @@ export const COMMANDS = [
   "lsp_references",
   "lsp_rename",
   "lsp_format",
+  "lsp_sync",
   "list_problems",
   "java_overview",
   "set_project_java",
@@ -128,6 +129,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_references: ["path", "line", "col"],
   lsp_rename: ["path", "line", "col", "newName"],
   lsp_format: ["path"],
+  lsp_sync: ["path", "text"],
   list_problems: [],
   java_overview: [],
   set_project_java: ["jdkPath"],
@@ -660,6 +662,7 @@ export interface Api {
   lspReferences(path: string, line: number, col: number): Promise<Location[]>;
   lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
   lspFormat(path: string): Promise<TextEdits>;
+  lspSync(path: string, text: string): Promise<void>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;
