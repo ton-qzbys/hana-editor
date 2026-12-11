@@ -47,6 +47,7 @@ pub const COMMANDS: &[&str] = &[
     "lsp_references",
     "lsp_rename",
     "lsp_format",
+    "lsp_sync",
     "list_problems",
     // L4
     "java_overview",
@@ -88,6 +89,7 @@ pub const COMMANDS: &[&str] = &[
     "mcp_set_enabled",
     "mcp_new_key",
     "mcp_read_log",
+    "publish_state",
     // L8
     "import_vscode",
     "list_themes",
@@ -190,6 +192,9 @@ pub struct FileNode {
     pub path: String,
     pub is_dir: bool,
     pub git: Option<String>,
+    /// Matched by a `.gitignore`: shown dimmed, never hidden (a `.env` is usually ignored and still opened).
+    #[serde(default)]
+    pub ignored: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FileContent {
@@ -208,6 +213,8 @@ pub struct UndoToken(pub String);
 pub struct FileHit {
     pub path: String,
     pub score: f64,
+    /// Character positions in `path` that matched the query (for the highlight).
+    pub matched: Vec<u32>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
@@ -517,7 +524,16 @@ pub struct McpStatus {
     pub port: u16,
     pub listening: bool,
     pub key_set: bool,
+    /// `http://127.0.0.1:<port>/mcp` while listening.
+    pub address: Option<String>,
+    /// The key, only while listening (the card's "Copy settings for Claude"); lives in the credential store, never in a file.
+    pub key: Option<String>,
+    /// `port_busy:<port>`, `key_store:<detail>` or `other:<detail>`: the UI words it.
+    pub problem: Option<String>,
 }
+/// The local MCP server's default port and key prefix (Draw 47635 `hdk_`, Base 47625 `hbk_`, Lens 47615 `hlk_`).
+pub const MCP_DEFAULT_PORT: u16 = 47645;
+pub const MCP_KEY_PREFIX: &str = "hek_";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct McpLogLine {
     pub when: String,
@@ -638,6 +654,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_references",
                 "lsp_rename",
                 "lsp_format",
+                "lsp_sync",
                 "list_problems",
             ],
         ),
@@ -688,7 +705,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "take_open_links",
             ],
         ),
-        ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log"]),
+        ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),
         ("L8", &["import_vscode", "list_themes", "check_update", "install_update"]),
     ];
     LANES.iter().find(|(_, names)| names.contains(&command)).map(|(l, _)| *l)

@@ -29,6 +29,9 @@ pub enum EditorError {
     /// Hana Harness is not running, refused the key or did not answer.
     #[error("Hana Harness: {0}")]
     Harness(String),
+    /// A search or replace expression that is not valid (the detail is the regex engine's short reason).
+    #[error("bad pattern: {0}")]
+    BadPattern(String),
     /// A run, test or search was cancelled by the user.
     #[error("cancelled")]
     Cancelled,

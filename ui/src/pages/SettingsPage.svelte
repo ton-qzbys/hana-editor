@@ -1,6 +1,7 @@
 <script lang="ts">
   import Segmented from "../hana-ui/atoms/Segmented.svelte";
   import TextSizeSwitch from "../hana-ui/molecules/TextSizeSwitch.svelte";
+  import McpCard from "../organisms/mcp/McpCard.svelte";
   import { app } from "../lib/state.svelte";
   import { t, type MsgKey } from "../lib/i18n";
 
@@ -42,6 +43,9 @@
       </div>
       <p class="meta" data-testid="settings-version">{t("settings.version", { version: app.version })}</p>
       <p class="meta">{t("settings.dataDir")}: <code>{dataDir}</code></p>
+    {:else if section === "ai"}
+      <!-- lane L7; lane L6 adds its own parts above this card -->
+      <McpCard />
     {:else}
       <p class="later">{t("settings.later")}</p>
     {/if}
