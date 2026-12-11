@@ -7,32 +7,39 @@
   import ContextMenu from "./hana-ui/molecules/ContextMenu.svelte";
   import Tooltip from "./hana-ui/atoms/Tooltip.svelte";
   import { handleZoomKey } from "./hana-ui/lib/pageZoom.svelte";
-  import { isSidebarKey } from "./hana-ui/lib/layout.svelte";
-  import EditorMark from "./atoms/EditorMark.svelte";
+    import EditorMark from "./atoms/EditorMark.svelte";
   import ActivityRail from "./organisms/ActivityRail.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
+  import OnboardingPage from "./pages/OnboardingPage.svelte";
+  import { keymap } from "./lib/keymap/keymap.svelte";
   import { app } from "./lib/state.svelte";
   import { layout } from "./lib/layout";
   import { t } from "./lib/i18n";
-  import { matches } from "./hana-ui/lib/keys";
-
+  
   $effect(() => layout.init());
 
-  /** App-wide keys. Ctrl B folds the sidebar (also by the physical key, for a Thai layout), Ctrl J the bottom panel, Ctrl , Settings.
-   *  The keymaps (VS Code / IntelliJ / own, lane L8) will replace this list. */
+  /** App-wide keys: zoom is hana-ui's; every other key goes through the keymap (VS Code / IntelliJ / own keys, lib/keymap). A feature
+   *  registers its handler there with `keymap.on(id, fn)`; these are the ones the frame itself owns. */
+  $effect(() => {
+    const offs = [
+      keymap.on("view.sidebar", () => layout.toggleSidebar()),
+      keymap.on("view.bottomPanel", () => { app.bottom = app.bottom ? null : "problems"; }),
+      keymap.on("app.settings", () => { app.page = "settings"; }),
+      keymap.on("tab.close", () => { if (app.active) app.closeFile(app.active); }),
+    ];
+    return () => offs.forEach((off) => off());
+  });
   function onkeydown(e: KeyboardEvent) {
     if (handleZoomKey(e)) { e.preventDefault(); return; }
-    if (isSidebarKey(e)) { e.preventDefault(); layout.toggleSidebar(); return; }
-    if (matches(e, "Mod+J")) { e.preventDefault(); app.bottom = app.bottom ? null : "problems"; }
-    else if (matches(e, "Mod+,")) { e.preventDefault(); app.page = "settings"; }
-    else if (matches(e, "Mod+W") && app.active) { e.preventDefault(); app.closeFile(app.active); }
+    if (app.page === "onboarding") return;
+    keymap.keydown(e);
   }
   const project = $derived(app.project);
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onkeyup={(e) => keymap.keyup(e)} />
 <Tooltip />
 <ContextMenu />
 
@@ -48,7 +55,7 @@
     {/if}
     <main data-testid="page" data-page={app.page}>
       <h1 class="sr">{t("app.name")}</h1>
-      {#if app.page === "settings"}<SettingsPage />{:else}<EditorPage />{/if}
+      {#if app.page === "onboarding"}<OnboardingPage />{:else if app.page === "settings"}<SettingsPage />{:else}<EditorPage />{/if}
     </main>
   </div>
   <StatusBar>

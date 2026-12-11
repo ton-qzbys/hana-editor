@@ -128,6 +128,10 @@ pub struct Settings {
     pub editor_theme: String,
     /// "vscode" | "intellij" | "custom"
     pub keymap: String,
+    /// Own keys on top of the preset: command id → combo ("Mod+Shift+P"); "" = the command has no key.
+    pub keys: BTreeMap<String, String>,
+    /// "" = the app's own code font.
+    pub font_family: String,
     pub font_size: u32,
     pub tab_size: u32,
     pub format_on_save: bool,
@@ -143,6 +147,8 @@ pub struct Settings {
     /// Lets MCP `editor_run` / `editor_test` act (off by default).
     pub mcp_allow_actions: bool,
     pub onboarded: bool,
+    /// Recent folders brought over from VS Code in the first run (shown beside the real recent list).
+    pub imported_recent: Vec<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -154,6 +160,8 @@ impl Default for Settings {
             theme: "dark".into(),
             editor_theme: "hana-dark".into(),
             keymap: "vscode".into(),
+            keys: BTreeMap::new(),
+            font_family: String::new(),
             font_size: 14,
             tab_size: 4,
             format_on_save: false,
@@ -164,6 +172,7 @@ impl Default for Settings {
             mcp_port: 0,
             mcp_allow_actions: false,
             onboarded: false,
+            imported_recent: vec![],
             extra: BTreeMap::new(),
         }
     }
@@ -528,11 +537,27 @@ pub struct McpLogLine {
 // ---- L8 first run, themes, update
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportResult {
+    /// A VS Code user folder was found (false = nothing to import, every other field empty).
+    pub found: bool,
     pub keymap: Option<String>,
     pub font_size: Option<u32>,
+    pub font_family: Option<String>,
     pub tab_size: Option<u32>,
-    pub recent: Vec<String>,
+    /// The VS Code theme's own name, as written in settings.json.
+    pub theme_name: Option<String>,
+    /// The Hana Editor theme that looks closest.
     pub editor_theme: Option<String>,
+    pub recent: Vec<String>,
+    /// Own keybindings that map to a Hana Editor command.
+    pub keys: Vec<KeyBinding>,
+    /// Own keybindings left out (chords, commands Hana Editor does not have).
+    pub keys_skipped: u32,
+    pub extensions: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct KeyBinding {
+    pub command: String,
+    pub key: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ThemeInfo {

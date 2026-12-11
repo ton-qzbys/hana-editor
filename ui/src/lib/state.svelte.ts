@@ -4,7 +4,7 @@ import { baseName } from "./files";
 import { i18n } from "./i18n";
 import { theme } from "../hana-ui/lib/theme.svelte";
 
-export type Page = "editor" | "settings";
+export type Page = "editor" | "settings" | "onboarding";
 export type SideView = "explorer" | "search" | "git" | "run";
 export type BottomTab = "problems" | "run" | "tests" | "terminal";
 
@@ -36,7 +36,9 @@ class AppState {
     this.settings = await api.getSettings();
     this.applySettings();
     this.harnessRunning = (await api.harnessStatus().catch(() => null))?.running ?? false;
-    await this.openProject("");
+    // `?scene=no-project` (the mock only) starts with no folder open, to look at that empty state
+    if (!(mock && new URLSearchParams(location.search).get("scene") === "no-project")) await this.openProject("");
+    if (!this.settings.onboarded) this.page = "onboarding";
   }
 
   /** At start the settings file and the webview's own choice (hana-ui keeps language and theme in localStorage) are made equal. */

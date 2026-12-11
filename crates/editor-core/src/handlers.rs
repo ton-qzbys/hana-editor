@@ -27,6 +27,8 @@ impl Core {
                 settings::save(&path, &s)?;
                 Ok(json!(s))
             }
+            "import_vscode" => Ok(json!(crate::firstrun::import_vscode(args["what"].as_str().unwrap_or("vscode")))),
+            "list_themes" => Ok(json!(crate::firstrun::list_themes())),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -57,7 +59,9 @@ mod tests {
     #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS.iter().filter(|c| !["app_info", "get_settings", "save_settings"].contains(c)) {
+        for cmd in
+            contract::COMMANDS.iter().filter(|c| !["app_info", "get_settings", "save_settings", "import_vscode", "list_themes"].contains(c))
+        {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));

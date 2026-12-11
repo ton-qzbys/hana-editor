@@ -1,5 +1,6 @@
-import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ProjectInfo, Settings } from "../contract";
+import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
+import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
 
 const SETTINGS_KEY = "editor.mock.settings";
@@ -32,8 +33,11 @@ export function createMockApi(): Api {
     listeners.set(name, set);
     return Promise.resolve(() => set.delete(handler as (p: never) => void));
   };
+  // `?scene=no-jdk` / `no-harness` (the mock only): look at those empty states
+  const scene = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scene") : null;
+  // the mock starts past the first run, so every other screen is one click away; `?scene=first-run` starts it
   const saved = (): Settings => {
-    try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
+    try { return { ...DEFAULT_SETTINGS, onboarded: scene !== "first-run", ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
   };
   const base: Partial<Api> = {
     appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),
@@ -51,15 +55,21 @@ export function createMockApi(): Api {
     },
     saveFile: async () => {},
     listProblems: async () => [],
-    harnessStatus: async () => ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
+    harnessStatus: async () => scene === "no-harness" ? { running: false, chat_model: null, completion_model: null, used_today: null } : ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
       { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
       { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
       { path: "src/main/resources/application.properties", status: "M", staged: false },
     ] }),
-    javaOverview: async () => ({ jdks: [{ path: "~/.jdks/temurin-17", version: "17", vendor: "Temurin" }, { path: "C:/Program Files/Java/jdk-11", version: "11", vendor: "Oracle" }], project_java: "17", wants: "17", uses: [
+    javaOverview: async () => scene === "no-jdk" ? { jdks: [], project_java: null, wants: "17", uses: [] } : ({ jdks: [{ path: "~/.jdks/temurin-17", version: "17", vendor: "Temurin" }, { path: "C:/Program Files/Java/jdk-11", version: "11", vendor: "Oracle" }], project_java: "17", wants: "17", uses: [
       { what: "helper", java: "17", ok: true }, { what: "run", java: "17", ok: true }, { what: "gradle", java: "17", ok: true }, { what: "terminal", java: "17", ok: true }, { what: "outside_terminal", java: "11", ok: false },
     ] }),
+    listThemes: async () => THEME_LIST.map(({ id, name, dark }) => ({ id, name, dark })),
+    importVscode: async (): Promise<ImportResult> => ({
+      found: true, keymap: "vscode", font_size: 14, font_family: "JetBrains Mono", tab_size: 4, theme_name: "One Dark Pro", editor_theme: "one-dark",
+      recent: ["c:/work/order-service", "c:/work/payment-service", "c:/work/gateway", "c:/work/web-shop", "c:/work/notify", "c:/work/docs"],
+      keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
+    }),
     checkUpdate: async () => ({ kind: "none", version: null }),
     takeOpenLinks: async () => [],
   };
