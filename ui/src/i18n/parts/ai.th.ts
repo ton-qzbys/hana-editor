@@ -1,5 +1,10 @@
 /** L6: the AI side chat, the Harness link and the Settings lines for them. Thai. Its twin is `ai.en.ts` (same keys). */
 export const AI_TH = {
+  "ai.float.ask": "ถาม AI",
+  "ai.float.send": "ส่งให้ Harness",
+  "settings.ai.langsHelp": "ปิดการเติมโค้ดด้วย AI เฉพาะบางภาษา",
+  "settings.ai.langsTitle": "ภาษาที่ปิดการเติมโค้ดด้วย AI",
+  "settings.ai.langSwitch": "เติมโค้ดด้วย AI ใน {name}",
   "ai.title": "แชท AI",
   "ai.new": "แชทใหม่",
   "ai.sessions": "แชทที่เปิดอยู่",

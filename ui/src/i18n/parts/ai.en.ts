@@ -1,5 +1,10 @@
 /** L6: the AI side chat, the Harness link and the Settings lines for them. English. Its twin is `ai.th.ts` (same keys). */
 export const AI_EN = {
+  "ai.float.ask": "Ask AI",
+  "ai.float.send": "Send to Harness",
+  "settings.ai.langsHelp": "Switch AI completion off for single languages",
+  "settings.ai.langsTitle": "Languages with AI completion off",
+  "settings.ai.langSwitch": "AI completion in {name}",
   "ai.title": "AI chat",
   "ai.new": "New chat",
   "ai.sessions": "Open chats",

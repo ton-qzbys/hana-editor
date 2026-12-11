@@ -105,3 +105,49 @@ test("English words follow and the panel has no accessibility violations", async
   const axe = await new AxeBuilder({ page }).include('[data-testid="right-panel"]').analyze();
   expect(axe.violations).toEqual([]);
 });
+
+test("ghost text after typing: Tab accepts, Esc dismisses, a language switched off asks nothing; the selection float asks or sends", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openController(page);
+  const type = async () => {
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("orderService.", { delay: 20 });
+  };
+  await type();
+  await expect(page.getByTestId("ghost-text")).toHaveText("create(req.toCommand());");
+  await page.screenshot({ path: "e2e/screens/23-ai-ghost-1280-dark.png" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("ghost-text")).toHaveCount(0);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(".", { delay: 20 });
+  await expect(page.getByTestId("ghost-text")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("ghost-text")).toHaveCount(0);
+  await expect(page.locator(".cm-content")).toContainText("orderService.create(req.toCommand());");
+  // the float over a selection (the last line)
+  await page.keyboard.press("Shift+Home");
+  await expect(page.getByTestId("ai-float")).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/24-ai-float-1280-dark.png" });
+  await page.getByTestId("ai-float-ask").click();
+  await expect(page.getByTestId("ai-chip-selection")).toBeVisible();
+  await page.getByTestId("ai-float-send").click();
+  await expect(page.getByTestId("ai-handoff-open")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Settings › AI: a language switched off asks the AI nothing", async ({ page }) => {
+  await openController(page);
+  await page.click('[data-testid="rail-settings"]');
+  await page.getByTestId("settings-ai").click();
+  await page.getByTestId("setting-ai-lang-java").click();
+  await page.click('[data-testid="rail-settings"]');
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("orderService.", { delay: 20 });
+  await page.waitForTimeout(700);
+  await expect(page.getByTestId("ghost-text")).toHaveCount(0);
+});
