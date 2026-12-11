@@ -4,6 +4,7 @@
   import SearchView from "./SearchView.svelte";
   import ServiceList from "./ServiceList.svelte";
   import { app } from "../lib/state.svelte";
+  import { ops } from "../lib/fileOps.svelte";
   import { t, type MsgKey } from "../lib/i18n";
 
   /** What the sidebar shows for the rail's choice: the file tree now; search (L2), git (L5) and run (L4) come with their lanes. */
@@ -14,7 +15,7 @@
   <header class="head"><h2>{t(TITLE[app.side])}</h2></header>
   {#if app.side === "explorer"}
     {#if app.project}<FileTree />{:else}
-      <div class="empty"><p>{t("side.empty")}</p><Button variant="primary" onclick={() => app.openProject("")}>{t("side.openFolder")}</Button></div>
+      <div class="empty"><p>{t("side.empty")}</p><Button variant="primary" onclick={() => (ops.folderDialog = true)} testid="side-open-folder">{t("side.openFolder")}</Button></div>
     {/if}
   {:else if app.side === "search"}
     {#if app.project}<SearchView />{:else}<p class="note">{t("search.noProject")}</p>{/if}

@@ -10,16 +10,24 @@ const fail = (kind: EditorError["kind"], detail?: string): Promise<never> => Pro
 const notBuilt = (): Promise<never> => fail("not_built", "engine.notBuilt");
 
 /** One level of the demo tree under `dir` (a path relative to the root), folders first. */
+const emptyDirs = new Set<string>();
+const encodings = new Map<string, string>();
+const eols = new Map<string, string>();
+const trash = new Map<string, { files: Record<string, string>; dirs: string[] }>();
+/** What the mock was asked to save (the e2e reads it through `window.__editorMock`). */
+const saves: { path: string; encoding: string; lineEnding: string }[] = [];
+const relPath = (p: string) => (p.startsWith(ROOT) ? p.slice(ROOT.length + 1) : p);
 function listDir(dir: string): FileNode[] {
   const prefix = dir ? dir + "/" : "";
   const seen = new Map<string, FileNode>();
-  for (const p of Object.keys(FILES)) {
+  for (const p of [...Object.keys(FILES), ...[...emptyDirs].map((d) => d + "/.")]) {
     if (!p.startsWith(prefix)) continue;
     const rest = p.slice(prefix.length);
     const first = rest.split("/")[0];
+    if (first === ".") continue;
     const isDir = rest.includes("/");
     const path = prefix + first;
-    if (!seen.has(path)) seen.set(path, { name: first, path, is_dir: isDir, git: isDir ? null : GIT_MARKS[path] ?? null });
+    if (!seen.has(path)) seen.set(path, { name: first, path, is_dir: isDir, git: isDir ? null : GIT_MARKS[path] ?? null, ignored: first === "build" || first === ".env" });
   }
   return [...seen.values()].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || a.name.localeCompare(b.name));
 }
@@ -102,11 +110,44 @@ export function createMockApi(): Api {
     forgetRecent: async () => {},
     listDir: async (path) => listDir(path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path),
     readFile: async (path): Promise<FileContent> => {
-      const text = FILES[path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path];
+      const text = FILES[relPath(path)];
       if (text === undefined) return fail("not_found", path);
-      return { path, text, encoding: "UTF-8", line_ending: "LF", read_only: false, size: text.length };
+      return { path, text, encoding: encodings.get(relPath(path)) ?? "UTF-8", line_ending: eols.get(relPath(path)) ?? "LF", read_only: relPath(path).endsWith(".log"), size: text.length };
     },
-    saveFile: async () => {},
+    saveFile: async (path, text, encoding, lineEnding) => {
+      FILES[relPath(path)] = text;
+      encodings.set(relPath(path), encoding);
+      eols.set(relPath(path), lineEnding);
+      saves.push({ path: relPath(path), encoding, lineEnding });
+    },
+    createEntry: async (path, isDir) => {
+      const p = relPath(path);
+      if (FILES[p] !== undefined || emptyDirs.has(p)) return fail("file", "engine.alreadyExists");
+      if (isDir) emptyDirs.add(p); else FILES[p] = "";
+    },
+    renameEntry: async (from, to) => {
+      const a = relPath(from), b = relPath(to);
+      if (FILES[b] !== undefined) return fail("file", "engine.alreadyExists");
+      for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) { FILES[b + k.slice(a.length)] = FILES[k]; delete FILES[k]; }
+      for (const d of [...emptyDirs]) if (d === a || d.startsWith(a + "/")) { emptyDirs.delete(d); emptyDirs.add(b + d.slice(a.length)); }
+    },
+    deleteEntry: async (path) => {
+      const a = relPath(path);
+      const taken: Record<string, string> = {};
+      for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) { taken[k] = FILES[k]; delete FILES[k]; }
+      const dirs = [...emptyDirs].filter((d) => d === a || d.startsWith(a + "/"));
+      dirs.forEach((d) => emptyDirs.delete(d));
+      const token = `trash-${trash.size + 1}`;
+      trash.set(token, { files: taken, dirs });
+      return token;
+    },
+    undoDelete: async (token) => {
+      const t = trash.get(token);
+      if (!t) return fail("not_found", token);
+      Object.assign(FILES, t.files);
+      t.dirs.forEach((d) => emptyDirs.add(d));
+      trash.delete(token);
+    },
     lspSync: async () => {},
     lspInstall: async () => {},
     lspStatus: async () => [
@@ -140,6 +181,14 @@ export function createMockApi(): Api {
     mcpReadLog: async () => mcpLog,
     publishState: async () => {},
   };
+  if (typeof window !== "undefined") {
+    (window as unknown as { __editorMock: unknown }).__editorMock = {
+      /** Another program changed a file: the text on "disk" changes and the watcher event arrives. */
+      touch: (path: string, text: string) => { FILES[path] = text; emit("file_changed", { path, kind: "modified" }); },
+      saves: () => saves,
+      read: (path: string) => FILES[path],
+    };
+  }
   return new Proxy(base as Api, {
     get(target, prop: string) {
       if (prop in target) return (target as unknown as Record<string, unknown>)[prop];

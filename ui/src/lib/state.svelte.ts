@@ -9,7 +9,7 @@ export type SideView = "explorer" | "search" | "git" | "run";
 export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
 export type BottomTab = "problems" | "run" | "tests" | "terminal";
 
-export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string }
+export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean }
 
 /** The app's one state: the api, the settings, the open project, the open files. Lanes add their own state files beside this one. */
 class AppState {
@@ -129,6 +129,6 @@ class AppState {
   }
 
   get current(): OpenFile | null { return this.openFiles.find((f) => f.path === this.active) ?? null; }
-  isDirty(f: OpenFile): boolean { return f.text !== f.content.text; }
+  isDirty(f: OpenFile): boolean { return f.text !== f.content.text || !!f.meta; }
 }
 export const app = new AppState();
