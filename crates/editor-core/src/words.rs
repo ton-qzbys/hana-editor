@@ -25,6 +25,22 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.linkBad", "This link is not one Hana Editor understands"),
     ("engine.linkNewer", "This link is from a newer app; update Hana Editor"),
     ("engine.linkUnknownFolder", "This file is not in a folder Hana Editor knows; open the folder first"),
+    ("engine.badPattern", "This search expression is not valid"),
+    ("engine.replaceFileChanged", "Some files changed after the replace, so they were left as they are"),
+    ("engine.undoGone", "There is nothing to undo any more"),
+    ("engine.lsp.noHelper", "No language helper for this kind of file"),
+    ("engine.lsp.lightMode", "Light mode is on, so the Java helper is off"),
+    ("engine.lsp.nodeMissing", "Node.js is not installed, so the TypeScript helper cannot start"),
+    ("engine.lsp.tsMissing", "typescript-language-server is not installed (npm install -g typescript-language-server typescript)"),
+    ("engine.lsp.htmlMissing", "vscode-html-language-server is not installed (npm install -g vscode-langservers-extracted)"),
+    ("engine.lsp.cssMissing", "vscode-css-language-server is not installed (npm install -g vscode-langservers-extracted)"),
+    ("engine.lsp.javaMissing", "The Java helper is not installed yet"),
+    ("engine.lsp.startFailed", "The language helper could not start"),
+    ("engine.lsp.stopped", "The language helper stopped"),
+    ("engine.lsp.slow", "The language helper is taking too long"),
+    ("engine.lsp.failedRequest", "The language helper could not answer"),
+    ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
+    ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).

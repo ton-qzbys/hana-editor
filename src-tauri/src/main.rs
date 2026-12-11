@@ -53,8 +53,8 @@ fn main() {
         .setup(move |app| {
             use tauri_plugin_deep_link::DeepLinkExt;
             let handle = app.handle().clone();
-            // events from the core (chat chunks, Harness changes, links) go out as Tauri events with the contract's names
-            core.set_emitter(Arc::new(move |name, payload| {
+            // events go to the window under the contract's names (`lsp_state`, `ai_chat_chunk`, `link_open`, ...)
+            core.set_event_sink(Arc::new(move |name, payload| {
                 let _ = handle.emit(name, payload);
             }));
             let handle = app.handle().clone();

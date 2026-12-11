@@ -40,6 +40,20 @@ export function createMockApi(): Api {
   const saved = (): Settings => {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
   };
+  let javaChoice = "~/.jdks/temurin-17.0.11";
+  const javaOverview = () => {
+    const jdks = [
+      { path: "C:/Program Files/Java/jdk-11", version: "11.0.20", vendor: "Oracle" },
+      { path: "~/.jdks/temurin-17.0.11", version: "17.0.11", vendor: "Temurin" },
+      { path: "C:/Program Files/Java/jdk-21", version: "21.0.2", vendor: "Oracle" },
+    ];
+    const chosen = jdks.find((j) => j.path === javaChoice)!;
+    const ok = parseInt(chosen.version) >= 17;
+    return {
+      jdks, project_java: chosen.path, wants: "17",
+      uses: ["helper", "run", "gradle", "terminal"].map((what) => ({ what, java: chosen.version, ok })).concat([{ what: "outside_terminal", java: "11.0.20", ok: parseInt(chosen.version) === 11 }]),
+    };
+  };
   const base: Partial<Api> = {
     appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),
     getSettings: async () => saved(),
@@ -55,15 +69,21 @@ export function createMockApi(): Api {
       return { path, text, encoding: "UTF-8", line_ending: "LF", read_only: false, size: text.length };
     },
     saveFile: async () => {},
+    lspSync: async () => {},
+    lspStatus: async () => [
+      { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
+      { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+      { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
+      { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+    ],
     listProblems: async () => [],
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
       { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
       { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
       { path: "src/main/resources/application.properties", status: "M", staged: false },
     ] }),
-    javaOverview: async () => ({ jdks: [{ path: "~/.jdks/temurin-17", version: "17", vendor: "Temurin" }, { path: "C:/Program Files/Java/jdk-11", version: "11", vendor: "Oracle" }], project_java: "17", wants: "17", uses: [
-      { what: "helper", java: "17", ok: true }, { what: "run", java: "17", ok: true }, { what: "gradle", java: "17", ok: true }, { what: "terminal", java: "17", ok: true }, { what: "outside_terminal", java: "11", ok: false },
-    ] }),
+    javaOverview: async () => javaOverview(),
+    setProjectJava: async (path) => { javaChoice = path; return javaOverview(); },
     checkUpdate: async () => ({ kind: "none", version: null }),
     ...harnessMock(emit, pendingLinks),
   };

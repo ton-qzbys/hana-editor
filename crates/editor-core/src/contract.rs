@@ -47,6 +47,7 @@ pub const COMMANDS: &[&str] = &[
     "lsp_references",
     "lsp_rename",
     "lsp_format",
+    "lsp_sync",
     "list_problems",
     // L4
     "java_overview",
@@ -211,6 +212,8 @@ pub struct UndoToken(pub String);
 pub struct FileHit {
     pub path: String,
     pub score: f64,
+    /// Character positions in `path` that matched the query (for the highlight).
+    pub matched: Vec<u32>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
@@ -662,6 +665,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_references",
                 "lsp_rename",
                 "lsp_format",
+                "lsp_sync",
                 "list_problems",
             ],
         ),
