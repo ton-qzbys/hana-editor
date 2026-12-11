@@ -35,6 +35,14 @@ export function createMockApi(): Api {
   const saved = (): Settings => {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
   };
+  // L7: the AI server is a switch + a key in the mock; nothing listens
+  let mcpOn = false;
+  let mcpKey = "hek_" + "0123456789abcdef".repeat(4);
+  const mcpLog = [
+    { when: "2026-12-12 03:04:05", tool: "editor_state", ok: true },
+    { when: "2026-12-12 03:04:41", tool: "editor_run", ok: false },
+  ];
+  const mcpStatus = () => ({ enabled: mcpOn, port: 47645, listening: mcpOn, key_set: true, address: mcpOn ? "http://127.0.0.1:47645/mcp" : null, key: mcpOn ? mcpKey : null, problem: null });
   let javaChoice = "~/.jdks/temurin-17.0.11";
   const javaOverview = () => {
     const jdks = [
@@ -82,6 +90,11 @@ export function createMockApi(): Api {
     setProjectJava: async (path) => { javaChoice = path; return javaOverview(); },
     checkUpdate: async () => ({ kind: "none", version: null }),
     takeOpenLinks: async () => [],
+    mcpStatus: async () => mcpStatus(),
+    mcpSetEnabled: async (enabled) => { mcpOn = enabled; localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved(), mcp_enabled: enabled })); return mcpStatus(); },
+    mcpNewKey: async () => { mcpKey = "hek_" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64); return mcpKey; },
+    mcpReadLog: async () => mcpLog,
+    publishState: async () => {},
   };
   return new Proxy(base as Api, {
     get(target, prop: string) {

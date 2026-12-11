@@ -1,5 +1,8 @@
 /** Thai catalog of Hana Editor. Tech terms (Java, Gradle, Git, Spring Boot, JDK, Lombok) stay English. English: `en.ts` has the same keys. */
+import { MCP_TH } from "./parts/mcp.th";
+
 export const TH = {
+  ...MCP_TH,
   "app.name": "Hana Editor",
   "app.mock": "ข้อมูลตัวอย่าง (ไม่ใช่โปรเจกต์จริง)",
   "nav.explorer": "ไฟล์ในโปรเจกต์",
