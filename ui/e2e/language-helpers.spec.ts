@@ -65,3 +65,46 @@ test("a blocked Java download offers 'choose a file', warns when the file is ano
   await page.getByTestId("helper-zip-anyway").click();
   await expect(page.getByTestId("helper-message")).toContainText("ติดตั้งตัวช่วย Java แล้ว");
 });
+
+async function cursorInOrderService(page: Page) {
+  await page.locator(".cm-line", { hasText: "private final OrderService orderService;" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+}
+
+test("F2 renames a symbol: name, preview of the lines, apply, and one undo takes it back", async ({ page }) => {
+  await openController(page);
+  await cursorInOrderService(page);
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("rename-dialog")).toBeVisible();
+  await page.getByTestId("rename-name").fill("orders");
+  await page.getByTestId("rename-preview").click();
+  await expect(page.getByTestId("rename-summary")).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/l3-rename-preview-1280-dark.png" });
+  await page.getByTestId("rename-apply").click();
+  await expect(page.getByTestId("rename-dialog")).toHaveCount(0);
+  await expect(page.locator(".cm-content")).toContainText("private final OrderService orders;");
+  await page.getByTestId("notice-action").click();
+  await expect(page.locator(".cm-content")).toContainText("private final OrderService orderService;");
+});
+
+test("Shift Alt F formats the document through the helper", async ({ page }) => {
+  await openController(page);
+  const before = await page.locator(".cm-line").count();
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Shift+Alt+f");
+  await expect.poll(async () => page.locator(".cm-line").count()).toBeLessThan(before);
+});
+
+test("Shift F12 lists the usages in the bottom panel and a click opens the line", async ({ page }) => {
+  await openController(page);
+  await cursorInOrderService(page);
+  await page.keyboard.press("Shift+F12");
+  await expect(page.getByTestId("usages-count")).toBeVisible();
+  const rows = page.getByTestId("usage-row");
+  expect(await rows.count()).toBeGreaterThan(1);
+  await page.screenshot({ path: "e2e/screens/l3-usages-1280-dark.png" });
+  await rows.nth(1).click();
+  await expect(page.getByTestId("status-cursor")).toBeVisible();
+});

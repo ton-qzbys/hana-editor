@@ -1,5 +1,7 @@
 <script lang="ts">
   import { lsp, detailText } from "./lib/lsp.svelte";
+  import { lspActions } from "./lib/lspActions.svelte";
+  import RenameDialog from "./organisms/RenameDialog.svelte";
   import TitleBar from "./hana-ui/organisms/TitleBar.svelte";
   import Sidebar from "./hana-ui/organisms/Sidebar.svelte";
   import StatusBar from "./hana-ui/organisms/StatusBar.svelte";
@@ -55,6 +57,8 @@
       keymap.on("palette.commands", () => { app.palette = "commands"; }),
       keymap.on("search.inFiles", () => app.showSearch(false)),
       keymap.on("replace.inFiles", () => app.showSearch(true)),
+      // lane L3: language helpers
+      lspActions.register(keymap),
       keymap.on("editor.find", () => app.openFind("find")),
       keymap.on("replace.inFile", () => app.openFind("replace")),
     ];
@@ -75,6 +79,7 @@
 {#if java.open}<JavaCard />{/if}
 <ContextMenu />
 {#if ops.entry}<EntryDialog />{/if}
+<RenameDialog />
 <OpenFolderDialog />
 {#if app.palette}<SearchEverywhere />{/if}
 

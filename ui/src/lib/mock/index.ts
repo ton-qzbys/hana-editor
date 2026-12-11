@@ -10,6 +10,21 @@ const SETTINGS_KEY = "editor.mock.settings";
 const fail = (kind: EditorError["kind"], detail?: string): Promise<never> => Promise.reject({ kind, detail } satisfies EditorError);
 const notBuilt = (): Promise<never> => fail("not_built", "engine.notBuilt");
 
+const mockText = (path: string): string => FILES[path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path] ?? "";
+/** The identifier under a 0-based line / column of a demo file. */
+function mockWord(path: string, line: number, col: number): string {
+  const l = mockText(path).split("\n")[line] ?? "";
+  return [...l.matchAll(/[A-Za-z_$][\w$]*/g)].find((m) => m.index! <= col && col <= m.index! + m[0].length)?.[0] ?? "";
+}
+/** Every spot (0-based line, column) of that identifier in the demo file. */
+function mockWordSpots(path: string, line: number, col: number): [number, number][] {
+  const w = mockWord(path, line, col);
+  if (!w) return [];
+  const out: [number, number][] = [];
+  mockText(path).split("\n").forEach((l, i) => { for (const m of l.matchAll(new RegExp(`(?<![\\w$])${w.replace(/\$/g, "\\$")}(?![\\w$])`, "g"))) out.push([i, m.index!]); });
+  return out;
+}
+
 /** One level of the demo tree under `dir` (a path relative to the root), folders first. */
 const emptyDirs = new Set<string>();
 const encodings = new Map<string, string>();
@@ -198,6 +213,13 @@ export function createMockApi(): Api {
     ] : [],
     lspHover: async (path) => path.endsWith(".java") ? { text: "OrderService orderService\n\nHandles creating and finding orders." } : null,
     lspDefinition: async (path) => path.endsWith(".java") ? [{ path: "src/main/java/com/acme/order/service/OrderService.java", line: 0, col: 0 }] : [],
+    lspReferences: async (path, line, col) => mockWordSpots(path, line, col).map(([l, c]) => ({ path, line: l, col: c })),
+    lspRename: async (path, line, col, newName) => {
+      const spots = mockWordSpots(path, line, col);
+      const len = mockWord(path, line, col).length;
+      return { files: [{ path, edits: spots.map(([l, c]) => ({ line: l, col: c, end_line: l, end_col: c + len, new_text: newName })) }] };
+    },
+    lspFormat: async (path) => ({ files: [{ path, edits: [{ line: 10, col: 0, end_line: 11, end_col: 0, new_text: "" }] }] }),
     lspInstall: async (_l, archive, accept) => {
       if (archive.includes("wrong")) return fail("language_helper", "engine.lsp.badArchive");
       if (archive.includes("other") && !accept) return fail("language_helper", "engine.lsp.hashDiffers");

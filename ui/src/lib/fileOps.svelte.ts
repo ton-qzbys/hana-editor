@@ -37,7 +37,10 @@ class FileOps {
 
   // ---- save
   /** Ctrl S saves the file the cursor is in: the second code area's file when focus is there, else the one in front. */
+  /** Set by lane L3: format the file before it is written (the "format on save" setting). */
+  beforeSave: ((path: string) => Promise<void>) | null = null;
   async save(path: string | null = focusedPath()): Promise<boolean> {
+    if (path && this.beforeSave) await this.beforeSave(path).catch(() => {});
     const f = app.openFiles.find((x) => x.path === path);
     if (!f || !app.isDirty(f)) return true;
     if (f.content.read_only) { this.say({ text: t("file.readOnlyNoSave", { name: f.name }) }); return false; }

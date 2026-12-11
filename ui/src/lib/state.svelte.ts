@@ -7,7 +7,7 @@ import { theme } from "../hana-ui/lib/theme.svelte";
 export type Page = "editor" | "settings" | "onboarding";
 export type SideView = "explorer" | "search" | "git" | "run";
 export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
-export type BottomTab = "problems" | "run" | "tests" | "terminal";
+export type BottomTab = "problems" | "usages" | "run" | "tests" | "terminal";
 
 export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean }
 

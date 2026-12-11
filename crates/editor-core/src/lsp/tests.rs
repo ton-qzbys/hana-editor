@@ -274,13 +274,24 @@ fn real_jdtls_gives_completion_in_a_gradle_project() {
     let lsp = Lsp::new(data.join("settings.json"), Lsp::real_launcher(data.clone()));
     let t = std::time::Instant::now();
     // the first answers can be "slow" while jdtls imports the project: ask again until it answers (at most 3 minutes)
+    // `HANA_JDTLS_LINE` / `HANA_JDTLS_COL` (0-based), `HANA_JDTLS_EXPECT` (a label that must be in the list), `HANA_JDTLS_WAIT` (seconds)
+    let env_n = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(d);
+    let (line, col, wait) = (env_n("HANA_JDTLS_LINE", 3) as u32, env_n("HANA_JDTLS_COL", 10) as u32, env_n("HANA_JDTLS_WAIT", 180));
+    let expect = std::env::var("HANA_JDTLS_EXPECT").ok();
     let items = loop {
-        match lsp.complete(&file, 3, 10) {
-            Ok(i) if !i.is_empty() => break i,
-            Err(e) if e != EditorError::LanguageHelper("engine.lsp.slow".into()) => panic!("{e:?}"),
-            _ if t.elapsed() > Duration::from_secs(180) => panic!("jdtls never answered"),
-            _ => std::thread::sleep(Duration::from_millis(500)),
+        let got = lsp.complete(&file, line, col);
+        match &got {
+            Ok(i) if !i.is_empty() && expect.as_ref().is_none_or(|e| i.iter().any(|x| x.label.starts_with(e.as_str()))) => {
+                break got.unwrap()
+            }
+            Err(e) if *e != EditorError::LanguageHelper("engine.lsp.slow".into()) => panic!("{e:?}"),
+            _ => {}
         }
+        if t.elapsed() > Duration::from_secs(wait) {
+            let last: Vec<String> = got.map(|i| i.iter().take(8).map(|x| x.label.clone()).collect()).unwrap_or_default();
+            panic!("jdtls never answered as expected; last items: {last:?}; problems: {:?}", lsp.problems());
+        }
+        std::thread::sleep(Duration::from_millis(500));
     };
     eprintln!("jdtls first answer after {:?}, {} items, state {:?}", t.elapsed(), items.len(), lsp.status());
     assert!(!items.is_empty());
