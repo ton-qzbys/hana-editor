@@ -11,5 +11,6 @@
     onpick={(id) => app.saveSettings({ language_helper_mode: id })} />
 </SettingRow>
 <p class="later">{t("settings.helpers.later")}</p>
+<p class="later" data-testid="java-helper-version">{t("settings.helpers.javaVersion")}</p>
 
 <style>.later { margin: var(--space-4) 0 0; color: var(--c-text-muted); font-size: var(--fs-13); line-height: var(--lh-ui); }</style>

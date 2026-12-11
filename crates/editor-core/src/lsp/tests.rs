@@ -223,7 +223,7 @@ fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_b
         })
     };
     // a blocked network: nothing listens on port 1
-    let lsp = Lsp::new(d.join("settings.json"), launcher).manage_java(d.clone(), "http://127.0.0.1:1/jdtls.tar.gz");
+    let lsp = Lsp::new(d.join("settings.json"), launcher).manage_java(d.clone(), "http://127.0.0.1:1/jdtls.tar.gz", java::JDTLS_SHA256);
     let sink = events.clone();
     lsp.set_event_sink(Arc::new(move |n, v| sink.lock().unwrap().push((n.into(), v))));
     let f = d.join("A.java");
@@ -245,7 +245,7 @@ fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_b
     let bad = d.join("bad.zip");
     std::fs::write(&bad, "x").unwrap();
     assert_eq!(
-        handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":bad.to_string_lossy()})),
+        handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":bad.to_string_lossy(),"acceptDifferent":true})),
         Err(EditorError::LanguageHelper("engine.lsp.badArchive".into()))
     );
     let good = d.join("jdtls.zip");
@@ -253,7 +253,12 @@ fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_b
     w.start_file("plugins/org.eclipse.equinox.launcher_1.jar", zip::write::SimpleFileOptions::default()).unwrap();
     w.write_all(b"jar").unwrap();
     w.finish().unwrap();
-    handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":good.to_string_lossy()})).unwrap();
+    // a file whose hash differs from the pinned one: warned first, installed when the owner insists
+    assert_eq!(
+        handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":good.to_string_lossy()})),
+        Err(EditorError::LanguageHelper("engine.lsp.hashDiffers".into()))
+    );
+    handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":good.to_string_lossy(),"acceptDifferent":true})).unwrap();
     assert!(lsp.hover(&p, 0, 0).is_ok());
     assert_eq!(*starts.lock().unwrap(), 1);
     lsp.stop_all();

@@ -49,8 +49,11 @@ impl Core {
     pub fn with_key_store(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>) -> Core {
         let l7 = L7::new(data_dir.clone(), store);
         let l4 = L4::new(data_dir.clone());
-        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()))
-            .manage_java(data_dir.clone(), crate::lsp::java::JDTLS_URL);
+        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone())).manage_java(
+            data_dir.clone(),
+            crate::lsp::java::JDTLS_URL,
+            crate::lsp::java::JDTLS_SHA256,
+        );
         Core {
             data_dir,
             root: Mutex::new(None),
