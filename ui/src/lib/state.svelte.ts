@@ -24,6 +24,8 @@ class AppState {
   side = $state<SideView>("explorer");
   bottom = $state<BottomTab | null>(null);
   rightOpen = $state(false);
+  /** Ask the editor to put the cursor on a line of a file (the next time that file is in front). */
+  goto = $state<{ path: string; line: number } | null>(null);
   cursor = $state({ line: 1, col: 1 });
   paletteOpen = $state(false);
   harnessRunning = $state(false);

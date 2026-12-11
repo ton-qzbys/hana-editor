@@ -29,6 +29,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.lsp.failedRequest", "The language helper could not answer"),
     ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
     ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
+    ("engine.noFailedTests", "There are no failed tests to run again"),
     ("engine.alreadyRunning", "This service is already running"),
     ("engine.gradleStart", "Gradle could not be started"),
 ];

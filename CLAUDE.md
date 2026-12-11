@@ -28,7 +28,7 @@ In the cloud: `apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-de
 - [L1 Editor core](docs/areas/editor-core.md): STUB: folder tree + watcher, tabs/split, languages, 15 themes, encodings, big files
 - [L2 Search and replace](docs/areas/search.md): file index, Ctrl P fuzzy, text search with toggles, replace with preview + undo, light symbols, palette commands
 - [L3 Language helpers](docs/areas/language-helpers.md): LSP client + manager (`lsp/`), TypeScript/HTML/CSS servers, idle stop, fake-server tests; jdtls + Problems UI follow
-- [L4 Java, Gradle, Run, Test](docs/areas/java-run-test.md): JDK discovery, one Java chip + card (done); services, Run, tests (in progress)
+- [L4 Java, Gradle, Run, Test](docs/areas/java-run-test.md): JDK discovery, one Java chip + card, services + profiles + Run, tests (JUnit XML, Test tab, gutter): built; real Gradle run not tried
 - [L5 Git and terminal](docs/areas/git-terminal.md): STUB: git status/diff/commit, shared hana-ui terminal
 - [L6 AI and Harness link](docs/areas/ai-harness.md): STUB: side chat, ghost text, hand-off, Harness edits live, `hanaeditor://` receiver
 - [L7 MCP and status file](docs/areas/mcp-status.md): HTTP MCP 47645 `hek_`, 9 tools, `publish_state`, `editor.json`, Monitor + Harness presets

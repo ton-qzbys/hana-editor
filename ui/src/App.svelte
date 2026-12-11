@@ -12,6 +12,7 @@
   import JavaCard from "./organisms/JavaCard.svelte";
   import { java, javaLabel } from "./lib/java.svelte";
   import { run } from "./lib/run.svelte";
+  import { tests } from "./lib/tests.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
@@ -25,7 +26,7 @@
   $effect(() => layout.init());
   $effect(() => startPublishingState());
   /** The Java overview is read again whenever a project opens (lane L4). */
-  $effect(() => { if (app.project) void java.refresh(); void run.load(); });
+  $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); });
 
   /** App-wide keys: zoom is hana-ui's; every other key goes through the keymap (VS Code / IntelliJ / own keys, lib/keymap). A feature
    *  registers its handler there with `keymap.on(id, fn)`; these are the ones the frame itself owns. */

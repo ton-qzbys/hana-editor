@@ -11,6 +11,8 @@
   import { languageExtension } from "../lib/editorLang";
   import { hanaTheme } from "../lib/editorTheme";
   import { t } from "../lib/i18n";
+  import { tests } from "../lib/tests.svelte";
+  import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -24,6 +26,11 @@
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
       autocompletion(), indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      ...(isTestFile(file.path) ? [testGutter({
+        status: (cls, method) => tests.statusOf(cls, method),
+        onRun: (cls, method) => void tests.start(tests.serviceFor(file.path), method ? `${cls}.${method}` : cls),
+        label: (s) => (s.method ? t("tests.runOne", { name: s.method }) : t("tests.runClass", { name: s.cls.split(".").pop() ?? s.cls })),
+      })] : []),
       languageExtension(langOf(file.name)), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {
         const f = app.openFiles.find((x) => x.path === file.path);
@@ -49,6 +56,19 @@
     else view.setState(state);
     currentPath = file.path;
   });
+  // the run marks follow the results; "go to the line" from the Test tab puts the cursor there
+  $effect(() => {
+    void tests.results.length; void tests.running;
+    view?.dispatch({ effects: testsChanged.of(null) });
+  });
+  $effect(() => {
+    const g = app.goto;
+    if (!g || !view || app.active !== g.path || currentPath !== g.path) return;
+    const line = view.state.doc.line(Math.min(Math.max(g.line, 1), view.state.doc.lines));
+    view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
+    view.focus();
+    app.goto = null;
+  });
   onDestroy(() => view?.destroy());
 </script>
 
@@ -57,4 +77,9 @@
 <style>
   .code { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .code :global(.cm-editor) { height: 100%; }
+  .code :global(.cm-test-gutter) { width: var(--space-6); }
+  .code :global(.cm-test-mark) { display: inline-block; width: 100%; text-align: center; cursor: pointer; font-size: var(--fs-12); color: var(--c-text-faint); }
+  .code :global(.cm-test-mark.passed) { color: var(--c-success-text); }
+  .code :global(.cm-test-mark.failed) { color: var(--c-danger); }
+  .code :global(.cm-test-mark.run:hover) { color: var(--c-text); }
 </style>
