@@ -7,8 +7,8 @@ use editor_core::error::EditorError;
 use editor_core::handlers::Core;
 use editor_core::{selftest, settings};
 use serde_json::Value;
-use tauri::Emitter;
 use std::sync::Arc;
+use tauri::Emitter;
 
 struct State(Arc<Core>);
 
@@ -31,7 +31,7 @@ fn main() {
             move |app| {
                 // events go to the window under the contract's names (`lsp_state`, ...)
                 let handle = app.handle().clone();
-                core.lsp.set_event_sink(Arc::new(move |name, payload| {
+                core.set_event_sink(Arc::new(move |name, payload| {
                     let _ = handle.emit(name, payload);
                 }));
                 Ok(())

@@ -23,7 +23,7 @@ test("the frame shows the demo project, opens a Java file and keeps the window f
   await expect(page.getByTestId("tab-OrderController.java")).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText("public class OrderController");
   await expect(page.getByTestId("status-branch")).toContainText("feature/ORD-412-create-order");
-  await expect(page.getByTestId("status-java")).toContainText("Java 17");
+  await expect(page.getByTestId("status-java")).toContainText("Java 17 (Temurin)");
   await expect(page.getByTestId("status-cursor")).toContainText("1");
   const scrolls = await page.evaluate(() => [document.documentElement, document.body].map((e) => e.scrollHeight > e.clientHeight));
   expect(scrolls).toEqual([false, false]);
@@ -75,4 +75,25 @@ test("no accessibility violations on the editor frame", async ({ page }) => {
     .exclude(".cm-scroller")
     .analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+});
+
+test("the Java chip opens the one-Java card, warns about the outside terminal and changes the project's Java", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="status-java"]');
+  await expect(page.getByTestId("status-java")).toContainText("Java 17 (Temurin)");
+  await page.getByTestId("status-java").click();
+  const card = page.getByTestId("java-card");
+  await expect(card).toContainText("Java ที่โปรเจกต์นี้ใช้");
+  await expect(page.getByTestId("java-use-terminal")).toContainText("ตรง");
+  await expect(page.getByTestId("java-outside-warning")).toContainText("Java 11");
+  await page.screenshot({ path: "e2e/screens/3-java-card-1280-dark.png" });
+  await page.getByTestId("java-change").click();
+  await expect(page.getByTestId("java-pick")).toContainText("Oracle");
+  await page.getByTestId("java-pick-21").click();
+  await expect(page.getByTestId("status-java")).toContainText("Java 21");
+  await page.getByTestId("status-java").click();
+  await page.getByTestId("java-change").click();
+  await page.getByTestId("java-pick-17").click();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
 });
