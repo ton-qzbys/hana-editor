@@ -28,7 +28,8 @@
   import EditorPage from "./pages/EditorPage.svelte";
   /** Settings is a page nobody needs for the first paint: it comes in on demand (keeps first-paint script under budget). */
   const loadSettings = () => import("./pages/SettingsPage.svelte");
-  import OnboardingPage from "./pages/OnboardingPage.svelte";
+  /** The first-run page is needed once: it also comes in on demand. */
+  const loadOnboarding = () => import("./pages/OnboardingPage.svelte");
   import { keymap } from "./lib/keymap/keymap.svelte";
   import { app } from "./lib/state.svelte";
   import { startPublishingState } from "./lib/publishState.svelte";
@@ -44,6 +45,12 @@
   $effect(() => startPublishingState());
   /** Lane L6: Hana Harness status (every 30 s while visible) and the answers of the AI chat. */
   $effect(() => harness.start());
+  /** T9: one quiet look at the download site a few seconds after start (not part of the first paint: the chip and the check load then). */
+  let UpdateChip = $state<import("svelte").Component | null>(null);
+  $effect(() => {
+    const id = setTimeout(() => void import("./organisms/UpdateChip.svelte").then((m) => (UpdateChip = m.default)), 3000);
+    return () => clearTimeout(id);
+  });
   $effect(() => ai.start());
   $effect(() => edits.start());
   $effect(() => openLinks());
@@ -119,7 +126,7 @@
     {/if}
     <main data-testid="page" data-page={app.page}>
       <h1 class="sr">{t("app.name")}</h1>
-      {#if app.page === "onboarding"}<OnboardingPage />{:else if app.page === "settings"}{#await loadSettings() then m}{@const Settings = m.default}<Settings />{/await}{:else}<EditorPage />{/if}
+      {#if app.page === "onboarding"}{#await loadOnboarding() then m}{@const Onboarding = m.default}<Onboarding />{/await}{:else if app.page === "settings"}{#await loadSettings() then m}{@const Settings = m.default}<Settings />{/await}{:else}<EditorPage />{/if}
     </main>
   </div>
   <StatusBar>
@@ -133,6 +140,7 @@
     {#snippet right()}
       <ZoomChip />
       {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={edits.working ? t("status.harnessEditing", { title: edits.working.title }) : t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
+      {#if UpdateChip}<UpdateChip />{/if}
       {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
       {#if blame}<StatusItem words={blame.summary.startsWith("engine.") ? t(blame.summary as MsgKey) : t("git.blame", { author: blame.author, when: blame.when, summary: blame.summary })} tipText={t("git.blameTip")} testid="status-blame" />{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />

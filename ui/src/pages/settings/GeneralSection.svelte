@@ -3,6 +3,7 @@
   import Button from "../../hana-ui/atoms/Button.svelte";
   import TextSizeSwitch from "../../hana-ui/molecules/TextSizeSwitch.svelte";
   import SettingRow from "../../molecules/SettingRow.svelte";
+  import UpdateCard from "../../organisms/UpdateCard.svelte";
   import { app } from "../../lib/state.svelte";
   import { t } from "../../lib/i18n";
   let dataDir = $state("");
@@ -21,6 +22,7 @@
 <SettingRow title={t("settings.firstRun")} help={t("settings.firstRunHelp")}>
   <Button testid="setting-first-run" onclick={() => (app.page = "onboarding")}>{t("settings.firstRunButton")}</Button>
 </SettingRow>
+<UpdateCard />
 <p class="meta" data-testid="settings-version">{t("settings.version", { version: app.version })}</p>
 <p class="meta">{t("settings.dataDir")}: <code>{dataDir}</code></p>
 
