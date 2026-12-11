@@ -22,6 +22,8 @@ class AppState {
   tree = $state<Record<string, FileNode[]>>({});
   openFiles = $state<OpenFile[]>([]);
   active = $state<string | null>(null);
+  /** The file in the second code area (to the right of the main one), or null. Never the file in front. */
+  split = $state<string | null>(null);
   side = $state<SideView>("explorer");
   bottom = $state<BottomTab | null>(null);
   rightOpen = $state(false);
@@ -72,6 +74,7 @@ class AppState {
     this.tree = { "": await this.api.listDir("") };
     this.openFiles = [];
     this.active = null;
+    this.split = null;
   }
 
   async toggleDir(path: string) {
@@ -85,6 +88,7 @@ class AppState {
       this.openFiles = [...this.openFiles, { path, name: baseName(path), content, text: content.text }];
     }
     this.active = path;
+    if (this.split === path) this.split = null; // a file is never in both areas
     this.page = "editor";
   }
 
@@ -125,6 +129,7 @@ class AppState {
     const i = this.openFiles.findIndex((f) => f.path === path);
     if (i < 0) return;
     this.openFiles = this.openFiles.filter((f) => f.path !== path);
+    if (this.split === path) this.split = null;
     if (this.active === path) this.active = this.openFiles[Math.min(i, this.openFiles.length - 1)]?.path ?? null;
   }
 
