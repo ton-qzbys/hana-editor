@@ -38,14 +38,13 @@ export function createMockApi(): Api {
   };
   // `?scene=no-jdk` / `no-harness` / `no-key` (the mock only): look at those empty states
   const scene = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scene") : null;
-  const emit = (name: string, payload: unknown) => listeners.get(name as EventName)?.forEach((h) => (h as (p: unknown) => void)(payload));
   const pendingLinks: OpenLink[] = [];
   // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error }). Like the core: a
   // link waits until the UI has called `takeOpenLinks`, after that it comes as a `link_open` event with the link as payload.
   let linkUiReady = false;
   (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => {
     const link = { path: null, line: null, col: null, error: null, ...l };
-    if (linkUiReady) emit("link_open", link); else pendingLinks.push(link);
+    if (linkUiReady) emit("link_open", link as OpenLink); else pendingLinks.push(link);
   };
   // the mock starts past the first run, so every other screen is one click away; `?scene=first-run` starts it
   const saved = (): Settings => {
@@ -142,7 +141,7 @@ export function createMockApi(): Api {
       keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
     }),
     checkUpdate: async () => ({ kind: "none", version: null }),
-    ...harnessMock(emit, scene),
+    ...harnessMock((name, payload) => emit(name as EventName, payload as never), scene),
     takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
     mcpStatus: async () => mcpStatus(),
     mcpSetEnabled: async (enabled) => { mcpOn = enabled; localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved(), mcp_enabled: enabled })); return mcpStatus(); },
