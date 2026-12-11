@@ -17,10 +17,12 @@
   import OnboardingPage from "./pages/OnboardingPage.svelte";
   import { keymap } from "./lib/keymap/keymap.svelte";
   import { app } from "./lib/state.svelte";
+  import { startPublishingState } from "./lib/publishState.svelte";
   import { layout } from "./lib/layout";
   import { t } from "./lib/i18n";
   
   $effect(() => layout.init());
+  $effect(() => startPublishingState());
   /** The Java overview is read again whenever a project opens (lane L4). */
   $effect(() => { if (app.project) void java.refresh(); });
 
