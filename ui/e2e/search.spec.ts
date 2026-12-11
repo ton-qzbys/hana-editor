@@ -157,7 +157,7 @@ test("Ctrl H in a file: find count, replace one, replace all; Ctrl F is find onl
   await page.screenshot({ path: "e2e/screens/l2-5-find-replace-in-file-1280-dark.png" });
   await page.getByTestId("replace-all").click();
   await expect(page.locator(".cm-content")).toContainText("svc");
-  await expect(page.locator(".cm-content")).not.toContainText("orderService");
+  await expect(page.locator(".cm-line", { hasText: "orderService" })).toHaveCount(0); // lines only: a Harness hunk block above shows the old text
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("find-bar")).toHaveCount(0);
 });

@@ -178,3 +178,27 @@ test("Harness edits live: banner, status chip, hunks to take or refuse, review i
   await expect(page.getByTestId("notice")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("Harness hunks drawn in the code: removed lines red above, added lines green, buttons and keys act on the hunk", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openController(page);
+  await expect(page.getByTestId("inline-hunk")).toHaveCount(1);
+  await expect(page.locator(".cm-hunk-removed")).toContainText("orderService.create(req);");
+  await expect(page.locator(".cm-hunk-add").first()).toContainText("toCommand");
+  await page.locator(".cm-hunk-add").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "e2e/screens/26-harness-hunk-inline-1280-dark.png" });
+  await page.getByTestId("inline-why").click();
+  await expect(page.getByTestId("ai-input")).toHaveValue(/OrderController\.java/);
+  // the key on the hunk under the cursor accepts it
+  await page.locator(".cm-hunk-add").first().click();
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByTestId("inline-hunk")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a refused hunk with the button leaves no inline block", async ({ page }) => {
+  await openController(page);
+  await page.getByTestId("inline-reject").click();
+  await expect(page.getByTestId("inline-hunk")).toHaveCount(0);
+});
