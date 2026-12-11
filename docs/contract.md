@@ -31,6 +31,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `list_commands()` → `CommandInfo[]`: Every command for the palette (Ctrl Shift P); `label` is the catalog key `command.<id>`, `keys` the default VS Code combos (hana-ui notation).
 
 ## L3
+- `lsp_install(language, archive)` → `void`: "Choose a zip": install the Java helper (Eclipse JDT LS, `.tar.gz` or `.zip`) from a file the user downloaded, when the download is blocked.
 - `lsp_status()` → `LspServerState[]`: Each language helper: running or not, RAM, idle time.
 - `lsp_start(language)` → `void`: Start a language helper now.
 - `lsp_stop(language)` → `void`: Stop one (frees its RAM).
