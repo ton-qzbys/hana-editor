@@ -20,3 +20,6 @@ export const badgeOf = (name: string): string => BADGE[langOf(name)];
 
 export const baseName = (path: string): string => path.split("/").pop() ?? path;
 export const dirName = (path: string): string => path.split("/").slice(0, -1).join("/");
+
+/** The encodings the core reads and writes (`textio.rs`), in the order of the status-bar menu. */
+export const ENCODINGS = ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE", "windows-1252", "windows-874"] as const;

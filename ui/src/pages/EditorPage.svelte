@@ -2,6 +2,8 @@
   import EditorTabs from "../organisms/EditorTabs.svelte";
   import BottomPanel from "../organisms/BottomPanel.svelte";
   import RightPanel from "../organisms/RightPanel.svelte";
+  import NoticeBar from "../organisms/NoticeBar.svelte";
+  import { ops } from "../lib/fileOps.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
   import { dirName } from "../lib/files";
@@ -38,7 +40,7 @@
     {:else if !app.project}
       <div class="welcome" data-testid="no-project">
         <EmptyState title={t("empty.noProject.title")} body={t("empty.noProject.body")}>
-          <Button variant="primary" disabled disabledReason={t("empty.noProject.openWhy")} testid="open-folder">{t("empty.noProject.open")}</Button>
+          <Button variant="primary" onclick={() => (ops.folderDialog = true)} testid="open-folder">{t("empty.noProject.open")}</Button>
         </EmptyState>
         {#if recent.length}
           <h2>{t("empty.noProject.recent")}</h2>
@@ -48,6 +50,7 @@
     {:else}
       <div class="empty" data-testid="editor-empty"><p>{t("editor.empty")}</p></div>
     {/if}
+    <NoticeBar />
     {#if app.bottom}<BottomPanel />{/if}
   </div>
   {#if app.rightOpen}<RightPanel />{/if}
