@@ -2,6 +2,7 @@
   import Tabs from "../hana-ui/molecules/Tabs.svelte";
   import Button from "../hana-ui/atoms/Button.svelte";
   import { app, type BottomTab } from "../lib/state.svelte";
+  import RunLog from "./RunLog.svelte";
   import { t } from "../lib/i18n";
 
   /** The panel under the editor: Problems (L3), Run (L4), Tests (L4), Terminal (L5). Each lane replaces its body. */
@@ -19,7 +20,7 @@
     <Button variant="ghost" size="sm" icon="x" label={t("bottom.close")} onclick={() => (app.bottom = null)} />
   </div>
   <div class="body">
-    {#if app.bottom === "problems"}<p class="note">{t("bottom.problemsEmpty")}</p>{:else}<p class="note">{t("bottom.notBuilt")}</p>{/if}
+    {#if app.bottom === "problems"}<p class="note">{t("bottom.problemsEmpty")}</p>{:else if app.bottom === "run"}<div class="run"><RunLog /></div>{:else}<p class="note">{t("bottom.notBuilt")}</p>{/if}
   </div>
 </section>
 
@@ -28,5 +29,7 @@
   .head { display: flex; align-items: center; justify-content: space-between; padding-right: var(--space-2); }
   .head :global(.tabs) { padding: 0 var(--space-4); border-bottom: 0; }
   .body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); }
+  .body:has(.run) { padding: 0; overflow: clip; }
+  .run { height: 100%; display: flex; min-height: 0; }
   .note { margin: 0; color: var(--c-text-muted); font-size: var(--fs-14); line-height: var(--lh-ui); }
 </style>

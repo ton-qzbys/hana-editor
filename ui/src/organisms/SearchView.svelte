@@ -5,6 +5,7 @@
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
   import { search } from "../lib/search.svelte";
+  import { keymap } from "../lib/keymap/keymap.svelte";
   import { badgeOf, baseName } from "../lib/files";
   import { folderOf, groupByFile, trimHit } from "../lib/searchLogic";
   import { composing, matches } from "../hana-ui/lib/keys";
@@ -47,7 +48,7 @@
       <Button size="sm" variant="ghost" pressed={search.wholeWord} label={t("search.wholeWord")} keys="Alt+W" testid="search-word" onclick={() => search.toggle("wholeWord")}>ab</Button>
       <Button size="sm" variant="ghost" pressed={search.regex} label={t("search.regex")} keys="Alt+R" testid="search-regex" onclick={() => search.toggle("regex")}>.*</Button>
       <span class="gap"></span>
-      <Button size="sm" variant="ghost" icon={app.searchReplace ? "chevron-up" : "chevron-down"} label={t("search.toggleReplace")} keys="Mod+Shift+H" expanded={app.searchReplace} testid="search-replace-toggle" onclick={() => (app.searchReplace = !app.searchReplace)} />
+      <Button size="sm" variant="ghost" icon={app.searchReplace ? "chevron-up" : "chevron-down"} label={t("search.toggleReplace")} keys={keymap.keyOf("replace.inFiles") || undefined} expanded={app.searchReplace} testid="search-replace-toggle" onclick={() => (app.searchReplace = !app.searchReplace)} />
     </div>
     {#if app.searchReplace}
       <div class="line">

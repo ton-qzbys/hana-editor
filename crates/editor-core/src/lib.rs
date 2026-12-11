@@ -2,6 +2,7 @@
 //! this crate too. Every lane adds its modules here; until a lane lands, its commands answer `EditorError::NotBuilt`.
 pub mod contract;
 pub mod error;
+pub mod firstrun;
 pub mod handlers;
 pub mod jdk;
 pub mod l4;
@@ -14,6 +15,7 @@ pub mod project;
 pub mod run;
 pub mod search;
 pub mod selftest;
+pub mod services;
 pub mod settings;
 pub mod status_file;
 pub mod textio;

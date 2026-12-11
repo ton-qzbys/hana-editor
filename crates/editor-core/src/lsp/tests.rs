@@ -77,7 +77,7 @@ fn fake_client(log: Arc<Mutex<Vec<String>>>) -> Arc<Client> {
         }
     });
     let c = Client::new(ChanReader(s2c_rx, vec![]), ChanWriter(c2s_tx), None);
-    handshake(&c, Path::new("/x")).unwrap();
+    handshake(&c, Path::new("/x"), None).unwrap();
     c
 }
 
@@ -208,4 +208,68 @@ fn real_typescript_server_when_installed() {
     assert!(items.iter().any(|i| i.label == "id"));
     lsp.stop_all();
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_be_replaced_by_a_zip() {
+    let d = temp_dir("j");
+    let events: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let (log, starts) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(0)));
+    let launcher: Launcher = {
+        let (log, starts) = (log.clone(), starts.clone());
+        Arc::new(move |_, _| {
+            *starts.lock().unwrap() += 1;
+            Ok(fake_client(log.clone()))
+        })
+    };
+    // a blocked network: nothing listens on port 1
+    let lsp = Lsp::new(d.join("settings.json"), launcher).manage_java(d.clone(), "http://127.0.0.1:1/jdtls.tar.gz");
+    let sink = events.clone();
+    lsp.set_event_sink(Arc::new(move |n, v| sink.lock().unwrap().push((n.into(), v))));
+    let f = d.join("A.java");
+    std::fs::write(&f, "class A {}").unwrap();
+    let p = f.to_string_lossy().to_string();
+    assert_eq!(lsp.hover(&p, 0, 0).unwrap_err(), EditorError::LanguageHelper("engine.lsp.downloading".into()));
+    assert_eq!(*starts.lock().unwrap(), 0, "no server starts before the helper is installed");
+    for _ in 0..50 {
+        if lsp.status().iter().any(|s| s.language == "java" && s.state == "failed") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let st = lsp.status().into_iter().find(|s| s.language == "java").unwrap();
+    assert_eq!((st.state.as_str(), st.detail.as_deref()), ("failed", Some("engine.lsp.downloadFailed")));
+    assert!(events.lock().unwrap().iter().any(|(n, v)| n == "lsp_state" && v["detail"] == "engine.lsp.downloading:0"));
+
+    // the owner chooses a file: a wrong one is refused, a right one installs and Java starts
+    let bad = d.join("bad.zip");
+    std::fs::write(&bad, "x").unwrap();
+    assert_eq!(
+        handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":bad.to_string_lossy()})),
+        Err(EditorError::LanguageHelper("engine.lsp.badArchive".into()))
+    );
+    let good = d.join("jdtls.zip");
+    let mut w = zip::ZipWriter::new(std::fs::File::create(&good).unwrap());
+    w.start_file("plugins/org.eclipse.equinox.launcher_1.jar", zip::write::SimpleFileOptions::default()).unwrap();
+    w.write_all(b"jar").unwrap();
+    w.finish().unwrap();
+    handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":good.to_string_lossy()})).unwrap();
+    assert!(lsp.hover(&p, 0, 0).is_ok());
+    assert_eq!(*starts.lock().unwrap(), 1);
+    lsp.stop_all();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Real Eclipse JDT LS. Ignored by default: run with `HANA_JDTLS_DATA=<data folder holding jdtls/> HANA_JDTLS_PROJECT=<gradle project> HANA_JDTLS_FILE=<a .java file> cargo test -p editor-core real_jdtls -- --ignored`.
+#[test]
+#[ignore]
+fn real_jdtls_gives_completion_in_a_gradle_project() {
+    let data = PathBuf::from(std::env::var("HANA_JDTLS_DATA").expect("HANA_JDTLS_DATA"));
+    let file = std::env::var("HANA_JDTLS_FILE").expect("HANA_JDTLS_FILE");
+    let lsp = Lsp::new(data.join("settings.json"), Lsp::real_launcher(data.clone()));
+    let t = std::time::Instant::now();
+    let items = lsp.complete(&file, 0, 0).unwrap();
+    eprintln!("jdtls first answer after {:?}, {} items, state {:?}", t.elapsed(), items.len(), lsp.status());
+    assert!(!items.is_empty());
+    lsp.stop_all();
 }

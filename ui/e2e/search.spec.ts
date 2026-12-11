@@ -27,7 +27,8 @@ test("Ctrl P finds a file by a few letters, highlights them and opens it", async
   expect(errors).toEqual([]);
 });
 
-test("Shift Shift and the title bar box search everything: files, classes and methods, text", async ({ page }) => {
+test("Shift Shift (IntelliJ keys) and the title bar box search everything: files, classes and methods, text", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("editor.mock.settings", JSON.stringify({ keymap: "intellij", onboarded: true })));
   await start(page);
   await page.keyboard.press("Shift");
   await page.keyboard.press("Shift");

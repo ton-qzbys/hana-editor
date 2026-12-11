@@ -4,10 +4,10 @@
   import { app, type PaletteMode } from "../lib/state.svelte";
   import { t, type MsgKey } from "../lib/i18n";
   import { baseName } from "../lib/files";
-  import { comboLabel } from "../hana-ui/lib/keys";
   import { errorKind } from "../lib/api";
   import { folderOf, highlightParts, trimHit } from "../lib/searchLogic";
-  import { runCommand } from "../lib/commands";
+  import { runCommand, keyLabel, KEYMAP_ID } from "../lib/commands";
+  import { keymap } from "../lib/keymap/keymap.svelte";
 
   /** Search everywhere (Shift Shift, the title bar box) with the same box for Ctrl P (files), Ctrl T (classes and methods),
    *  Ctrl Shift P (commands). Files and symbols answer at once; text in the project follows after a short pause in typing.
@@ -21,12 +21,12 @@
   let failed = $state("");
   let seq = 0;
 
-  const TABS: { id: PaletteMode; word: MsgKey; combo?: string }[] = [
-    { id: "all", word: "search.all", combo: "Shift+Shift" },
-    { id: "files", word: "search.files", combo: "Mod+P" },
-    { id: "text", word: "search.text", combo: "Mod+Shift+F" },
-    { id: "symbols", word: "search.symbols", combo: "Mod+T" },
-    { id: "commands", word: "search.commands", combo: "Mod+Shift+P" },
+  const TABS: { id: PaletteMode; word: MsgKey; cmd: string }[] = [
+    { id: "all", word: "search.all", cmd: "search.everywhere" },
+    { id: "files", word: "search.files", cmd: "file.quickOpen" },
+    { id: "text", word: "search.text", cmd: "search.inFiles" },
+    { id: "symbols", word: "search.symbols", cmd: "go.symbol" },
+    { id: "commands", word: "search.commands", cmd: "palette.commands" },
   ];
 
   function fileRow(path: string, matched: number[]): PaletteItem {
@@ -47,7 +47,7 @@
           const list = await app.api.listCommands();
           for (const c of list) {
             const label = t(c.label as MsgKey);
-            if (!q || label.toLowerCase().includes(q.toLowerCase())) out.push({ id: `c:${c.id}`, label, icon: "arrow-right", group: t("search.group.commands"), hint: c.keys[0] ? comboLabel(c.keys[0]) : undefined });
+            if (!q || label.toLowerCase().includes(q.toLowerCase())) out.push({ id: `c:${c.id}`, label, icon: "arrow-right", group: t("search.group.commands"), hint: keyLabel(KEYMAP_ID[c.id] ? keymap.keyOf(KEYMAP_ID[c.id]) : c.keys[0] ?? "") || undefined });
           }
         } else {
           const [files, syms] = await Promise.all([
@@ -82,13 +82,14 @@
     else if (kind === "t") void app.openAt(a, Number(b), Number(c));
     else if (kind === "c") runCommand(r.id.slice(2));
   }
+  const foot = $derived(t("search.foot") + (keymap.keyOf("search.everywhere") ? " · " + t("search.footKey", { key: keyLabel(keymap.keyOf("search.everywhere")) }) : ""));
   const empty = $derived(failed ? (failed.startsWith("engine.") ? t(failed as MsgKey) : t("search.failed")) : !app.project ? t("search.noProject") : t("search.empty", { q: text }));
 </script>
 
-<CommandPalette bind:query {rows} {onpick} onclose={() => (app.palette = null)} label={t("search.tip")} placeholder={t("search.hint")} foot={t("search.foot")} {empty}>
+<CommandPalette bind:query {rows} {onpick} onclose={() => (app.palette = null)} label={t("search.tip")} placeholder={t("search.hint")} foot={foot} {empty}>
   {#snippet filters()}
     {#each TABS as tab (tab.id)}
-      <Button size="sm" variant="ghost" pressed={mode === tab.id && !(asCommands && tab.id !== "commands")} testid="search-tab-{tab.id}" onclick={() => (app.palette = tab.id)}>{t(tab.word)}{tab.combo ? ` · ${comboLabel(tab.combo)}` : ""}</Button>
+      <Button size="sm" variant="ghost" pressed={mode === tab.id && !(asCommands && tab.id !== "commands")} testid="search-tab-{tab.id}" onclick={() => (app.palette = tab.id)}>{t(tab.word)}{keymap.keyOf(tab.cmd) ? ` · ${keyLabel(keymap.keyOf(tab.cmd))}` : ""}</Button>
     {/each}
   {/snippet}
 </CommandPalette>

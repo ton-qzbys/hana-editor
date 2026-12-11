@@ -24,6 +24,7 @@ export const COMMANDS = [
   "undo_replace",
   "search_symbols",
   "list_commands",
+  "lsp_install",
   "lsp_status",
   "lsp_start",
   "lsp_stop",
@@ -121,6 +122,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   undo_replace: ["token"],
   search_symbols: ["query", "limit"],
   list_commands: [],
+  lsp_install: ["language", "archive"],
   lsp_status: [],
   lsp_start: ["language"],
   lsp_stop: ["language"],
@@ -188,6 +190,10 @@ export interface Settings {
   theme: string;
   editor_theme: string;
   keymap: string;
+  /** Own keys on top of the preset: command id → combo; "" = no key. */
+  keys: Record<string, string>;
+  /** "" = the app's own code font. */
+  font_family: string;
   font_size: number;
   tab_size: number;
   format_on_save: boolean;
@@ -198,6 +204,8 @@ export interface Settings {
   mcp_port: number;
   mcp_allow_actions: boolean;
   onboarded: boolean;
+  /** Recent folders brought over from VS Code in the first run. */
+  imported_recent: string[];
 }
 
 export interface ProjectInfo {
@@ -547,12 +555,24 @@ export interface McpLogLine {
   ok: boolean;
 }
 
+export interface KeyBinding {
+  command: string;
+  key: string;
+}
+
 export interface ImportResult {
+  /** A VS Code user folder was found (false = nothing to import). */
+  found: boolean;
   keymap: string | null;
   font_size: number | null;
+  font_family: string | null;
   tab_size: number | null;
-  recent: string[];
+  theme_name: string | null;
   editor_theme: string | null;
+  recent: string[];
+  keys: KeyBinding[];
+  keys_skipped: number;
+  extensions: number;
 }
 
 export interface ThemeInfo {
@@ -611,6 +631,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   editor_theme: "hana-dark",
   keymap: "vscode",
+  keys: {},
+  font_family: "",
   font_size: 14,
   tab_size: 4,
   format_on_save: false,
@@ -621,6 +643,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mcp_port: 0,
   mcp_allow_actions: false,
   onboarded: false,
+  imported_recent: [],
 };
 
 export const DEFAULT_MCP_PORT = 47645;
@@ -662,6 +685,7 @@ export interface Api {
   undoReplace(token: UndoToken): Promise<void>;
   searchSymbols(query: string, limit: number): Promise<SymbolHit[]>;
   listCommands(): Promise<CommandInfo[]>;
+  lspInstall(language: string, archive: string): Promise<void>;
   lspStatus(): Promise<LspServerState[]>;
   lspStart(language: string): Promise<void>;
   lspStop(language: string): Promise<void>;
