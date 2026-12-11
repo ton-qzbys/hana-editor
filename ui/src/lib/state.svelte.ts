@@ -9,7 +9,7 @@ export type SideView = "explorer" | "search" | "git" | "run";
 export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
 export type BottomTab = "problems" | "run" | "tests" | "terminal";
 
-export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string }
+export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean }
 
 /** The app's one state: the api, the settings, the open project, the open files. Lanes add their own state files beside this one. */
 class AppState {
@@ -22,6 +22,8 @@ class AppState {
   tree = $state<Record<string, FileNode[]>>({});
   openFiles = $state<OpenFile[]>([]);
   active = $state<string | null>(null);
+  /** The file in the second code area (to the right of the main one), or null. Never the file in front. */
+  split = $state<string | null>(null);
   side = $state<SideView>("explorer");
   bottom = $state<BottomTab | null>(null);
   rightOpen = $state(false);
@@ -74,6 +76,7 @@ class AppState {
     this.tree = { "": await this.api.listDir("") };
     this.openFiles = [];
     this.active = null;
+    this.split = null;
   }
 
   async toggleDir(path: string) {
@@ -87,6 +90,7 @@ class AppState {
       this.openFiles = [...this.openFiles, { path, name: baseName(path), content, text: content.text }];
     }
     this.active = path;
+    if (this.split === path) this.split = null; // a file is never in both areas
     this.page = "editor";
   }
 
@@ -127,10 +131,11 @@ class AppState {
     const i = this.openFiles.findIndex((f) => f.path === path);
     if (i < 0) return;
     this.openFiles = this.openFiles.filter((f) => f.path !== path);
+    if (this.split === path) this.split = null;
     if (this.active === path) this.active = this.openFiles[Math.min(i, this.openFiles.length - 1)]?.path ?? null;
   }
 
   get current(): OpenFile | null { return this.openFiles.find((f) => f.path === this.active) ?? null; }
-  isDirty(f: OpenFile): boolean { return f.text !== f.content.text; }
+  isDirty(f: OpenFile): boolean { return f.text !== f.content.text || !!f.meta; }
 }
 export const app = new AppState();
