@@ -47,6 +47,15 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.lsp.failedRequest", "The language helper could not answer"),
     ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
     ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
+    ("engine.lsp.downloading", "Downloading the Java helper (Eclipse JDT LS)"),
+    ("engine.lsp.downloadFailed", "The Java helper could not be downloaded. Download it yourself and choose the file"),
+    ("engine.lsp.hashMismatch", "The downloaded Java helper did not match its checksum, so it was deleted"),
+    ("engine.lsp.hashDiffers", "This file is not the Java helper version Hana Editor expects. Install it anyway?"),
+    ("engine.lsp.badArchive", "This file is not the Java helper (Eclipse JDT LS)"),
+    ("engine.lsp.installFailed", "The Java helper could not be installed"),
+    ("engine.lsp.javaTooOld", "The Java helper needs Java 17 or newer, and none is installed"),
+    ("engine.alreadyRunning", "This service is already running"),
+    ("engine.gradleStart", "Gradle could not be started"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).

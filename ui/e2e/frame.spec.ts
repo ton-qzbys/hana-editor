@@ -97,3 +97,24 @@ test("the Java chip opens the one-Java card, warns about the outside terminal an
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 });
+
+test("Run lists the services, picks profiles, runs one with its log and port in the status bar, and stops it", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.getByTestId("rail-run").click();
+  await expect(page.getByTestId("service-list")).toContainText("order-service");
+  await page.getByTestId("profile-order-service").click();
+  await page.getByTestId("profile-opt-sit").click();
+  await expect(page.getByTestId("profile-pop")).toContainText("application-*.properties");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("profile-pop")).toHaveCount(0);
+  await expect(page.getByTestId("profile-order-service")).toContainText("sit");
+  await page.getByTestId("start-order-service").click();
+  await expect(page.getByTestId("run-log")).toContainText("Tomcat started on port 8081");
+  await expect(page.getByTestId("status-run-order-service")).toContainText("order-service :8081");
+  await expect(page.getByTestId("run-log").locator(".l.warn")).toHaveCount(1);
+  await page.screenshot({ path: "e2e/screens/4-run-1280-dark.png" });
+  await page.getByTestId("log-stop").click();
+  await expect(page.getByTestId("run-log")).toContainText("จบแล้ว");
+  await expect(page.getByTestId("status-run-order-service")).toHaveCount(0);
+});

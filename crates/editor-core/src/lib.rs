@@ -23,6 +23,7 @@ pub mod scrub;
 pub mod search;
 pub mod secrets;
 pub mod selftest;
+pub mod services;
 pub mod settings;
 pub mod status_file;
 pub mod textio;

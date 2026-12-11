@@ -24,6 +24,7 @@ export const COMMANDS = [
   "undo_replace",
   "search_symbols",
   "list_commands",
+  "lsp_install",
   "lsp_status",
   "lsp_start",
   "lsp_stop",
@@ -124,6 +125,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   undo_replace: ["token"],
   search_symbols: ["query", "limit"],
   list_commands: [],
+  lsp_install: ["language", "archive", "acceptDifferent"],
   lsp_status: [],
   lsp_start: ["language"],
   lsp_stop: ["language"],
@@ -708,6 +710,7 @@ export interface Api {
   undoReplace(token: UndoToken): Promise<void>;
   searchSymbols(query: string, limit: number): Promise<SymbolHit[]>;
   listCommands(): Promise<CommandInfo[]>;
+  lspInstall(language: string, archive: string, acceptDifferent: boolean): Promise<void>;
   lspStatus(): Promise<LspServerState[]>;
   lspStart(language: string): Promise<void>;
   lspStop(language: string): Promise<void>;
