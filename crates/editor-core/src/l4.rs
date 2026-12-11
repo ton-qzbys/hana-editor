@@ -174,6 +174,25 @@ impl L4 {
         self.run_tests(&service_id, junit::filters_for(&failed))
     }
 
+    /// What `editor_state` and the run/test MCP tools need from L4 when the window has not said it: the newest run ids and the services
+    /// with their state. The window's own `publish_state` (same keys) wins.
+    pub fn state_hints(&self) -> Value {
+        let mut out = json!({});
+        if let Some(id) = self.runs.last(Kind::Run) {
+            out["lastRunId"] = json!(id);
+        }
+        if let Some(id) = self.runs.last(Kind::Test) {
+            out["lastTestRunId"] = json!(id);
+        }
+        if let Ok(list) = self.list_services() {
+            out["services"] = json!(list
+                .iter()
+                .map(|s| json!({ "id": s.id, "name": s.name, "port": s.port, "profiles": s.chosen, "running": self.runs.running(&s.id, Kind::Run).is_some() }))
+                .collect::<Vec<_>>());
+        }
+        out
+    }
+
     pub fn java_overview(&self) -> Result<JavaOverview, EditorError> {
         let jdks = jdk::discover(&self.env.lock().unwrap());
         let root = self.root.lock().unwrap().clone();
