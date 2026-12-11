@@ -65,6 +65,7 @@ export function createMockApi(): Api {
     },
     saveFile: async () => {},
     lspSync: async () => {},
+    lspInstall: async () => {},
     lspStatus: async () => [
       { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
       { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
