@@ -1,4 +1,4 @@
-import type { AiChatChunk, Api, HarnessChanges, HarnessStatus, HarnessThread, OpenLink } from "../contract";
+import type { AiChatChunk, Api, HarnessChanges, HarnessStatus, HarnessThread } from "../contract";
 import { FILES, ROOT } from "./demo";
 
 const KEY = "editor.mock.harnessKey";
@@ -11,7 +11,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The L6 part of the browser mock: Hana Harness as the proposal's pictures 5, 6 and 10 show it. The mock "Harness" is running
  *  once a key is pasted (any `hhk_...` text of 12+ characters), answers chat in Thai or English with a canned reply streamed in
  *  pieces, and has one thread (ORD-412) editing OrderController.java. */
-export function harnessMock(emit: (name: string, payload: unknown) => void, pending: OpenLink[]): Partial<Api> {
+export function harnessMock(emit: (name: string, payload: unknown) => void): Partial<Api> {
   const cancelled = new Set<string>();
   const seen = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN) ?? "[]"); } catch { return []; } };
   const status = (): HarnessStatus => {
@@ -72,6 +72,5 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, pend
     handOffToHarness: async () => { await needKey(); return { thread_link: `hanaharness://open?v=1&thread=${THREAD}` }; },
     harnessChanges: async () => { await needKey(); return changes(); },
     decideHunk: async (_t, hunk) => { localStorage.setItem(SEEN, JSON.stringify([...seen(), hunk])); },
-    takeOpenLinks: async () => pending.splice(0),
   };
 }

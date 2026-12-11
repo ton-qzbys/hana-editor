@@ -6,13 +6,16 @@ use crate::error::EditorError;
 use crate::harness::Harness;
 use crate::known::KnownFolders;
 use crate::l4::{EventSink, L4};
+use crate::l7::{self, L7};
 use crate::links;
 use crate::lsp::{self, Lsp};
+use crate::mcp::KeyStore;
 use crate::search::{self, Search};
 use crate::secrets::{KeyringSecrets, Secrets};
 use crate::settings;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The core's state: where its files live. Lanes add their own state here.
@@ -29,21 +32,53 @@ pub struct Core {
     pub known: Arc<KnownFolders>,
     /// `hanaeditor://` links waiting for the UI (the shell pushes them).
     pub inbox: links::Inbox,
+    /// The UI has called `take_open_links` (so it listens for `link_open`).
+    ui_ready: AtomicBool,
     /// L6: the Hana Harness apps API client.
     pub harness: Harness,
+    /// L7: the AI server and the state the window publishes.
+    pub l7: L7,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core::with_secrets(data_dir, Arc::new(KeyringSecrets))
+        Core::with_key_store(data_dir, None)
     }
 
+    /// The shell passes the OS credential store for the MCP key; tests and `--selftest` use memory.
+    pub fn with_key_store(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>) -> Core {
+        Core::with_stores(data_dir, store, Arc::new(KeyringSecrets))
+    }
+
+    /// Tests: memory for the Harness key too.
     pub fn with_secrets(data_dir: PathBuf, secrets: Arc<dyn Secrets>) -> Core {
+        Core::with_stores(data_dir, None, secrets)
+    }
+
+    fn with_stores(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>, secrets: Arc<dyn Secrets>) -> Core {
         let known = Arc::new(KnownFolders::default());
         let harness = Harness::new(secrets, data_dir.clone(), known.clone());
+        let l7 = L7::new(data_dir.clone(), store);
         let l4 = L4::new(data_dir.clone());
         let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()));
-        Core { data_dir, root: Mutex::new(None), search: Search::default(), l4, lsp, known, inbox: links::Inbox::default(), harness }
+        Core {
+            data_dir,
+            root: Mutex::new(None),
+            search: Search::default(),
+            l4,
+            lsp,
+            l7,
+            known,
+            inbox: links::Inbox::default(),
+            ui_ready: AtomicBool::new(false),
+            harness,
+        }
+    }
+
+    /// Call once the core is in an `Arc`, after `set_event_sink`: lets the MCP tools call the core's own commands and starts
+    /// the server when the settings say it is on.
+    pub fn attach(self: &Arc<Core>) {
+        self.l7.attach(Arc::downgrade(self));
     }
 
     /// The open folder changed (`None` = closed): lane L1's `open_folder` / `close_folder` call this. Search drops everything built
@@ -110,20 +145,24 @@ impl Core {
 
     /// Where the core sends events (`index_progress`, `run_output` ...): the shell emits them to the window.
     pub fn set_event_sink(&self, sink: EventSink) {
+        self.l7.set_emit(sink.clone());
         self.lsp.set_event_sink(sink.clone());
         self.search.set_emitter(sink.clone());
         self.harness.set_emitter(sink.clone());
         *self.l4.sink.lock().unwrap() = Some(sink);
     }
 
-    /// A `hanaeditor://` link from the shell (command line, second start, open-url): it waits in the inbox and the UI is told
-    /// with `link_open` (the UI then calls `take_open_links`; a link that comes before the page has loaded is not lost).
+    /// A `hanaeditor://` link from the shell (command line, second start, open-url). Before the page has called
+    /// `take_open_links` it waits in the inbox (a link that comes while the app starts is not lost); after that the UI is told
+    /// with a `link_open` event whose payload is the link (the same event the MCP `editor_open` tool sends).
     pub fn receive_link(&self, raw: &str) -> bool {
         match links::accept(raw) {
+            Some(l) if self.ui_ready.load(Ordering::SeqCst) => {
+                self.harness.emit("link_open", json!(links::parse(&l, &self.known)));
+                true
+            }
             Some(l) => {
-                let parsed = links::parse(&l, &self.known);
                 self.inbox.push(l);
-                self.harness.emit("link_open", json!(parsed));
                 true
             }
             None => false,
@@ -156,13 +195,17 @@ impl Core {
                 .harness
                 .decide(&Self::arg::<String>(args, "threadId")?, &Self::arg::<String>(args, "hunkId")?, Self::arg::<bool>(args, "accept")?)
                 .map(|_| Value::Null),
-            "take_open_links" => Ok(json!(self.inbox.take().iter().map(|l| links::parse(l, &self.known)).collect::<Vec<_>>())),
+            "take_open_links" => {
+                self.ui_ready.store(true, Ordering::SeqCst);
+                Ok(json!(self.inbox.take().iter().map(|l| links::parse(l, &self.known)).collect::<Vec<_>>()))
+            }
             "list_commands" => Ok(json!(search::list_commands())),
             "search_files" | "search_text" | "cancel_search" | "replace_preview" | "replace_apply" | "undo_replace" | "search_symbols" => {
                 self.handle_search(command, args)
             }
             "java_overview" => Ok(json!(self.l4.java_overview()?)),
             "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
+            c if l7::COMMANDS.contains(&c) => self.l7.handle(c, args),
             c if lsp::command_names().contains(&c) => {
                 let root = self.l4.root.lock().unwrap().clone();
                 lsp::handle(&self.lsp, root.as_deref(), c, args)
@@ -221,6 +264,7 @@ mod tests {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
             !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c)
+                && !l7::COMMANDS.contains(c)
                 && !lsp::command_names().contains(c)
                 && contract::lane_of(c) != Some("L2")
                 && contract::lane_of(c) != Some("L6")
@@ -248,6 +292,12 @@ mod tests {
         assert!(c.receive_link("hanaeditor://open?v=1&path=%2Fetc%2Fpasswd"));
         assert!(!c.receive_link("https://example.com"));
         let v = c.handle("take_open_links", &json!({})).unwrap();
+        // from now on the UI listens: a link is sent as an event, not kept
+        let got = Arc::new(Mutex::new(vec![]));
+        let g = got.clone();
+        c.set_event_sink(Arc::new(move |n, p| g.lock().unwrap().push((n.to_string(), p))));
+        assert!(c.receive_link("hanaeditor://open?v=1&path=%2Fwork%2Fp%2FB.java"));
+        assert_eq!(got.lock().unwrap()[0].1["path"], "/work/p/B.java");
         assert_eq!((v[0]["path"].clone(), v[0]["line"].clone()), (json!("/work/p/A.java"), json!(3)));
         assert_eq!(v[1]["error"], "engine.linkUnknownFolder");
         assert_eq!(c.handle("take_open_links", &json!({})).unwrap(), json!([]));

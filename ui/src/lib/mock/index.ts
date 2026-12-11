@@ -35,8 +35,13 @@ export function createMockApi(): Api {
   };
   const emit = (name: string, payload: unknown) => listeners.get(name as EventName)?.forEach((h) => (h as (p: unknown) => void)(payload));
   const pendingLinks: OpenLink[] = [];
-  // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error })
-  (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => { pendingLinks.push({ path: null, line: null, col: null, error: null, ...l }); emit("link_open", pendingLinks[pendingLinks.length - 1]); };
+  // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error }). Like the core: a
+  // link waits until the UI has called `takeOpenLinks`, after that it comes as a `link_open` event with the link as payload.
+  let linkUiReady = false;
+  (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => {
+    const link = { path: null, line: null, col: null, error: null, ...l };
+    if (linkUiReady) emit("link_open", link); else pendingLinks.push(link);
+  };
   const saved = (): Settings => {
     try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
   };
@@ -85,7 +90,8 @@ export function createMockApi(): Api {
     javaOverview: async () => javaOverview(),
     setProjectJava: async (path) => { javaChoice = path; return javaOverview(); },
     checkUpdate: async () => ({ kind: "none", version: null }),
-    ...harnessMock(emit, pendingLinks),
+    ...harnessMock(emit),
+    takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
   };
   return new Proxy(base as Api, {
     get(target, prop: string) {
