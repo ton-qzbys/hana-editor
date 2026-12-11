@@ -2,6 +2,7 @@ import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode,
 import { DEFAULT_SETTINGS } from "../contract";
 import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+import * as L2 from "./search";
 
 const SETTINGS_KEY = "editor.mock.settings";
 
@@ -27,6 +28,7 @@ function listDir(dir: string): FileNode[] {
  *  answer `not_built`, exactly like the real core. */
 export function createMockApi(): Api {
   const listeners = new Map<EventName, Set<(p: never) => void>>();
+  const emit = <E extends EventName>(name: E, payload: EventPayloads[E]) => listeners.get(name)?.forEach((h) => (h as (p: EventPayloads[E]) => void)(payload));
   const on = <E extends EventName>(name: E) => (handler: (p: EventPayloads[E]) => void) => {
     const set = listeners.get(name) ?? new Set();
     set.add(handler as (p: never) => void);
@@ -61,7 +63,36 @@ export function createMockApi(): Api {
       uses: ["helper", "run", "gradle", "terminal"].map((what) => ({ what, java: chosen.version, ok })).concat([{ what: "outside_terminal", java: "11.0.20", ok: parseInt(chosen.version) === 11 }]),
     };
   };
+  const services = ["order-service:8081", "payment-service:8082", "notification-service:8083", "gateway:8080"].map((x) => {
+    const [name, port] = x.split(":");
+    return { id: name, name, path: `${ROOT}/${name}`, port: Number(port), profiles: ["local", "dev", "sit", "uat"], chosen: [] as string[] };
+  });
+  const live = new Map<string, { id: string; timers: number[] }>();
+  let runCount = 0;
   const base: Partial<Api> = {
+    listServices: async () => services.map((s) => ({ ...s })),
+    runService: async (serviceId, profiles) => {
+      const s = services.find((x) => x.id === serviceId);
+      if (!s) return fail("not_found", serviceId);
+      s.chosen = profiles;
+      const run_id = `run-${++runCount}`;
+      const script: [string, string][] = [
+        ["plain", `> Task :${s.name}:bootRun`], ["info", `2026-12-11 14:02:03.101  INFO 1 --- [main] Starting ${s.name} using Java 17.0.11`],
+        ["info", `The following ${profiles.length || "no"} profile(s) active: "${profiles.join(",")}"`], ["info", "HikariPool-1 - Start completed."],
+        ["warn", "spring.jpa.open-in-view is enabled by default"], ["info", `Tomcat started on port ${s.port} (http)`],
+      ];
+      const timers = script.map(([level, text], i) => window.setTimeout(() => emit("run_output", { run_id, lines: [{ level, text }], exited: null }), 30 * (i + 1)));
+      live.set(run_id, { id: serviceId, timers });
+      return { run_id };
+    },
+    stopService: async (runId) => {
+      const r = live.get(runId);
+      if (!r) return fail("not_found", runId);
+      r.timers.forEach((t) => clearTimeout(t));
+      live.delete(runId);
+      emit("run_output", { run_id: runId, lines: [], exited: 143 });
+    },
+    runLog: async () => ({ lines: [], next: 0 }),
     appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),
     getSettings: async () => saved(),
     saveSettings: async (s) => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); return s; },
@@ -77,12 +108,15 @@ export function createMockApi(): Api {
     },
     saveFile: async () => {},
     lspSync: async () => {},
+    lspInstall: async () => {},
     lspStatus: async () => [
       { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
       { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
       { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
       { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
     ],
+    searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
+    undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
     listProblems: async () => [],
     harnessStatus: async () => scene === "no-harness" ? { running: false, chat_model: null, completion_model: null, used_today: null } : ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [

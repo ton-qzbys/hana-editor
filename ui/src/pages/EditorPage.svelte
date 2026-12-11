@@ -32,6 +32,7 @@
         {/each}
         {#if app.current.content.read_only}<span class="ro">{t("editor.readOnly")}</span>{/if}
       </nav>
+      {#await import("../organisms/FindBar.svelte") then { default: FindBar }}<FindBar />{/await}
       <!-- CodeMirror (~340 kB) is its own chunk: it loads when the first file opens, not at first paint -->
       {#await import("../organisms/CodeEditor.svelte") then { default: CodeEditor }}<CodeEditor />{/await}
     {:else if !app.project}

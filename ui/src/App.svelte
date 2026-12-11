@@ -11,7 +11,9 @@
   import ActivityRail from "./organisms/ActivityRail.svelte";
   import JavaCard from "./organisms/JavaCard.svelte";
   import { java, javaLabel } from "./lib/java.svelte";
+  import { run } from "./lib/run.svelte";
   import SideView from "./organisms/SideView.svelte";
+  import SearchEverywhere from "./organisms/SearchEverywhere.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
   import OnboardingPage from "./pages/OnboardingPage.svelte";
@@ -20,11 +22,12 @@
   import { startPublishingState } from "./lib/publishState.svelte";
   import { layout } from "./lib/layout";
   import { t } from "./lib/i18n";
+  import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
   $effect(() => startPublishingState());
   /** The Java overview is read again whenever a project opens (lane L4). */
-  $effect(() => { if (app.project) void java.refresh(); });
+  $effect(() => { if (app.project) void java.refresh(); void run.load(); });
 
   /** App-wide keys: zoom is hana-ui's; every other key goes through the keymap (VS Code / IntelliJ / own keys, lib/keymap). A feature
    *  registers its handler there with `keymap.on(id, fn)`; these are the ones the frame itself owns. */
@@ -34,12 +37,23 @@
       keymap.on("view.bottomPanel", () => { app.bottom = app.bottom ? null : "problems"; }),
       keymap.on("app.settings", () => { app.page = "settings"; }),
       keymap.on("tab.close", () => { if (app.active) app.closeFile(app.active); }),
+      // lane L2: search and replace
+      keymap.on("search.everywhere", () => { app.palette = "all"; }),
+      keymap.on("file.quickOpen", () => { app.palette = "files"; }),
+      keymap.on("go.symbol", () => { app.palette = "symbols"; }),
+      keymap.on("palette.commands", () => { app.palette = "commands"; }),
+      keymap.on("search.inFiles", () => app.showSearch(false)),
+      keymap.on("replace.inFiles", () => app.showSearch(true)),
+      keymap.on("editor.find", () => app.openFind("find")),
+      keymap.on("replace.inFile", () => app.openFind("replace")),
     ];
     return () => offs.forEach((off) => off());
   });
   function onkeydown(e: KeyboardEvent) {
     if (handleZoomKey(e)) { e.preventDefault(); return; }
     if (app.page === "onboarding") return;
+    // the title bar box says Ctrl K (hana-ui's search field): it opens the same box
+    if (matches(e, "Mod+K")) { e.preventDefault(); app.palette = "all"; return; }
     keymap.keydown(e);
   }
   const project = $derived(app.project);
@@ -49,9 +63,10 @@
 <Tooltip />
 {#if java.open}<JavaCard />{/if}
 <ContextMenu />
+{#if app.palette}<SearchEverywhere />{/if}
 
 <div class="frame">
-  <TitleBar {layout} appName={t("app.name")} brandHref="">
+  <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>
@@ -69,6 +84,7 @@
     {#snippet left()}
       {#if project?.branch}<StatusItem icon="branch" words={t("status.branch", { name: project.branch })} testid="status-branch" />{/if}
       <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
+    {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}
     {#snippet right()}
       <ZoomChip />
