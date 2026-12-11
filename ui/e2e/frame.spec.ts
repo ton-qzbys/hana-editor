@@ -23,7 +23,7 @@ test("the frame shows the demo project, opens a Java file and keeps the window f
   await expect(page.getByTestId("tab-OrderController.java")).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText("public class OrderController");
   await expect(page.getByTestId("status-branch")).toContainText("feature/ORD-412-create-order");
-  await expect(page.getByTestId("status-java")).toContainText("Java 17");
+  await expect(page.getByTestId("status-java")).toContainText("Java 17 (Temurin)");
   await expect(page.getByTestId("status-cursor")).toContainText("1");
   const scrolls = await page.evaluate(() => [document.documentElement, document.body].map((e) => e.scrollHeight > e.clientHeight));
   expect(scrolls).toEqual([false, false]);
@@ -75,6 +75,69 @@ test("no accessibility violations on the editor frame", async ({ page }) => {
     .exclude(".cm-scroller")
     .analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+});
+
+test("the Java chip opens the one-Java card, warns about the outside terminal and changes the project's Java", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="status-java"]');
+  await expect(page.getByTestId("status-java")).toContainText("Java 17 (Temurin)");
+  await page.getByTestId("status-java").click();
+  const card = page.getByTestId("java-card");
+  await expect(card).toContainText("Java ที่โปรเจกต์นี้ใช้");
+  await expect(page.getByTestId("java-use-terminal")).toContainText("ตรง");
+  await expect(page.getByTestId("java-outside-warning")).toContainText("Java 11");
+  await page.screenshot({ path: "e2e/screens/3-java-card-1280-dark.png" });
+  await page.getByTestId("java-change").click();
+  await expect(page.getByTestId("java-pick")).toContainText("Oracle");
+  await page.getByTestId("java-pick-21").click();
+  await expect(page.getByTestId("status-java")).toContainText("Java 21");
+  await page.getByTestId("status-java").click();
+  await page.getByTestId("java-change").click();
+  await page.getByTestId("java-pick-17").click();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+});
+
+test("Run lists the services, picks profiles, runs one with its log and port in the status bar, and stops it", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.getByTestId("rail-run").click();
+  await expect(page.getByTestId("service-list")).toContainText("order-service");
+  await page.getByTestId("profile-order-service").click();
+  await page.getByTestId("profile-opt-sit").click();
+  await expect(page.getByTestId("profile-pop")).toContainText("application-*.properties");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("profile-pop")).toHaveCount(0);
+  await expect(page.getByTestId("profile-order-service")).toContainText("sit");
+  await page.getByTestId("start-order-service").click();
+  await expect(page.getByTestId("run-log")).toContainText("Tomcat started on port 8081");
+  await expect(page.getByTestId("status-run-order-service")).toContainText("order-service :8081");
+  await expect(page.getByTestId("run-log").locator(".l.warn")).toHaveCount(1);
+  await page.screenshot({ path: "e2e/screens/4-run-1280-dark.png" });
+  await page.getByTestId("log-stop").click();
+  await expect(page.getByTestId("run-log")).toContainText("จบแล้ว");
+  await expect(page.getByTestId("status-run-order-service")).toHaveCount(0);
+});
+
+test("Tests: the gutter runs a class, the Test tab shows the failure with expected and actual, and reruns only the failed one", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  for (const d of ["src", "src/test", "src/test/java", "src/test/java/com", "src/test/java/com/acme", "src/test/java/com/acme/order", "src/test/java/com/acme/order/api"]) await page.click(`[data-testid="tree-${d}"]`);
+  await page.click('[data-testid="tree-src/test/java/com/acme/order/api/OrderControllerTest.java"]');
+  await page.waitForSelector(".cm-content");
+  await expect(page.getByTestId("test-mark")).toHaveCount(4); // the class and three methods
+  await page.getByTestId("test-mark").first().click();
+  await expect(page.getByTestId("test-summary")).toContainText("2 ผ่าน");
+  await expect(page.getByTestId("test-summary")).toContainText("1 ไม่ผ่าน");
+  await page.getByTestId("test-create_returns201").click();
+  await expect(page.getByTestId("test-detail")).toContainText("201 Created");
+  await expect(page.getByTestId("test-detail")).toContainText("200 OK");
+  await expect(page.locator(".cm-test-mark.failed")).toHaveCount(2);
+  await expect(page.locator(".cm-test-mark.passed")).toHaveCount(2);
+  await page.screenshot({ path: "e2e/screens/4c-tests-1280-dark.png" });
+  await page.getByTestId("test-rerun-detail").click();
+  await expect(page.getByTestId("test-summary")).toContainText("1 ผ่าน");
+  await expect(page.getByTestId("test-summary")).not.toContainText("ไม่ผ่าน");
 });
 
 test("L5 git: the Git view lists changed files, stages, commits, shows a diff with red removed lines and gutter marks", async ({ page }) => {

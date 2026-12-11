@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { TH } from "../i18n/th";
 import { EN } from "../i18n/en";
 
-const names = (s: string) => [...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]).sort();
+const names = (s: string) => [...new Set([...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]))].sort();
 
 describe("catalogs", () => {
   it("have the same keys", () => expect(Object.keys(EN).sort()).toEqual(Object.keys(TH).sort()));
@@ -16,6 +16,6 @@ describe("catalogs", () => {
       expect(Object.keys(TH), m[1]).toContain(m[1]);
       expect(EN[m[1] as keyof typeof EN], m[1]).toBe(m[2]);
     }
-    for (const kind of ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"]) expect(Object.keys(TH)).toContain(`error.${kind}`);
+    for (const kind of ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"]) expect(Object.keys(TH)).toContain(`error.${kind}`);
   });
 });

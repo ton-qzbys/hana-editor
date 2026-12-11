@@ -27,6 +27,12 @@ export function terminalApi(api: Api): TerminalApi {
 }
 
 class EditorTerminal extends TerminalStore {
+  /** The last lines of the shell in front, as plain text (the MCP tool `editor_terminal_tail` reads this through `publish_state`). */
+  tail(lines = 200): string[] {
+    const id = this.activeId;
+    return id ? this.text(id).split("\n").slice(-lines) : [];
+  }
+
   init(api: Api) {
     this.start({ api: terminalApi(api), settings: () => ({ profile: "", profiles: [], preStart: true, copyRule: true, startInProject: true, textSize: 13, colors: "theme" }), words: terminalWords, errorText: gitWords,
       // the open / close key of the Terminal tab is the window's, never typed into the shell

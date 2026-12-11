@@ -21,16 +21,17 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `undo_delete(token)` → `void`: Bring a deleted entry back.
 
 ## L2
-- `search_files(query, limit)` → `FileHit[]`: Fuzzy file names from the in-memory index (Ctrl P).
-- `search_text(request)` → `TextHit[]`: Text in project with Match case / Whole word / Regex; streams `index_progress`.
+- `search_files(query, limit)` → `FileHit[]`: Fuzzy file names from the in-memory index (Ctrl P); paths are relative to the open folder, `matched` = character positions to highlight.
+- `search_text(request)` → `TextHit[]`: Text in project with Match case / Whole word / Regex, `include` / `exclude` comma globs; one hit per matching line, `col` 1-based in UTF-16 units; a bad expression answers `bad_pattern`; streams `index_progress`.
 - `cancel_search(searchId)` → `void`: Stop a running text search.
 - `replace_preview(request)` → `ReplacePreview`: Every change per file, before anything is written.
-- `replace_apply(request)` → `UndoToken`: Write the replacements; one token undoes the whole project replace.
-- `undo_replace(token)` → `void`: Undo a project replace.
+- `replace_apply(request)` → `UndoToken`: Write the replacements (line by line, line endings kept, `paths` = the files the person kept ticked); one token undoes the whole project replace; all or nothing.
+- `undo_replace(token)` → `void`: Undo a project replace; a file changed since is left alone and the call answers `file` with `engine.replaceFileChanged`.
 - `search_symbols(query, limit)` → `SymbolHit[]`: Class and method names (language helper, or the light index).
-- `list_commands()` → `CommandInfo[]`: Every command for the palette (Ctrl Shift P).
+- `list_commands()` → `CommandInfo[]`: Every command for the palette (Ctrl Shift P); `label` is the catalog key `command.<id>`, `keys` the default VS Code combos (hana-ui notation).
 
 ## L3
+- `lsp_install(language, archive, acceptDifferent)` → `void`: "Choose a zip": install the Java helper (Eclipse JDT LS, `.tar.gz` or `.zip`) from a file the user downloaded, when the download is blocked. A file whose SHA-256 is not the pinned one answers `language_helper` / `engine.lsp.hashDiffers` until `acceptDifferent` is true.
 - `lsp_status()` → `LspServerState[]`: Each language helper: running or not, RAM, idle time.
 - `lsp_start(language)` → `void`: Start a language helper now.
 - `lsp_stop(language)` → `void`: Stop one (frees its RAM).
@@ -40,6 +41,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `lsp_references(path, line, col)` → `Location[]`: Find usages.
 - `lsp_rename(path, line, col, newName)` → `TextEdits`: Rename symbol across files.
 - `lsp_format(path)` → `TextEdits`: Format the file.
+- `lsp_sync(path, text)` → `void`: Tell the helper the current (unsaved) text of an open file; later answers use it. Lines and columns in L3 commands are 0-based, columns in UTF-16 units.
 - `list_problems()` → `Problem[]`: Diagnostics of every open file (Problems tab).
 
 ## L4
@@ -74,7 +76,10 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `terminal_close(terminalId)` → `void`: Close the shell.
 
 ## L6
-- `harness_status()` → `HarnessStatus`: Is Hana Harness running, chat model, completion model, use today.
+- `harness_status()` → `HarnessStatus`: Is Hana Harness running with our key (`reason` = words key why not), its version.
+- `harness_set_key(key)` → `HarnessStatus`: Save the pasted `hhk_` key in the credential store (never in settings), then check it.
+- `harness_forget_key()` → `void`: Remove the saved Harness key.
+- `harness_threads(path)` → `HarnessThread[]`: Harness threads whose project folder or worktree holds the path (`threads_for_folder`).
 - `ai_chat_send(request)` → `void`: Send a chat turn through Harness (`ai_chat`); the answer arrives as `ai_chat_chunk` events.
 - `ai_chat_cancel(sessionId)` → `void`: Stop a chat answer.
 - `ai_complete(request)` → `AiCompletion | null`: Ghost text for the cursor (`ai_complete`), cancellable.
@@ -88,9 +93,10 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `mcp_set_enabled(enabled)` → `McpStatus`: Switch the local MCP server.
 - `mcp_new_key()` → `string`: A new `hek_` key, shown once.
 - `mcp_read_log(days)` → `McpLogLine[]`: The newest 50 reads, Bangkok time.
+- `publish_state(state)` → `void`: The window tells the core what it shows (project, tabs, unsaved, latest run ids, terminal tail) for `editor_state` and `editor.json`.
 
 ## L8
-- `import_vscode(what)` → `ImportResult`: Read VS Code settings.json, keybindings.json, recent folders.
+- `import_vscode(what)` → `ImportResult`: Read (never write) the VS Code user folder: settings, own keys that map to our commands, recent folders, theme match, extension count; `found: false` when VS Code is not there.
 - `list_themes()` → `ThemeInfo[]`: Editor themes (12 dark, 3 light).
 - `check_update()` → `UpdateState`: Look at the download site once.
 - `install_update()` → `void`: Install the offered version.
@@ -107,4 +113,4 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `ai_chat_chunk`: A piece of a chat answer from Hana Harness.
 
 ## Error kinds
-`not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `cancelled`, `internal` (`error.rs`).
+`not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `bad_pattern`, `cancelled`, `internal` (`error.rs`).

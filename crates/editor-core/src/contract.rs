@@ -38,6 +38,7 @@ pub const COMMANDS: &[&str] = &[
     "search_symbols",
     "list_commands",
     // L3
+    "lsp_install",
     "lsp_status",
     "lsp_start",
     "lsp_stop",
@@ -47,6 +48,7 @@ pub const COMMANDS: &[&str] = &[
     "lsp_references",
     "lsp_rename",
     "lsp_format",
+    "lsp_sync",
     "list_problems",
     // L4
     "java_overview",
@@ -86,11 +88,15 @@ pub const COMMANDS: &[&str] = &[
     "harness_changes",
     "decide_hunk",
     "take_open_links",
+    "harness_set_key",
+    "harness_forget_key",
+    "harness_threads",
     // L7
     "mcp_status",
     "mcp_set_enabled",
     "mcp_new_key",
     "mcp_read_log",
+    "publish_state",
     // L8
     "import_vscode",
     "list_themes",
@@ -131,6 +137,10 @@ pub struct Settings {
     pub editor_theme: String,
     /// "vscode" | "intellij" | "custom"
     pub keymap: String,
+    /// Own keys on top of the preset: command id → combo ("Mod+Shift+P"); "" = the command has no key.
+    pub keys: BTreeMap<String, String>,
+    /// "" = the app's own code font.
+    pub font_family: String,
     pub font_size: u32,
     pub tab_size: u32,
     pub format_on_save: bool,
@@ -146,6 +156,8 @@ pub struct Settings {
     /// Lets MCP `editor_run` / `editor_test` act (off by default).
     pub mcp_allow_actions: bool,
     pub onboarded: bool,
+    /// Recent folders brought over from VS Code in the first run (shown beside the real recent list).
+    pub imported_recent: Vec<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -157,6 +169,8 @@ impl Default for Settings {
             theme: "dark".into(),
             editor_theme: "hana-dark".into(),
             keymap: "vscode".into(),
+            keys: BTreeMap::new(),
+            font_family: String::new(),
             font_size: 14,
             tab_size: 4,
             format_on_save: false,
@@ -167,6 +181,7 @@ impl Default for Settings {
             mcp_port: 0,
             mcp_allow_actions: false,
             onboarded: false,
+            imported_recent: vec![],
             extra: BTreeMap::new(),
         }
     }
@@ -193,6 +208,9 @@ pub struct FileNode {
     pub path: String,
     pub is_dir: bool,
     pub git: Option<String>,
+    /// Matched by a `.gitignore`: shown dimmed, never hidden (a `.env` is usually ignored and still opened).
+    #[serde(default)]
+    pub ignored: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FileContent {
@@ -211,6 +229,8 @@ pub struct UndoToken(pub String);
 pub struct FileHit {
     pub path: String,
     pub score: f64,
+    /// Character positions in `path` that matched the query (for the highlight).
+    pub matched: Vec<u32>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
@@ -452,6 +472,23 @@ pub struct HarnessStatus {
     pub chat_model: Option<String>,
     pub completion_model: Option<String>,
     pub used_today: Option<String>,
+    /// A Harness key (`hhk_`) is saved in the credential store.
+    pub key_set: bool,
+    /// When not running: the words key why (`engine.harnessNoKey`, `...NotRunning`, `...Unauthorized`, `...Off`).
+    pub reason: Option<String>,
+    /// Harness's app version, from its `hello` event.
+    pub version: Option<String>,
+}
+/// A Harness thread whose project folder or worktree holds the open folder (`threads_for_folder`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessThread {
+    pub id: String,
+    pub title: String,
+    /// `working` | `waiting` | `done` | `failed` | `stopped`
+    pub status: String,
+    pub project: String,
+    pub worktree: Option<String>,
+    pub updated: String,
 }
 /// `kind`: "file" | "selection".
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -510,6 +547,8 @@ pub struct OpenLink {
     pub path: Option<String>,
     pub line: Option<u32>,
     pub col: Option<u32>,
+    /// A words key (`engine.linkBad`, `engine.linkNewer`, `engine.linkUnknownFolder`) when the link cannot be opened.
+    pub error: Option<String>,
 }
 
 // ---- L7 MCP
@@ -519,7 +558,16 @@ pub struct McpStatus {
     pub port: u16,
     pub listening: bool,
     pub key_set: bool,
+    /// `http://127.0.0.1:<port>/mcp` while listening.
+    pub address: Option<String>,
+    /// The key, only while listening (the card's "Copy settings for Claude"); lives in the credential store, never in a file.
+    pub key: Option<String>,
+    /// `port_busy:<port>`, `key_store:<detail>` or `other:<detail>`: the UI words it.
+    pub problem: Option<String>,
 }
+/// The local MCP server's default port and key prefix (Draw 47635 `hdk_`, Base 47625 `hbk_`, Lens 47615 `hlk_`).
+pub const MCP_DEFAULT_PORT: u16 = 47645;
+pub const MCP_KEY_PREFIX: &str = "hek_";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct McpLogLine {
     pub when: String,
@@ -530,11 +578,27 @@ pub struct McpLogLine {
 // ---- L8 first run, themes, update
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportResult {
+    /// A VS Code user folder was found (false = nothing to import, every other field empty).
+    pub found: bool,
     pub keymap: Option<String>,
     pub font_size: Option<u32>,
+    pub font_family: Option<String>,
     pub tab_size: Option<u32>,
-    pub recent: Vec<String>,
+    /// The VS Code theme's own name, as written in settings.json.
+    pub theme_name: Option<String>,
+    /// The Hana Editor theme that looks closest.
     pub editor_theme: Option<String>,
+    pub recent: Vec<String>,
+    /// Own keybindings that map to a Hana Editor command.
+    pub keys: Vec<KeyBinding>,
+    /// Own keybindings left out (chords, commands Hana Editor does not have).
+    pub keys_skipped: u32,
+    pub extensions: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct KeyBinding {
+    pub command: String,
+    pub key: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ThemeInfo {
@@ -583,6 +647,8 @@ pub struct AiChatChunk {
     pub session_id: String,
     pub text: String,
     pub done: bool,
+    /// A words key when the answer ended with an error.
+    pub error: Option<String>,
 }
 
 /// The one command that answers without a lane: the app's own name and version.
@@ -626,6 +692,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
         (
             "L3",
             &[
+                "lsp_install",
                 "lsp_status",
                 "lsp_start",
                 "lsp_stop",
@@ -635,6 +702,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_references",
                 "lsp_rename",
                 "lsp_format",
+                "lsp_sync",
                 "list_problems",
             ],
         ),
@@ -686,9 +754,12 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "harness_changes",
                 "decide_hunk",
                 "take_open_links",
+                "harness_set_key",
+                "harness_forget_key",
+                "harness_threads",
             ],
         ),
-        ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log"]),
+        ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),
         ("L8", &["import_vscode", "list_themes", "check_update", "install_update"]),
     ];
     LANES.iter().find(|(_, names)| names.contains(&command)).map(|(l, _)| *l)

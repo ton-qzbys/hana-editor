@@ -15,3 +15,8 @@
 
 ## NOT tried
 Windows: git with Credential Manager sign-in on a real company remote (push/pull), a real terminal window (ConPTY from this app; the same code ran in Harness), PowerShell with Thai text, `JAVA_HOME` in the shell (waits for L4 to call `set_env`). The Tauri shell part (`setup` event sink, exit hook) was built in the cloud only if the cloud build ran (see the PR). Terminal settings (shell choice, start level, text size) use defaults until L8's Terminal settings page persists them. Gutter marks refresh on open and after a Git view action, not while typing (the diff is against the saved file). Not done: staging single hunks or lines, stash, merge conflict view, rebase, git graph.
+
+## After the L4 + L7 merge (2026-12-11)
+- **JAVA_HOME**: `Core::sync_terminal_env` asks L4's `project_java()` before every `terminal_open` / `terminal_prestart`; a project Java gives the shell `JAVA_HOME` and its `bin` first on `PATH`, none leaves the machine's PATH. Tested only through the Linux fake JDKs, NOT with a real Windows JDK in a real ConPTY shell.
+- **Lazy terminal**: xterm and the shell state load when the Terminal tab is first shown (`ui/src/lib/terminalLazy.ts`), so the first-paint script budget (400 kB) holds.
+- **`terminalTail`**: `publishState.svelte.ts` adds the last 200 lines of the shell in front (looked at every 2 s, sent only when changed) to `publish_state`, so the MCP tool `editor_terminal_tail` answers. NOT tried with a real Claude Code client.

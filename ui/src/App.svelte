@@ -8,35 +8,69 @@
   import ContextMenu from "./hana-ui/molecules/ContextMenu.svelte";
   import Tooltip from "./hana-ui/atoms/Tooltip.svelte";
   import { handleZoomKey } from "./hana-ui/lib/pageZoom.svelte";
-  import { isSidebarKey } from "./hana-ui/lib/layout.svelte";
-  import EditorMark from "./atoms/EditorMark.svelte";
+    import EditorMark from "./atoms/EditorMark.svelte";
   import ActivityRail from "./organisms/ActivityRail.svelte";
+  import JavaCard from "./organisms/JavaCard.svelte";
+  import { java, javaLabel } from "./lib/java.svelte";
+  import { run } from "./lib/run.svelte";
+  import { git } from "./lib/git.svelte";
+  import { tests } from "./lib/tests.svelte";
   import SideView from "./organisms/SideView.svelte";
+  import EntryDialog from "./organisms/EntryDialog.svelte";
+  import OpenFolderDialog from "./organisms/OpenFolderDialog.svelte";
+  import StatusMenu from "./molecules/StatusMenu.svelte";
+  import { ops } from "./lib/fileOps.svelte";
+  import { ENCODINGS } from "./lib/files";
+  import SearchEverywhere from "./organisms/SearchEverywhere.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
+  import OnboardingPage from "./pages/OnboardingPage.svelte";
+  import { keymap } from "./lib/keymap/keymap.svelte";
   import { app } from "./lib/state.svelte";
+  import { startPublishingState } from "./lib/publishState.svelte";
   import { layout } from "./lib/layout";
   import { t, type MsgKey } from "./lib/i18n";
-  import { git } from "./lib/git.svelte";
-  import { terminal } from "./lib/terminal.svelte";
-  import { baseName } from "./lib/files";
   import { matches } from "./hana-ui/lib/keys";
-
+  
   $effect(() => layout.init());
+  $effect(() => startPublishingState());
+  $effect(() => { void ops.listen(); });
+  /** The Java overview is read again whenever a project opens (lane L4). */
+  $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); });
 
-  /** App-wide keys. Ctrl B folds the sidebar (also by the physical key, for a Thai layout), Ctrl J the bottom panel, Ctrl , Settings.
-   *  The keymaps (VS Code / IntelliJ / own, lane L8) will replace this list. */
+  /** App-wide keys: zoom is hana-ui's; every other key goes through the keymap (VS Code / IntelliJ / own keys, lib/keymap). A feature
+   *  registers its handler there with `keymap.on(id, fn)`; these are the ones the frame itself owns. */
+  $effect(() => {
+    const offs = [
+      keymap.on("view.sidebar", () => layout.toggleSidebar()),
+      keymap.on("view.bottomPanel", () => { app.bottom = app.bottom ? null : "problems"; }),
+      keymap.on("view.terminal", () => { app.bottom = app.bottom === "terminal" ? null : "terminal"; }),
+      keymap.on("app.settings", () => { app.page = "settings"; }),
+      keymap.on("tab.close", () => { if (app.active) app.closeFile(app.active); }),
+      // lane L1: files
+      keymap.on("file.save", () => void ops.save()),
+      keymap.on("file.saveAll", () => void ops.saveAll()),
+      // lane L2: search and replace
+      keymap.on("search.everywhere", () => { app.palette = "all"; }),
+      keymap.on("file.quickOpen", () => { app.palette = "files"; }),
+      keymap.on("go.symbol", () => { app.palette = "symbols"; }),
+      keymap.on("palette.commands", () => { app.palette = "commands"; }),
+      keymap.on("search.inFiles", () => app.showSearch(false)),
+      keymap.on("replace.inFiles", () => app.showSearch(true)),
+      keymap.on("editor.find", () => app.openFind("find")),
+      keymap.on("replace.inFile", () => app.openFind("replace")),
+    ];
+    return () => offs.forEach((off) => off());
+  });
   function onkeydown(e: KeyboardEvent) {
     if (handleZoomKey(e)) { e.preventDefault(); return; }
-    if (isSidebarKey(e)) { e.preventDefault(); layout.toggleSidebar(); return; }
-    if (matches(e, "Mod+J")) { e.preventDefault(); app.bottom = app.bottom ? null : "problems"; }
-    else if (matches(e, "Ctrl+`")) { e.preventDefault(); app.bottom = app.bottom === "terminal" ? null : "terminal"; }
-    else if (matches(e, "Mod+,")) { e.preventDefault(); app.page = "settings"; }
-    else if (matches(e, "Mod+W") && app.active) { e.preventDefault(); app.closeFile(app.active); }
+    if (app.page === "onboarding") return;
+    // the title bar box says Ctrl K (hana-ui's search field): it opens the same box
+    if (matches(e, "Mod+K")) { e.preventDefault(); app.palette = "all"; return; }
+    keymap.keydown(e);
   }
   const project = $derived(app.project);
   // git and the terminal start once the app has its project; the git state follows the folder and the cursor (who changed this line)
-  $effect(() => { terminal.init(app.api); });
   $effect(() => { if (app.project) void git.refresh(); });
   // a file opened later gets its gutter marks too
   $effect(() => { void app.openFiles.length; void git.status; void untrack(() => git.refreshMarks()); });
@@ -45,12 +79,16 @@
   const blame = $derived(git.blame);
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onkeyup={(e) => keymap.keyup(e)} />
 <Tooltip />
+{#if java.open}<JavaCard />{/if}
 <ContextMenu />
+{#if ops.entry}<EntryDialog />{/if}
+<OpenFolderDialog />
+{#if app.palette}<SearchEverywhere />{/if}
 
 <div class="frame">
-  <TitleBar {layout} appName={t("app.name")} brandHref="">
+  <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>
@@ -61,14 +99,15 @@
     {/if}
     <main data-testid="page" data-page={app.page}>
       <h1 class="sr">{t("app.name")}</h1>
-      {#if app.page === "settings"}<SettingsPage />{:else}<EditorPage />{/if}
+      {#if app.page === "onboarding"}<OnboardingPage />{:else if app.page === "settings"}<SettingsPage />{:else}<EditorPage />{/if}
     </main>
   </div>
   <StatusBar>
     {#snippet left()}
       {#if branch}<StatusItem icon="branch" words={t("status.branch", { name: branch })} testid="status-branch" />{/if}
       {#if git.status && (git.status.ahead || git.status.behind)}<StatusItem words={`↑${git.status.ahead} ↓${git.status.behind}`} testid="status-sync" />{/if}
-      {#if project?.java}<StatusItem dot="ok" words={t("status.java", { version: project.java })} tipText={t("status.javaTip")} testid="status-java" />{/if}
+      <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
+    {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}
     {#snippet right()}
       <ZoomChip />
@@ -76,8 +115,8 @@
       {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
       {#if blame}<StatusItem words={blame.summary.startsWith("engine.") ? t(blame.summary as MsgKey) : t("git.blame", { author: blame.author, when: blame.when, summary: blame.summary })} tipText={t("git.blameTip")} testid="status-blame" />{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />
-        <StatusItem words={app.current.content.encoding} testid="status-encoding" />
-        <StatusItem words={app.current.content.line_ending} testid="status-eol" />{/if}
+        <StatusMenu words={app.current.content.encoding} tipText={t("status.encodingTip")} label={t("status.encodingLabel")} options={ENCODINGS.map((e) => ({ value: e, label: e }))} value={app.current.content.encoding} onpick={(v) => ops.setEncoding(v)} testid="status-encoding" />
+        <StatusMenu words={app.current.content.line_ending} tipText={t("status.eolTip")} label={t("status.eolLabel")} options={[{ value: "LF", label: t("status.eolLf") }, { value: "CRLF", label: t("status.eolCrlf") }]} value={app.current.content.line_ending} onpick={(v) => ops.setLineEnding(v)} testid="status-eol" />{/if}
       {#if app.mock}<StatusItem icon="info" words={t("status.mock")} tipText={t("app.mock")} testid="status-mock" />{/if}
     {/snippet}
   </StatusBar>

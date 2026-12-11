@@ -8,42 +8,98 @@ use editor_core::handlers::Core;
 use editor_core::{selftest, settings};
 use serde_json::Value;
 use std::sync::Arc;
-use tauri::{Emitter, RunEvent};
+use tauri::{Emitter, Manager};
+
+mod mcp_shell;
 
 struct State(Arc<Core>);
 
+/// Off the main thread: a command may wait (the AI server switching off waits for open calls).
 #[tauri::command]
-fn call(state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
-    state.0.handle(&command, &args.unwrap_or(Value::Null))
+async fn call(state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
+    let core = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || core.handle(&command, &args.unwrap_or(Value::Null)))
+        .await
+        .map_err(|e| EditorError::Internal(e.to_string()))?
+}
+
+/// Brings the window forward (a link or a second start).
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// `hanaeditor://` links: into the core's inbox, window forward, the UI told (`link_open`).
+fn receive_links(app: &tauri::AppHandle, urls: &[String]) {
+    let core = app.state::<State>().0.clone();
+    for u in urls {
+        core.receive_link(u);
+    }
+    show_main(app);
 }
 
 fn main() {
-    let core = Arc::new(Core::new(settings::data_dir()));
-    if std::env::args().any(|a| a == "--selftest") {
+    let is_selftest = std::env::args().any(|a| a == "--selftest");
+    // `--selftest` never touches the credential store or opens a port
+    let core = Arc::new(if is_selftest {
+        Core::new(settings::data_dir())
+    } else {
+        Core::with_key_store(settings::data_dir(), Some(Arc::new(mcp_shell::CredentialKeyStore)))
+    });
+    if is_selftest {
         let report = selftest::run(&core);
         println!("{report}");
         std::process::exit(if report["ok"] == true { 0 } else { 1 });
     }
-    let for_exit = core.clone();
-    let for_events = core.clone();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Windows: a second start shows the first one's window instead of a second app (the plugin forwards a link to open-url).
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .manage(State(core))
-        .invoke_handler(tauri::generate_handler![call])
+        .manage(State(core.clone()))
         .setup(move |app| {
-            // events the core produces (the terminal's output) go to the window under the contract's names
+            use tauri_plugin_deep_link::DeepLinkExt;
+            // events go to the window under the contract's names (`lsp_state`, `ai_chat_chunk`, `link_open`, ...); the AI server starts if it is on
             let handle = app.handle().clone();
-            for_events.set_event_sink(Arc::new(move |name, payload| {
+            core.set_event_sink(Arc::new(move |name, payload| {
                 let _ = handle.emit(name, payload);
             }));
+            core.attach();
+            if let Some(status) = mcp_shell::status_file(core.clone()) {
+                app.manage(status);
+            }
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |ev| {
+                let urls: Vec<String> = ev.urls().iter().map(|u| u.to_string()).collect();
+                receive_links(&handle, &urls);
+            });
+            // the link the app was started with (Windows / Linux: the command line; Mac: open-url, above)
+            let mut first: Vec<String> =
+                app.deep_link().get_current().ok().flatten().unwrap_or_default().iter().map(|u| u.to_string()).collect();
+            if first.is_empty() {
+                first = std::env::args().skip(1).collect();
+            }
+            for link in &first {
+                core.receive_link(link);
+            }
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![call])
         .build(tauri::generate_context!())
         .expect("Hana Editor could not start")
-        .run(move |_, event| {
-            // every shell ends with the app
-            if let RunEvent::Exit = event {
-                for_exit.shutdown();
+        .run(|app, event| {
+            // a clean quit tells Hana Monitor "closed"
+            if let tauri::RunEvent::Exit = event {
+                // every terminal shell ends with the app
+                app.state::<State>().0.shutdown();
+                if let Some(status) = app.try_state::<editor_core::status_file::StatusFile>() {
+                    status.closed();
+                }
             }
         });
 }

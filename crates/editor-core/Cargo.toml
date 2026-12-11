@@ -5,11 +5,38 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+globset = "0.4.22"
+grep-matcher = "0.1.10"
+grep-regex = "0.1.15"
+grep-searcher = "0.1.18"
+ignore = "0.4.35"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 hana-term = { path = "../hana-term" }
-tokio = { version = "1", features = ["sync"] }
+encoding_rs = "0.8"
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+regex = "1"
+quick-xml = "0.37"
+getrandom = "0.3"
+# L7 AI over MCP: the loopback HTTP server, its log's times
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+jiff = "0.2"
+# L3 language helpers: the Java helper download + archive unpack, Spring metadata jars
+ureq = { version = "2", default-features = false, features = ["tls"] }
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+# Linux runs only the cloud tests: keyring's built-in mock store; tests use MemorySecrets.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+keyring = { version = "3" }
 
 [dev-dependencies]
 tempfile = "3"

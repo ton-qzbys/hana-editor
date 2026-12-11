@@ -26,6 +26,7 @@ export const COMMANDS = [
   "undo_replace",
   "search_symbols",
   "list_commands",
+  "lsp_install",
   "lsp_status",
   "lsp_start",
   "lsp_stop",
@@ -35,6 +36,7 @@ export const COMMANDS = [
   "lsp_references",
   "lsp_rename",
   "lsp_format",
+  "lsp_sync",
   "list_problems",
   "java_overview",
   "set_project_java",
@@ -71,10 +73,14 @@ export const COMMANDS = [
   "harness_changes",
   "decide_hunk",
   "take_open_links",
+  "harness_set_key",
+  "harness_forget_key",
+  "harness_threads",
   "mcp_status",
   "mcp_set_enabled",
   "mcp_new_key",
   "mcp_read_log",
+  "publish_state",
   "import_vscode",
   "list_themes",
   "check_update",
@@ -95,7 +101,7 @@ export const EVENTS = [
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
-export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"] as const;
+export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 /** What a rejected command carries: `{ kind, detail }`. A `not_built` or `internal` detail may be a `words` key (`engine.*`). */
 export interface EditorError { kind: ErrorKind; detail?: string }
@@ -124,6 +130,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   undo_replace: ["token"],
   search_symbols: ["query", "limit"],
   list_commands: [],
+  lsp_install: ["language", "archive", "acceptDifferent"],
   lsp_status: [],
   lsp_start: ["language"],
   lsp_stop: ["language"],
@@ -133,6 +140,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_references: ["path", "line", "col"],
   lsp_rename: ["path", "line", "col", "newName"],
   lsp_format: ["path"],
+  lsp_sync: ["path", "text"],
   list_problems: [],
   java_overview: [],
   set_project_java: ["jdkPath"],
@@ -169,10 +177,14 @@ export const ARGS: Record<Command, readonly string[]> = {
   harness_changes: ["threadId"],
   decide_hunk: ["threadId", "hunkId", "accept"],
   take_open_links: [],
+  harness_set_key: ["key"],
+  harness_forget_key: [],
+  harness_threads: ["path"],
   mcp_status: [],
   mcp_set_enabled: ["enabled"],
   mcp_new_key: [],
   mcp_read_log: ["days"],
+  publish_state: ["state"],
   import_vscode: ["what"],
   list_themes: [],
   check_update: [],
@@ -192,6 +204,10 @@ export interface Settings {
   theme: string;
   editor_theme: string;
   keymap: string;
+  /** Own keys on top of the preset: command id → combo; "" = no key. */
+  keys: Record<string, string>;
+  /** "" = the app's own code font. */
+  font_family: string;
   font_size: number;
   tab_size: number;
   format_on_save: boolean;
@@ -202,6 +218,8 @@ export interface Settings {
   mcp_port: number;
   mcp_allow_actions: boolean;
   onboarded: boolean;
+  /** Recent folders brought over from VS Code in the first run. */
+  imported_recent: string[];
 }
 
 export interface ProjectInfo {
@@ -223,6 +241,8 @@ export interface FileNode {
   path: string;
   is_dir: boolean;
   git: string | null;
+  /** Matched by a `.gitignore`: shown dimmed, never hidden. */
+  ignored?: boolean;
 }
 
 export interface FileContent {
@@ -239,6 +259,8 @@ export type UndoToken = string;
 export interface FileHit {
   path: string;
   score: number;
+  /** Character positions in `path` that matched the query (for the highlight). */
+  matched: number[];
 }
 
 export interface TextSearchRequest {
@@ -470,6 +492,21 @@ export interface HarnessStatus {
   chat_model: string | null;
   completion_model: string | null;
   used_today: string | null;
+  /** A Harness key (`hhk_`) is saved in the credential store. */
+  key_set: boolean;
+  /** When not running: the words key why (`engine.harnessNoKey`, `...NotRunning`, `...Unauthorized`, `...Off`). */
+  reason: string | null;
+  version: string | null;
+}
+
+/** A Harness thread whose project folder or worktree holds the open folder. `status`: working | waiting | done | failed | stopped. */
+export interface HarnessThread {
+  id: string;
+  title: string;
+  status: string;
+  project: string;
+  worktree: string | null;
+  updated: string;
 }
 
 /** `kind`: "file" | "selection". */
@@ -528,6 +565,8 @@ export interface OpenLink {
   path: string | null;
   line: number | null;
   col: number | null;
+  /** A words key (`engine.linkBad`, `engine.linkNewer`, `engine.linkUnknownFolder`) when the link cannot be opened. */
+  error: string | null;
 }
 
 export interface McpStatus {
@@ -535,6 +574,9 @@ export interface McpStatus {
   port: number;
   listening: boolean;
   key_set: boolean;
+  address: string | null;
+  key: string | null;
+  problem: string | null;
 }
 
 export interface McpLogLine {
@@ -543,12 +585,24 @@ export interface McpLogLine {
   ok: boolean;
 }
 
+export interface KeyBinding {
+  command: string;
+  key: string;
+}
+
 export interface ImportResult {
+  /** A VS Code user folder was found (false = nothing to import). */
+  found: boolean;
   keymap: string | null;
   font_size: number | null;
+  font_family: string | null;
   tab_size: number | null;
-  recent: string[];
+  theme_name: string | null;
   editor_theme: string | null;
+  recent: string[];
+  keys: KeyBinding[];
+  keys_skipped: number;
+  extensions: number;
 }
 
 export interface ThemeInfo {
@@ -595,6 +649,8 @@ export interface AiChatChunk {
   session_id: string;
   text: string;
   done: boolean;
+  /** A words key when the answer ended with an error. */
+  error: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -602,6 +658,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   editor_theme: "hana-dark",
   keymap: "vscode",
+  keys: {},
+  font_family: "",
   font_size: 14,
   tab_size: 4,
   format_on_save: false,
@@ -612,6 +670,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mcp_port: 0,
   mcp_allow_actions: false,
   onboarded: false,
+  imported_recent: [],
 };
 
 export const DEFAULT_MCP_PORT = 47645;
@@ -653,6 +712,7 @@ export interface Api {
   undoReplace(token: UndoToken): Promise<void>;
   searchSymbols(query: string, limit: number): Promise<SymbolHit[]>;
   listCommands(): Promise<CommandInfo[]>;
+  lspInstall(language: string, archive: string, acceptDifferent: boolean): Promise<void>;
   lspStatus(): Promise<LspServerState[]>;
   lspStart(language: string): Promise<void>;
   lspStop(language: string): Promise<void>;
@@ -662,6 +722,7 @@ export interface Api {
   lspReferences(path: string, line: number, col: number): Promise<Location[]>;
   lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
   lspFormat(path: string): Promise<TextEdits>;
+  lspSync(path: string, text: string): Promise<void>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;
@@ -698,10 +759,14 @@ export interface Api {
   harnessChanges(threadId: string): Promise<HarnessChanges>;
   decideHunk(threadId: string, hunkId: string, accept: boolean): Promise<void>;
   takeOpenLinks(): Promise<OpenLink[]>;
+  harnessSetKey(key: string): Promise<HarnessStatus>;
+  harnessForgetKey(): Promise<void>;
+  harnessThreads(path: string): Promise<HarnessThread[]>;
   mcpStatus(): Promise<McpStatus>;
   mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
   mcpNewKey(): Promise<string>;
   mcpReadLog(days: number): Promise<McpLogLine[]>;
+  publishState(state: Record<string, unknown>): Promise<void>;
   importVscode(what: string): Promise<ImportResult>;
   listThemes(): Promise<ThemeInfo[]>;
   checkUpdate(): Promise<UpdateState>;

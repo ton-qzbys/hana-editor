@@ -1,6 +1,9 @@
-import type { Api, BlameLine, BranchInfo, ChangedFile, CommitInfo, EditorError, EventName, EventPayloads, FileContent, FileNode, ProjectInfo, Settings } from "../contract";
+import type { TestResult, Api, BlameLine, BranchInfo, ChangedFile, CommitInfo, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, OpenLink, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
+import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+import { harnessMock } from "./harness";
+import * as L2 from "./search";
 
 const SETTINGS_KEY = "editor.mock.settings";
 
@@ -8,16 +11,24 @@ const fail = (kind: EditorError["kind"], detail?: string): Promise<never> => Pro
 const notBuilt = (): Promise<never> => fail("not_built", "engine.notBuilt");
 
 /** One level of the demo tree under `dir` (a path relative to the root), folders first. */
+const emptyDirs = new Set<string>();
+const encodings = new Map<string, string>();
+const eols = new Map<string, string>();
+const trash = new Map<string, { files: Record<string, string>; dirs: string[] }>();
+/** What the mock was asked to save (the e2e reads it through `window.__editorMock`). */
+const saves: { path: string; encoding: string; lineEnding: string }[] = [];
+const relPath = (p: string) => (p.startsWith(ROOT) ? p.slice(ROOT.length + 1) : p);
 function listDir(dir: string): FileNode[] {
   const prefix = dir ? dir + "/" : "";
   const seen = new Map<string, FileNode>();
-  for (const p of Object.keys(FILES)) {
+  for (const p of [...Object.keys(FILES), ...[...emptyDirs].map((d) => d + "/.")]) {
     if (!p.startsWith(prefix)) continue;
     const rest = p.slice(prefix.length);
     const first = rest.split("/")[0];
+    if (first === ".") continue;
     const isDir = rest.includes("/");
     const path = prefix + first;
-    if (!seen.has(path)) seen.set(path, { name: first, path, is_dir: isDir, git: isDir ? null : GIT_MARKS[path] ?? null });
+    if (!seen.has(path)) seen.set(path, { name: first, path, is_dir: isDir, git: isDir ? null : GIT_MARKS[path] ?? null, ignored: first === "build" || first === ".env" });
   }
   return [...seen.values()].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || a.name.localeCompare(b.name));
 }
@@ -26,14 +37,22 @@ function listDir(dir: string): FileNode[] {
  *  answer `not_built`, exactly like the real core. */
 export function createMockApi(): Api {
   const listeners = new Map<EventName, Set<(p: never) => void>>();
+  const emit = <E extends EventName>(name: E, payload: EventPayloads[E]) => listeners.get(name)?.forEach((h) => (h as (p: EventPayloads[E]) => void)(payload));
   const on = <E extends EventName>(name: E) => (handler: (p: EventPayloads[E]) => void) => {
     const set = listeners.get(name) ?? new Set();
     set.add(handler as (p: never) => void);
     listeners.set(name, set);
     return Promise.resolve(() => set.delete(handler as (p: never) => void));
   };
-  const saved = (): Settings => {
-    try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
+  // `?scene=no-jdk` / `no-harness` / `no-key` (the mock only): look at those empty states
+  const scene = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scene") : null;
+  const pendingLinks: OpenLink[] = [];
+  // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error }). Like the core: a
+  // link waits until the UI has called `takeOpenLinks`, after that it comes as a `link_open` event with the link as payload.
+  let linkUiReady = false;
+  (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => {
+    const link = { path: null, line: null, col: null, error: null, ...l };
+    if (linkUiReady) emit("link_open", link as OpenLink); else pendingLinks.push(link);
   };
   // the sample repository: three changed files (one already staged), one commit ahead of the remote
   let branch = "feature/ORD-412-create-order";
@@ -48,7 +67,84 @@ export function createMockApi(): Api {
     { id: "7f3e9c01", author: "Somchai", when: "2026-12-09 14:32", summary: "ORD-410 add order status enum" },
     { id: "55d2b8aa", author: "Malee", when: "2026-12-08 11:05", summary: "Merge branch 'develop'" },
   ];
+  // the mock starts past the first run, so every other screen is one click away; `?scene=first-run` starts it
+  const saved = (): Settings => {
+    try { return { ...DEFAULT_SETTINGS, onboarded: scene !== "first-run", ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
+  };
+  // L7: the AI server is a switch + a key in the mock; nothing listens
+  let mcpOn = false;
+  let mcpKey = "hek_" + "0123456789abcdef".repeat(4);
+  const mcpLog = [
+    { when: "2026-12-12 03:04:05", tool: "editor_state", ok: true },
+    { when: "2026-12-12 03:04:41", tool: "editor_run", ok: false },
+  ];
+  const mcpStatus = () => ({ enabled: mcpOn, port: 47645, listening: mcpOn, key_set: true, address: mcpOn ? "http://127.0.0.1:47645/mcp" : null, key: mcpOn ? mcpKey : null, problem: null });
+  let javaChoice = "~/.jdks/temurin-17.0.11";
+  const javaOverview = () => {
+    const jdks = [
+      { path: "C:/Program Files/Java/jdk-11", version: "11.0.20", vendor: "Oracle" },
+      { path: "~/.jdks/temurin-17.0.11", version: "17.0.11", vendor: "Temurin" },
+      { path: "C:/Program Files/Java/jdk-21", version: "21.0.2", vendor: "Oracle" },
+    ];
+    const chosen = jdks.find((j) => j.path === javaChoice)!;
+    const ok = parseInt(chosen.version) >= 17;
+    return {
+      jdks, project_java: chosen.path, wants: "17",
+      uses: ["helper", "run", "gradle", "terminal"].map((what) => ({ what, java: chosen.version, ok })).concat([{ what: "outside_terminal", java: "11.0.20", ok: parseInt(chosen.version) === 11 }]),
+    };
+  };
+  const services = ["order-service:8081", "payment-service:8082", "notification-service:8083", "gateway:8080"].map((x) => {
+    const [name, port] = x.split(":");
+    return { id: name, name, path: `${ROOT}/${name}`, port: Number(port), profiles: ["local", "dev", "sit", "uat"], chosen: [] as string[] };
+  });
+  const live = new Map<string, { id: string; timers: number[] }>();
+  let runCount = 0;
+  let lastTests: TestResult[] = [];
   const base: Partial<Api> = {
+    listServices: async () => services.map((s) => ({ ...s })),
+    runService: async (serviceId, profiles) => {
+      const s = services.find((x) => x.id === serviceId);
+      if (!s) return fail("not_found", serviceId);
+      s.chosen = profiles;
+      const run_id = `run-${++runCount}`;
+      const script: [string, string][] = [
+        ["plain", `> Task :${s.name}:bootRun`], ["info", `2026-12-11 14:02:03.101  INFO 1 --- [main] Starting ${s.name} using Java 17.0.11`],
+        ["info", `The following ${profiles.length || "no"} profile(s) active: "${profiles.join(",")}"`], ["info", "HikariPool-1 - Start completed."],
+        ["warn", "spring.jpa.open-in-view is enabled by default"], ["info", `Tomcat started on port ${s.port} (http)`],
+      ];
+      const timers = script.map(([level, text], i) => window.setTimeout(() => emit("run_output", { run_id, lines: [{ level, text }], exited: null }), 30 * (i + 1)));
+      live.set(run_id, { id: serviceId, timers });
+      return { run_id };
+    },
+    stopService: async (runId) => {
+      const r = live.get(runId);
+      if (!r) return fail("not_found", runId);
+      r.timers.forEach((t) => clearTimeout(t));
+      live.delete(runId);
+      emit("run_output", { run_id: runId, lines: [], exited: 143 });
+    },
+    runTests: async ({ service_id, filter }) => {
+      const run_id = `run-${++runCount}`;
+      const all = [
+        { class: "com.acme.order.api.OrderControllerTest", name: "create_returns201", status: "failed", millis: 300, expected: "201 Created", actual: "200 OK", path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: 21 },
+        { class: "com.acme.order.api.OrderControllerTest", name: "create_withoutCustomer_returns400", status: "passed", millis: 200, expected: null, actual: null, path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: null },
+        { class: "com.acme.order.api.OrderControllerTest", name: "getOrder_returns200", status: "passed", millis: 400, expected: null, actual: null, path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: null },
+      ];
+      const picked = filter ? all.filter((r) => `${r.class}.${r.name}`.startsWith(filter) || r.class === filter) : all;
+      lastTests = picked;
+      void service_id;
+      picked.forEach((result, i) => window.setTimeout(() => emit("test_result", { run_id, result, finished: i === picked.length - 1 }), 40 * (i + 1)));
+      return { run_id };
+    },
+    testResults: async () => lastTests,
+    rerunFailed: async () => {
+      const run_id = `run-${++runCount}`;
+      const failed = lastTests.filter((r) => r.status === "failed");
+      window.setTimeout(() => emit("test_result", { run_id, result: { ...failed[0], status: "passed", expected: null, actual: null }, finished: true }), 40);
+      lastTests = [{ ...failed[0], status: "passed", expected: null, actual: null }];
+      return { run_id };
+    },
+    runLog: async () => ({ lines: [], next: 0 }),
     appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),
     getSettings: async () => saved(),
     saveSettings: async (s) => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); return s; },
@@ -58,13 +154,55 @@ export function createMockApi(): Api {
     forgetRecent: async () => {},
     listDir: async (path) => listDir(path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path),
     readFile: async (path): Promise<FileContent> => {
-      const text = FILES[path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path];
+      const text = FILES[relPath(path)];
       if (text === undefined) return fail("not_found", path);
-      return { path, text, encoding: "UTF-8", line_ending: "LF", read_only: false, size: text.length };
+      return { path, text, encoding: encodings.get(relPath(path)) ?? "UTF-8", line_ending: eols.get(relPath(path)) ?? "LF", read_only: relPath(path).endsWith(".log"), size: text.length };
     },
-    saveFile: async () => {},
+    saveFile: async (path, text, encoding, lineEnding) => {
+      FILES[relPath(path)] = text;
+      encodings.set(relPath(path), encoding);
+      eols.set(relPath(path), lineEnding);
+      saves.push({ path: relPath(path), encoding, lineEnding });
+    },
+    createEntry: async (path, isDir) => {
+      const p = relPath(path);
+      if (FILES[p] !== undefined || emptyDirs.has(p)) return fail("file", "engine.alreadyExists");
+      if (isDir) emptyDirs.add(p); else FILES[p] = "";
+    },
+    renameEntry: async (from, to) => {
+      const a = relPath(from), b = relPath(to);
+      if (FILES[b] !== undefined) return fail("file", "engine.alreadyExists");
+      for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) { FILES[b + k.slice(a.length)] = FILES[k]; delete FILES[k]; }
+      for (const d of [...emptyDirs]) if (d === a || d.startsWith(a + "/")) { emptyDirs.delete(d); emptyDirs.add(b + d.slice(a.length)); }
+    },
+    deleteEntry: async (path) => {
+      const a = relPath(path);
+      const taken: Record<string, string> = {};
+      for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) { taken[k] = FILES[k]; delete FILES[k]; }
+      const dirs = [...emptyDirs].filter((d) => d === a || d.startsWith(a + "/"));
+      dirs.forEach((d) => emptyDirs.delete(d));
+      const token = `trash-${trash.size + 1}`;
+      trash.set(token, { files: taken, dirs });
+      return token;
+    },
+    undoDelete: async (token) => {
+      const t = trash.get(token);
+      if (!t) return fail("not_found", token);
+      Object.assign(FILES, t.files);
+      t.dirs.forEach((d) => emptyDirs.add(d));
+      trash.delete(token);
+    },
+    lspSync: async () => {},
+    lspInstall: async () => {},
+    lspStatus: async () => [
+      { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
+      { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+      { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
+      { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+    ],
+    searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
+    undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
     listProblems: async () => [],
-    harnessStatus: async () => ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch, ahead, behind: 0, files: changed.map((f) => ({ ...f })) }),
     gitDiff: async (path, staged) => ({ path, hunks: path.endsWith("OrderController.java") && !staged ? [{ old_start: 22, new_start: 22, lines: [
       { kind: "context", text: "    @PostMapping" },
@@ -103,12 +241,31 @@ export function createMockApi(): Api {
     },
     terminalResize: async () => {},
     terminalClose: async () => {},
-    javaOverview: async () => ({ jdks: [{ path: "~/.jdks/temurin-17", version: "17", vendor: "Temurin" }, { path: "C:/Program Files/Java/jdk-11", version: "11", vendor: "Oracle" }], project_java: "17", wants: "17", uses: [
-      { what: "helper", java: "17", ok: true }, { what: "run", java: "17", ok: true }, { what: "gradle", java: "17", ok: true }, { what: "terminal", java: "17", ok: true }, { what: "outside_terminal", java: "11", ok: false },
-    ] }),
+    javaOverview: async () => scene === "no-jdk" ? { jdks: [], project_java: null, wants: "17", uses: [] } : javaOverview(),
+    setProjectJava: async (path) => { javaChoice = path; return javaOverview(); },
+    listThemes: async () => THEME_LIST.map(({ id, name, dark }) => ({ id, name, dark })),
+    importVscode: async (): Promise<ImportResult> => ({
+      found: true, keymap: "vscode", font_size: 14, font_family: "JetBrains Mono", tab_size: 4, theme_name: "One Dark Pro", editor_theme: "one-dark",
+      recent: ["c:/work/order-service", "c:/work/payment-service", "c:/work/gateway", "c:/work/web-shop", "c:/work/notify", "c:/work/docs"],
+      keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
+    }),
     checkUpdate: async () => ({ kind: "none", version: null }),
-    takeOpenLinks: async () => [],
+    ...harnessMock((name, payload) => emit(name as EventName, payload as never), scene),
+    takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
+    mcpStatus: async () => mcpStatus(),
+    mcpSetEnabled: async (enabled) => { mcpOn = enabled; localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved(), mcp_enabled: enabled })); return mcpStatus(); },
+    mcpNewKey: async () => { mcpKey = "hek_" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64); return mcpKey; },
+    mcpReadLog: async () => mcpLog,
+    publishState: async () => {},
   };
+  if (typeof window !== "undefined") {
+    (window as unknown as { __editorMock: unknown }).__editorMock = {
+      /** Another program changed a file: the text on "disk" changes and the watcher event arrives. */
+      touch: (path: string, text: string) => { FILES[path] = text; emit("file_changed", { path, kind: "modified" }); },
+      saves: () => saves,
+      read: (path: string) => FILES[path],
+    };
+  }
   return new Proxy(base as Api, {
     get(target, prop: string) {
       if (prop in target) return (target as unknown as Record<string, unknown>)[prop];
