@@ -234,6 +234,8 @@ impl Core {
                 settings::save(&path, &s)?;
                 Ok(json!(s))
             }
+            "import_vscode" => Ok(json!(crate::firstrun::import_vscode(args["what"].as_str().unwrap_or("vscode")))),
+            "list_themes" => Ok(json!(crate::firstrun::list_themes())),
             "open_folder" | "close_folder" | "recent_projects" | "forget_recent" | "list_dir" | "read_file" | "save_file"
             | "create_entry" | "rename_entry" | "delete_entry" | "undo_delete" => self.handle_files(command, args),
             "list_commands" => Ok(json!(search::list_commands())),
@@ -300,7 +302,7 @@ mod tests {
     fn every_other_command_says_not_built() {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
-            !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c)
+            !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java", "import_vscode", "list_themes"].contains(c)
                 && !l7::COMMANDS.contains(c)
                 && !lsp::command_names().contains(c)
                 && contract::lane_of(c) != Some("L2")
