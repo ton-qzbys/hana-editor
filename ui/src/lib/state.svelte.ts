@@ -9,7 +9,9 @@ export type SideView = "explorer" | "search" | "git" | "run";
 export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
 export type BottomTab = "problems" | "usages" | "run" | "tests" | "terminal";
 
-export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean }
+/** A diff opened as a tab (L5): the file it is about, which side, and per document line what it is and which number to show. */
+export interface OpenDiff { source: string; staged: boolean; kinds: ("add" | "remove" | "context" | "gap")[]; numbers: (number | null)[] }
+export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean; diff?: OpenDiff }
 
 /** The app's one state: the api, the settings, the open project, the open files. Lanes add their own state files beside this one. */
 class AppState {
@@ -39,6 +41,8 @@ class AppState {
   /** Where the editor should move to once the file is in front (set by `openAt`, taken by the code area). */
   jump = $state<{ path: string; line: number; col: number; n: number } | null>(null);
   harnessRunning = $state(false);
+  /** A part that wants Settings to open on one section (e.g. "harness"); Settings takes it and clears it. */
+  settingsSection = $state<string | null>(null);
   helperReady = $state(false);
 
   async init(api: Api, mock: boolean) {

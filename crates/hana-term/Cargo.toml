@@ -1,0 +1,20 @@
+[package]
+name = "hana-term"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "UNLICENSED"
+
+# no `workspace = true` keys: this folder is copied into apps with their own workspace
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+base64 = "0.22"
+parking_lot = "0.12"
+portable-pty = "0.9"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

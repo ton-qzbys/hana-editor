@@ -1,6 +1,8 @@
 // The command contract between the UI and the core. Mirrors crates/editor-core/src/contract.rs (+ error.rs): a vitest checks the
 // command list, the event list, the settings fields and the error kinds. Change both in the same PR.
 
+import type { TerminalAttach, TerminalInfo, TerminalProfile } from "../hana-ui/lib/terminalTypes";
+
 export const COMMANDS = [
   "app_info",
   "get_settings",
@@ -56,7 +58,10 @@ export const COMMANDS = [
   "git_switch",
   "git_blame",
   "git_log",
+  "terminal_profiles",
+  "terminal_prestart",
   "terminal_open",
+  "terminal_attach",
   "terminal_write",
   "terminal_resize",
   "terminal_close",
@@ -71,6 +76,7 @@ export const COMMANDS = [
   "harness_set_key",
   "harness_forget_key",
   "harness_threads",
+  "open_in_harness",
   "mcp_status",
   "mcp_set_enabled",
   "mcp_new_key",
@@ -157,7 +163,10 @@ export const ARGS: Record<Command, readonly string[]> = {
   git_switch: ["branch"],
   git_blame: ["path", "line"],
   git_log: ["limit"],
-  terminal_open: ["profile", "cwd"],
+  terminal_profiles: [],
+  terminal_prestart: ["cwd", "cols", "rows"],
+  terminal_open: ["profile", "cwd", "cols", "rows"],
+  terminal_attach: ["terminalId"],
   terminal_write: ["terminalId", "data"],
   terminal_resize: ["terminalId", "cols", "rows"],
   terminal_close: ["terminalId"],
@@ -172,6 +181,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   harness_set_key: ["key"],
   harness_forget_key: [],
   harness_threads: ["path"],
+  open_in_harness: ["link"],
   mcp_status: [],
   mcp_set_enabled: ["enabled"],
   mcp_new_key: [],
@@ -476,9 +486,8 @@ export interface CommitInfo {
   summary: string;
 }
 
-export interface TerminalInfo {
-  terminal_id: string;
-}
+// The terminal's shapes are the shared engine's (crates/hana-term, camelCase JSON; hana-ui lib/terminalTypes.ts).
+export type { TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile } from "../hana-ui/lib/terminalTypes";
 
 export interface HarnessStatus {
   running: boolean;
@@ -508,6 +517,8 @@ export interface ContextChip {
   path: string;
   from_line: number | null;
   to_line: number | null;
+  /** The text as it is in the editor now (a file with unsaved typing is not the file on disk). `null` = the core reads the file. */
+  text: string | null;
 }
 
 export interface AiChatRequest {
@@ -634,11 +645,6 @@ export interface TestResultEvent {
   finished: boolean;
 }
 
-export interface TerminalOutput {
-  terminal_id: string;
-  data: string;
-}
-
 export interface HarnessChangesEvent {
   thread_id: string;
 }
@@ -680,7 +686,7 @@ export interface EventPayloads {
   lsp_state: LspServerState;
   run_output: RunOutput;
   test_result: TestResultEvent;
-  terminal: TerminalOutput;
+  terminal: import("../hana-ui/lib/terminalTypes").TerminalEvent;
   harness_changes: HarnessChangesEvent;
   link_open: OpenLink;
   ai_chat_chunk: AiChatChunk;
@@ -742,7 +748,10 @@ export interface Api {
   gitSwitch(branch: string): Promise<void>;
   gitBlame(path: string, line: number): Promise<BlameLine>;
   gitLog(limit: number): Promise<CommitInfo[]>;
-  terminalOpen(profile: string, cwd: string|null): Promise<TerminalInfo>;
+  terminalProfiles(): Promise<TerminalProfile[]>;
+  terminalPrestart(cwd: string|null, cols: number, rows: number): Promise<void>;
+  terminalOpen(profile: string|null, cwd: string|null, cols: number, rows: number): Promise<TerminalInfo>;
+  terminalAttach(terminalId: string): Promise<TerminalAttach>;
   terminalWrite(terminalId: string, data: string): Promise<void>;
   terminalResize(terminalId: string, cols: number, rows: number): Promise<void>;
   terminalClose(terminalId: string): Promise<void>;
@@ -757,6 +766,7 @@ export interface Api {
   harnessSetKey(key: string): Promise<HarnessStatus>;
   harnessForgetKey(): Promise<void>;
   harnessThreads(path: string): Promise<HarnessThread[]>;
+  openInHarness(link: string): Promise<void>;
   mcpStatus(): Promise<McpStatus>;
   mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
   mcpNewKey(): Promise<string>;

@@ -72,7 +72,10 @@ pub const COMMANDS: &[&str] = &[
     "git_switch",
     "git_blame",
     "git_log",
+    "terminal_profiles",
+    "terminal_prestart",
     "terminal_open",
+    "terminal_attach",
     "terminal_write",
     "terminal_resize",
     "terminal_close",
@@ -88,6 +91,7 @@ pub const COMMANDS: &[&str] = &[
     "harness_set_key",
     "harness_forget_key",
     "harness_threads",
+    "open_in_harness",
     // L7
     "mcp_status",
     "mcp_set_enabled",
@@ -458,10 +462,9 @@ pub struct CommitInfo {
     pub when: String,
     pub summary: String,
 }
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct TerminalInfo {
-    pub terminal_id: String,
-}
+/// The terminal's shapes are the shared engine's (`crates/hana-term/src/types.rs`, camelCase JSON, mirrored by hana-ui
+/// `lib/terminalTypes.ts`): a shell profile, an opened session, what `terminal_attach` returns, and the event pushed on `terminal`.
+pub use hana_term::{TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile};
 
 // ---- L6 AI + Harness link
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -495,6 +498,8 @@ pub struct ContextChip {
     pub path: String,
     pub from_line: Option<u32>,
     pub to_line: Option<u32>,
+    /// The text as it is in the editor now (a file with unsaved typing is not the file on disk). `None` = the core reads the file.
+    pub text: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AiChatRequest {
@@ -637,11 +642,6 @@ pub struct TestResultEvent {
     pub finished: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct TerminalOutput {
-    pub terminal_id: String,
-    pub data: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HarnessChangesEvent {
     pub thread_id: String,
 }
@@ -737,7 +737,10 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "git_switch",
                 "git_blame",
                 "git_log",
+                "terminal_profiles",
+                "terminal_prestart",
                 "terminal_open",
+                "terminal_attach",
                 "terminal_write",
                 "terminal_resize",
                 "terminal_close",
@@ -757,6 +760,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "harness_set_key",
                 "harness_forget_key",
                 "harness_threads",
+                "open_in_harness",
             ],
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),

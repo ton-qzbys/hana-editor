@@ -40,9 +40,9 @@ export const EDITOR_THEMES: EditorThemeDef[] = [
   dark("rose-pine", "Rosé Pine", { bg: "#191724", fg: "#e0def4", sel: "#403d52", line: "#1f1d2e", caret: "#e0def4", kw: "#31748f", str: "#f6c177", num: "#ebbcba", com: "#908caa", type: "#9ccfd8", fn: "#ebbcba", ann: "#c4a7e7", prop: "#c4a7e7" }),
   dark("monokai", "Monokai", { bg: "#272822", fg: "#f8f8f2", sel: "#49483e", line: "#2e2f28", caret: "#f8f8f0", kw: "#f92672", str: "#e6db74", num: "#ae81ff", com: "#8a8670", type: "#66d9ef", fn: "#a6e22e", ann: "#a6e22e", prop: "#f8f8f2" }),
   dark("solarized-dark", "Solarized Dark", { bg: "#002b36", fg: "#93a1a1", sel: "#073642", line: "#06323d", caret: "#93a1a1", kw: "#859900", str: "#2aa198", num: "#d33682", com: "#6c8791", type: "#b58900", fn: "#268bd2", ann: "#cb4b16", prop: "#93a1a1" }),
-  { id: "hana-light", name: "Hana Light", dark: false, vars: {} },
   light("github-light", "GitHub Light", { bg: "#ffffff", fg: "#1f2328", sel: "#b6e3ff", line: "#f6f8fa", caret: "#0969da", kw: "#cf222e", str: "#0a3069", num: "#0550ae", com: "#59636e", type: "#953800", fn: "#8250df", ann: "#953800", prop: "#0550ae" }),
   light("solarized-light", "Solarized Light", { bg: "#fdf6e3", fg: "#586e75", sel: "#eee8d5", line: "#f5eedb", caret: "#586e75", kw: "#6f8000", str: "#1f8a82", num: "#c02a72", com: "#6f8283", type: "#9a7400", fn: "#1f78b8", ann: "#b8420f", prop: "#586e75" }),
+  { id: "hana-light", name: "Hana Light", dark: false, vars: {} },
 ];
 
 /** A theme by id; an unknown id (a setting from a later version) gives Hana Dark. */

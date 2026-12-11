@@ -67,7 +67,10 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `git_switch(branch)` → `void`: Switch branch.
 - `git_blame(path, line)` → `BlameLine`: Who changed this line.
 - `git_log(limit)` → `CommitInfo[]`: Recent commits.
-- `terminal_open(profile, cwd)` → `TerminalInfo`: A shell with the project's JAVA_HOME; streams `terminal`.
+- `terminal_profiles()` → `TerminalProfile[]`: The shells this computer has (a missing one is greyed with its reason).
+- `terminal_prestart(cwd, cols, rows)` → `void`: Start the next shell in the background so the panel opens at once.
+- `terminal_open(profile, cwd, cols, rows)` → `TerminalInfo`: A shell in the project folder with the project's JAVA_HOME; then `terminal_attach`.
+- `terminal_attach(terminalId)` → `TerminalAttach`: What the shell printed so far; from now on it streams `terminal`.
 - `terminal_write(terminalId, data)` → `void`: Keys to the shell.
 - `terminal_resize(terminalId, cols, rows)` → `void`: Resize the pty.
 - `terminal_close(terminalId)` → `void`: Close the shell.
@@ -76,6 +79,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `harness_status()` → `HarnessStatus`: Is Hana Harness running with our key (`reason` = words key why not), its version.
 - `harness_set_key(key)` → `HarnessStatus`: Save the pasted `hhk_` key in the credential store (never in settings), then check it.
 - `harness_forget_key()` → `void`: Remove the saved Harness key.
+- `open_in_harness(link)` → `void`: Let the system open a `hanaharness://open?v=1...` link (nothing else is accepted).
 - `harness_threads(path)` → `HarnessThread[]`: Harness threads whose project folder or worktree holds the path (`threads_for_folder`).
 - `ai_chat_send(request)` → `void`: Send a chat turn through Harness (`ai_chat`); the answer arrives as `ai_chat_chunk` events.
 - `ai_chat_cancel(sessionId)` → `void`: Stop a chat answer.
@@ -104,7 +108,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `lsp_state`: A language helper started, stopped or failed.
 - `run_output`: New log lines of a run.
 - `test_result`: A test finished.
-- `terminal`: Output of a terminal.
+- `terminal`: A `TerminalEvent` (`output` base64 bytes, `exit`, `command` start/end marks) of one terminal.
 - `harness_changes`: Hana Harness changed files in a worktree that belongs to this project.
 - `link_open`: A `hanaeditor://` link was opened.
 - `ai_chat_chunk`: A piece of a chat answer from Hana Harness.

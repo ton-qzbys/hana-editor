@@ -8,7 +8,7 @@ import type { Extension } from "@codemirror/state";
 export const hanaTheme: Extension = [
   EditorView.theme({
     "&": { height: "100%", backgroundColor: "var(--c-bg)", color: "var(--c-text)", fontSize: "var(--editor-font-size, var(--fs-14))" },
-    ".cm-scroller": { fontFamily: "var(--font-term)", lineHeight: "1.7" },
+    ".cm-scroller": { fontFamily: "var(--editor-font-family, var(--font-term))", lineHeight: "1.7" },
     ".cm-content": { caretColor: "var(--c-accent)" },
     ".cm-cursor": { borderLeftColor: "var(--c-accent)" },
     ".cm-gutters": { backgroundColor: "var(--c-bg)", color: "var(--c-text-faint)", border: "none" },

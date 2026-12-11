@@ -47,6 +47,8 @@ pub struct Core {
     pub harness: Harness,
     /// L7: the AI server and the state the window publishes.
     pub l7: L7,
+    /// L5: terminals and their environment.
+    pub l5: crate::terminal::L5State,
 }
 
 fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, EditorError> {
@@ -93,6 +95,7 @@ impl Core {
             inbox: links::Inbox::default(),
             ui_ready: AtomicBool::new(false),
             harness,
+            l5: Default::default(),
         }
     }
 
@@ -269,6 +272,7 @@ impl Core {
         self.lsp.set_event_sink(sink.clone());
         self.search.set_emitter(sink.clone());
         self.harness.set_emitter(sink.clone());
+        self.l5.forward(sink.clone());
         *self.l4.sink.lock().unwrap() = Some(sink);
     }
 
@@ -289,7 +293,76 @@ impl Core {
         }
     }
 
+    /// L5 commands: git (system `git` in the open folder) and the terminal. `None` = not an L5 command.
+    fn handle_l5(&self, command: &str, args: &Value) -> Option<Result<Value, EditorError>> {
+        use crate::git;
+        let s = |k: &str| args[k].as_str().unwrap_or("").to_string();
+        let n = |k: &str, d: u64| args[k].as_u64().unwrap_or(d) as u32;
+        let paths = || -> Vec<String> {
+            args["paths"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+        };
+        if matches!(command, "terminal_open" | "terminal_prestart") {
+            self.sync_terminal_env();
+        }
+        let root = || self.root();
+        let rootp = self.root.lock().unwrap().clone();
+        let done = |r: Result<(), EditorError>| r.map(|_| Value::Null);
+        Some(match command {
+            "git_status" => root().and_then(|r| git::status(&r)).map(|v| json!(v)),
+            "git_diff" => root().and_then(|r| git::diff(&r, &s("path"), args["staged"].as_bool().unwrap_or(false))).map(|v| json!(v)),
+            "git_stage" => done(root().and_then(|r| git::stage(&r, &paths()))),
+            "git_unstage" => done(root().and_then(|r| git::unstage(&r, &paths()))),
+            "git_commit" => done(root().and_then(|r| git::commit(&r, &s("message")))),
+            "git_push" => done(root().and_then(|r| git::push(&r))),
+            "git_pull" => done(root().and_then(|r| git::pull(&r))),
+            "git_branches" => root().and_then(|r| git::branches(&r)).map(|v| json!(v)),
+            "git_switch" => done(root().and_then(|r| git::switch(&r, &s("branch")))),
+            "git_blame" => root().and_then(|r| git::blame(&r, &s("path"), n("line", 1))).map(|v| json!(v)),
+            "git_log" => root().and_then(|r| git::log(&r, n("limit", 20))).map(|v| json!(v)),
+            "terminal_profiles" => Ok(json!(self.l5.profiles())),
+            "terminal_prestart" => {
+                done(self.l5.prestart(rootp.as_deref(), args["cwd"].as_str(), n("cols", 100) as u16, n("rows", 24) as u16))
+            }
+            "terminal_open" => self
+                .l5
+                .open(rootp.as_deref(), args["profile"].as_str(), args["cwd"].as_str(), n("cols", 100) as u16, n("rows", 24) as u16)
+                .map(|v| json!(v)),
+            "terminal_attach" => self.l5.terminals.attach(&s("terminalId")).map(|v| json!(v)).map_err(crate::terminal::map),
+            "terminal_write" => done(self.l5.terminals.write(&s("terminalId"), s("data").as_bytes()).map_err(crate::terminal::map)),
+            "terminal_resize" => {
+                done(self.l5.terminals.resize(&s("terminalId"), n("cols", 100) as u16, n("rows", 24) as u16).map_err(crate::terminal::map))
+            }
+            "terminal_close" => {
+                self.l5.terminals.close(&s("terminalId"));
+                Ok(Value::Null)
+            }
+            _ => return None,
+        })
+    }
+
+    /// The project's one Java (L4) goes into every new shell: `JAVA_HOME`, and its `bin` first on `PATH`; none = the machine's PATH.
+    fn sync_terminal_env(&self) {
+        let env = match self.l4.project_java() {
+            Some(home) => {
+                let sep = if cfg!(windows) { ';' } else { ':' };
+                let bin = std::path::Path::new(&home).join("bin").to_string_lossy().into_owned();
+                let path = format!("{bin}{sep}{}", std::env::var("PATH").unwrap_or_default());
+                vec![("JAVA_HOME".to_string(), home), ("PATH".to_string(), path)]
+            }
+            None => vec![],
+        };
+        self.l5.set_env(env);
+    }
+
+    /// Closes every shell (the app is quitting).
+    pub fn shutdown(&self) {
+        self.l5.terminals.close_all();
+    }
+
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
+        if let Some(r) = self.handle_l5(command, args) {
+            return r;
+        }
         // files came or went outside the editor: the next search builds its index again
         if self.tree_dirty.swap(false, Ordering::Relaxed) {
             self.files_changed();
@@ -313,6 +386,7 @@ impl Core {
             "ai_chat_send" => self.harness.chat_send(&Self::arg::<AiChatRequest>(args, "request")?).map(|_| Value::Null),
             "ai_chat_cancel" => self.harness.cancel(&Self::arg::<String>(args, "sessionId")?).map(|_| Value::Null),
             "ai_complete" => Ok(json!(self.harness.complete(&Self::arg::<AiCompleteRequest>(args, "request")?)?)),
+            "open_in_harness" => self.harness.open_link(&Self::arg::<String>(args, "link")?).map(|_| Value::Null),
             "hand_off_to_harness" => Ok(json!(self.harness.hand_off(&Self::arg::<HandOffRequest>(args, "request")?)?)),
             "harness_changes" => Ok(json!(self.harness.changes(&Self::arg::<String>(args, "threadId")?)?)),
             "decide_hunk" => self
@@ -402,6 +476,40 @@ mod tests {
     }
 
     #[test]
+    fn git_and_terminal_commands_work_through_handle() {
+        let c = core("l5");
+        // no folder open yet
+        assert_eq!(c.handle("git_status", &json!({})), Err(EditorError::NotFound("engine.noProject".into())));
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        let g = |a: &[&str]| assert!(std::process::Command::new("git").args(a).current_dir(r).status().unwrap().success());
+        g(&["init", "-q", "-b", "main"]);
+        std::fs::write(r.join("a.txt"), "x\n").unwrap();
+        c.set_root(Some(r.to_path_buf()));
+        let st = c.handle("git_status", &json!({})).unwrap();
+        assert_eq!(st["branch"], "main");
+        assert_eq!(st["files"][0]["path"], "a.txt");
+        c.handle("git_stage", &json!({ "paths": ["a.txt"] })).unwrap();
+        assert_eq!(c.handle("git_status", &json!({})).unwrap()["files"][0]["staged"], true);
+        assert!(matches!(c.handle("git_stage", &json!({ "paths": ["../x"] })), Err(EditorError::Git(_))));
+        // a terminal opens in the folder, echoes, reports its end and closes
+        if let Some(sh) = c.l5.profiles().into_iter().find(|p| p.available) {
+            let info = c.handle("terminal_open", &json!({ "profile": sh.id, "cols": 80, "rows": 24 })).unwrap();
+            let id = info["id"].as_str().unwrap().to_string();
+            assert_eq!(std::path::PathBuf::from(info["cwd"].as_str().unwrap()), r.to_path_buf());
+            c.handle("terminal_attach", &json!({ "terminalId": id })).unwrap();
+            c.handle("terminal_write", &json!({ "terminalId": id, "data": "exit\r" })).unwrap();
+            c.handle("terminal_close", &json!({ "terminalId": id })).unwrap();
+            assert_eq!(
+                c.handle("terminal_write", &json!({ "terminalId": id, "data": "x" })),
+                Err(EditorError::Internal("engine.terminalNoSession".into()))
+            );
+        }
+        c.shutdown();
+        let _ = std::fs::remove_dir_all(&c.data_dir);
+    }
+
+    #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
@@ -427,6 +535,7 @@ mod tests {
                 && contract::lane_of(c) != Some("L2")
                 && contract::lane_of(c) != Some("L6")
                 && contract::lane_of(c) != Some("L1")
+                && contract::lane_of(c) != Some("L5")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }

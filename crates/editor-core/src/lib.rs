@@ -3,6 +3,7 @@
 pub mod contract;
 pub mod error;
 pub mod firstrun;
+pub mod git;
 pub mod handlers;
 pub mod handoff;
 pub mod harness;
@@ -27,6 +28,7 @@ pub mod selftest;
 pub mod services;
 pub mod settings;
 pub mod status_file;
+pub mod terminal;
 pub mod textio;
 pub mod watch;
 pub mod words;
