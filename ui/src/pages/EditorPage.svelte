@@ -1,6 +1,5 @@
 <script lang="ts">
   import EditorTabs from "../organisms/EditorTabs.svelte";
-  import CodeEditor from "../organisms/CodeEditor.svelte";
   import BottomPanel from "../organisms/BottomPanel.svelte";
   import RightPanel from "../organisms/RightPanel.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
@@ -19,7 +18,8 @@
         {/each}
         {#if app.current.content.read_only}<span class="ro">{t("editor.readOnly")}</span>{/if}
       </nav>
-      <CodeEditor />
+      <!-- CodeMirror (~340 kB) is its own chunk: it loads when the first file opens, not at first paint -->
+      {#await import("../organisms/CodeEditor.svelte") then { default: CodeEditor }}<CodeEditor />{/await}
     {:else}
       <div class="empty" data-testid="editor-empty"><p>{t("editor.empty")}</p></div>
     {/if}
