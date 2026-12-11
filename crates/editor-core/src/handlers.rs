@@ -3,6 +3,7 @@
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
 use crate::contract::{self, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
 use crate::error::EditorError;
+use crate::l4::{EventSink, L4};
 use crate::search::{self, Search};
 use crate::settings;
 use serde_json::{json, Value};
@@ -16,15 +17,19 @@ pub struct Core {
     root: Mutex<Option<PathBuf>>,
     /// L2: file index, text search, replace.
     pub search: Search,
+    pub l4: L4,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core { data_dir, root: Mutex::new(None), search: Search::default() }
+        let l4 = L4::new(data_dir.clone());
+        Core { data_dir, root: Mutex::new(None), search: Search::default(), l4 }
     }
 
-    /// The open folder changed (`None` = closed). Drops everything built for the old folder.
+    /// The open folder changed (`None` = closed): lane L1's `open_folder` / `close_folder` call this. Search drops everything built
+    /// for the old folder; Java, Run and Test (L4) work inside the new one.
     pub fn set_root(&self, root: Option<PathBuf>) {
+        self.set_project_root(root.clone());
         *self.root.lock().unwrap() = root;
         self.search.invalidate();
     }
@@ -75,6 +80,17 @@ impl Core {
         }
     }
 
+    /// The open folder as lane L4 sees it (Java, Run and Test); `set_root` sets this too.
+    pub fn set_project_root(&self, root: Option<PathBuf>) {
+        *self.l4.root.lock().unwrap() = root;
+    }
+
+    /// Where the core sends events (`index_progress`, `run_output` ...): the shell emits them to the window.
+    pub fn set_event_sink(&self, sink: EventSink) {
+        *self.l4.sink.lock().unwrap() = Some(sink.clone());
+        self.search.set_emitter(sink);
+    }
+
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
         let path = settings::settings_path(&self.data_dir);
         match command {
@@ -89,6 +105,8 @@ impl Core {
             "search_files" | "search_text" | "cancel_search" | "replace_preview" | "replace_apply" | "undo_replace" | "search_symbols" => {
                 self.handle_search(command, args)
             }
+            "java_overview" => Ok(json!(self.l4.java_overview()?)),
+            "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -141,7 +159,10 @@ mod tests {
     #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS.iter().filter(|c| contract::lane_of(c) != Some("app") && contract::lane_of(c) != Some("L2")) {
+        for cmd in contract::COMMANDS.iter().filter(|c| {
+            !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c)
+                && contract::lane_of(c) != Some("L2")
+        }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));

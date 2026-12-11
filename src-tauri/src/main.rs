@@ -30,7 +30,7 @@ fn main() {
         .setup(move |app| {
             // events the core streams (L2: `index_progress`) go to the window as Tauri events with the contract's names
             let handle = app.handle().clone();
-            for_events.search.set_emitter(Arc::new(move |name, payload| {
+            for_events.set_event_sink(Arc::new(move |name, payload| {
                 let _ = handle.emit(name, payload);
             }));
             Ok(())

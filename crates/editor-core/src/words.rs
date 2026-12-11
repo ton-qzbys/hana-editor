@@ -10,6 +10,8 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.badPattern", "This search expression is not valid"),
     ("engine.replaceFileChanged", "Some files changed after the replace, so they were left as they are"),
     ("engine.undoGone", "There is nothing to undo any more"),
+    ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
+    ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).
