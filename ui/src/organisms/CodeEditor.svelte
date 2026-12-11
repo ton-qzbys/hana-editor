@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { EditorState, type Extension } from "@codemirror/state";
+  import { Compartment, EditorState, type Extension } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
   import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
@@ -9,7 +9,8 @@
   import { editorRef } from "../lib/editorView";
   import { app, type OpenFile } from "../lib/state.svelte";
   import { langOf } from "../lib/files";
-  import { languageExtension } from "../lib/editorLang";
+  import { loadLanguage } from "../lib/editorLang";
+  import { themeStyle } from "../lib/editorThemes";
   import { hanaTheme } from "../lib/editorTheme";
   import { t } from "../lib/i18n";
 
@@ -21,8 +22,23 @@
   /** The state of each file we left, with the content object it was made from (a file read again after a project replace starts fresh). */
   const states = new Map<string, { state: EditorState; content: OpenFile["content"] }>();
   let currentContent: OpenFile["content"] | undefined;
+  /** One compartment per open file: its language arrives later (lazy chunk) and is put in without losing the text, cursor or undo. */
+  const langSlots = new Map<string, Compartment>();
+
+  /** Load the language of `file` and switch it on in whichever state holds it (the view when it is in front, else the saved state). */
+  function attachLanguage(file: OpenFile) {
+    const slot = langSlots.get(file.path);
+    if (!slot) return;
+    void loadLanguage(langOf(file.name)).then((ext) => {
+      if (langSlots.get(file.path) !== slot) return; // the state was made again meanwhile
+      if (view && currentPath === file.path) view.dispatch({ effects: slot.reconfigure(ext) });
+      else { const kept = states.get(file.path); if (kept) states.set(file.path, { ...kept, state: kept.state.update({ effects: slot.reconfigure(ext) }).state }); }
+    });
+  }
 
   function extensions(file: OpenFile): Extension[] {
+    const slot = new Compartment();
+    langSlots.set(file.path, slot);
     return [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
       autocompletion(),
@@ -30,7 +46,7 @@
       cmSearch({ createPanel: () => ({ dom: document.createElement("div") }) }),
       indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
-      languageExtension(langOf(file.name)), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
+      slot.of([]), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {
         const f = app.openFiles.find((x) => x.path === file.path);
         if (u.docChanged && f) f.text = u.state.doc.toString();
@@ -51,13 +67,20 @@
     if (view && currentPath && currentContent) states.set(currentPath, { state: view.state, content: currentContent });
     if (!file) { view?.destroy(); view = undefined; editorRef.view = undefined; currentPath = ""; return; }
     const kept = states.get(file.path);
-    const state = kept && kept.content === file.content ? kept.state : EditorState.create({ doc: file.text, extensions: extensions(file) });
+    const fresh = !(kept && kept.content === file.content);
+    const state = fresh ? EditorState.create({ doc: file.text, extensions: extensions(file) }) : kept!.state;
     if (!view) view = new EditorView({ state, parent: host });
     else view.setState(state);
     editorRef.view = view;
     openSearchPanel(view);
     currentPath = file.path;
     currentContent = file.content;
+    if (fresh) attachLanguage(file);
+  });
+  // a file closed in the tab bar: drop its editor state (a reopened file starts from disk)
+  $effect(() => {
+    const open = new Set(app.openFiles.map((f) => f.path));
+    for (const p of [...states.keys(), ...langSlots.keys()]) if (!open.has(p) && p !== currentPath) { states.delete(p); langSlots.delete(p); }
   });
 
   // "open at line": once the file is in front, the cursor goes to the line and the line scrolls to the middle
@@ -75,7 +98,7 @@
   onDestroy(() => view?.destroy());
 </script>
 
-<div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor"></div>
+<div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={themeStyle(app.settings.editor_theme)} style:--editor-font-size="{app.settings.font_size}px"></div>
 
 <style>
   .code { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
