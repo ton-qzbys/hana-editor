@@ -15,6 +15,11 @@
   import { run } from "./lib/run.svelte";
   import { tests } from "./lib/tests.svelte";
   import SideView from "./organisms/SideView.svelte";
+  import EntryDialog from "./organisms/EntryDialog.svelte";
+  import OpenFolderDialog from "./organisms/OpenFolderDialog.svelte";
+  import StatusMenu from "./molecules/StatusMenu.svelte";
+  import { ops } from "./lib/fileOps.svelte";
+  import { ENCODINGS } from "./lib/files";
   import SearchEverywhere from "./organisms/SearchEverywhere.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
@@ -28,6 +33,7 @@
   
   $effect(() => layout.init());
   $effect(() => startPublishingState());
+  $effect(() => { void ops.listen(); });
   /** The Java overview is read again whenever a project opens (lane L4). */
   $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); void lsp.init(); });
 
@@ -39,6 +45,9 @@
       keymap.on("view.bottomPanel", () => { app.bottom = app.bottom ? null : "problems"; }),
       keymap.on("app.settings", () => { app.page = "settings"; }),
       keymap.on("tab.close", () => { if (app.active) app.closeFile(app.active); }),
+      // lane L1: files
+      keymap.on("file.save", () => void ops.save()),
+      keymap.on("file.saveAll", () => void ops.saveAll()),
       // lane L2: search and replace
       keymap.on("search.everywhere", () => { app.palette = "all"; }),
       keymap.on("file.quickOpen", () => { app.palette = "files"; }),
@@ -65,6 +74,8 @@
 <Tooltip />
 {#if java.open}<JavaCard />{/if}
 <ContextMenu />
+{#if ops.entry}<EntryDialog />{/if}
+<OpenFolderDialog />
 {#if app.palette}<SearchEverywhere />{/if}
 
 <div class="frame">
@@ -94,8 +105,8 @@
       {#if app.harnessRunning}<StatusItem dot="ok" words={t("status.harness")} tipText={t("status.harnessTip")} testid="status-harness" />{/if}
       {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />
-        <StatusItem words={app.current.content.encoding} testid="status-encoding" />
-        <StatusItem words={app.current.content.line_ending} testid="status-eol" />{/if}
+        <StatusMenu words={app.current.content.encoding} tipText={t("status.encodingTip")} label={t("status.encodingLabel")} options={ENCODINGS.map((e) => ({ value: e, label: e }))} value={app.current.content.encoding} onpick={(v) => ops.setEncoding(v)} testid="status-encoding" />
+        <StatusMenu words={app.current.content.line_ending} tipText={t("status.eolTip")} label={t("status.eolLabel")} options={[{ value: "LF", label: t("status.eolLf") }, { value: "CRLF", label: t("status.eolCrlf") }]} value={app.current.content.line_ending} onpick={(v) => ops.setLineEnding(v)} testid="status-eol" />{/if}
       {#if app.mock}<StatusItem icon="info" words={t("status.mock")} tipText={t("app.mock")} testid="status-mock" />{/if}
     {/snippet}
   </StatusBar>

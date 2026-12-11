@@ -2,6 +2,8 @@
   import EditorTabs from "../organisms/EditorTabs.svelte";
   import BottomPanel from "../organisms/BottomPanel.svelte";
   import RightPanel from "../organisms/RightPanel.svelte";
+  import NoticeBar from "../organisms/NoticeBar.svelte";
+  import { ops } from "../lib/fileOps.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
   import { dirName } from "../lib/files";
@@ -11,6 +13,9 @@
   import { baseName } from "../lib/files";
 
   /** The folders to offer when none is open: the real recent list, then the ones brought from VS Code in the first run. */
+  // the tab of the file in the second area was clicked: it comes to the main area and the second area closes
+  $effect(() => { if (app.split && app.split === app.active) app.split = null; });
+
   let recent = $state<{ path: string; name: string; imported: boolean }[]>([]);
   $effect(() => {
     if (app.project) return;
@@ -34,11 +39,14 @@
       </nav>
       {#await import("../organisms/FindBar.svelte") then { default: FindBar }}<FindBar />{/await}
       <!-- CodeMirror (~340 kB) is its own chunk: it loads when the first file opens, not at first paint -->
-      {#await import("../organisms/CodeEditor.svelte") then { default: CodeEditor }}<CodeEditor />{/await}
+      <div class="areas">
+        {#await import("../organisms/CodeEditor.svelte") then { default: CodeEditor }}<CodeEditor />{/await}
+        {#if app.split}{#await import("../organisms/SplitPane.svelte") then { default: Split }}<Split />{/await}{/if}
+      </div>
     {:else if !app.project}
       <div class="welcome" data-testid="no-project">
         <EmptyState title={t("empty.noProject.title")} body={t("empty.noProject.body")}>
-          <Button variant="primary" disabled disabledReason={t("empty.noProject.openWhy")} testid="open-folder">{t("empty.noProject.open")}</Button>
+          <Button variant="primary" onclick={() => (ops.folderDialog = true)} testid="open-folder">{t("empty.noProject.open")}</Button>
         </EmptyState>
         {#if recent.length}
           <h2>{t("empty.noProject.recent")}</h2>
@@ -48,6 +56,7 @@
     {:else}
       <div class="empty" data-testid="editor-empty"><p>{t("editor.empty")}</p></div>
     {/if}
+    <NoticeBar />
     {#if app.bottom}<BottomPanel />{/if}
   </div>
   {#if app.rightOpen}<RightPanel />{/if}
@@ -56,6 +65,7 @@
 <style>
   .page { flex: 1; min-width: 0; min-height: 0; display: flex; }
   .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--c-bg); }
+  .areas { flex: 1; min-height: 0; min-width: 0; display: flex; }
   .crumb { flex: none; display: flex; align-items: center; gap: var(--space-1); height: var(--h-crumb); padding: 0 var(--space-4); color: var(--c-text-muted); font-size: var(--fs-13); overflow: hidden; white-space: nowrap; }
   .ro { margin-left: var(--space-3); padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--c-surface-sunken); font-size: var(--fs-12); }
   .welcome { flex: 1; min-height: 0; overflow: auto; max-width: var(--w-first-run); width: 100%; margin: 0 auto; padding: var(--space-8) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
