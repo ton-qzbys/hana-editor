@@ -3,6 +3,7 @@
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
 use crate::contract::{self, Settings};
 use crate::error::EditorError;
+use crate::l4::{EventSink, L4};
 use crate::settings;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -10,11 +11,23 @@ use std::path::PathBuf;
 /// The core's state: where its files live. Lanes add their own state here.
 pub struct Core {
     pub data_dir: PathBuf,
+    pub l4: L4,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core { data_dir }
+        let l4 = L4::new(data_dir.clone());
+        Core { data_dir, l4 }
+    }
+
+    /// The open folder (lane L1 calls this from `open_folder`); Java, Run and Test work inside it.
+    pub fn set_project_root(&self, root: Option<PathBuf>) {
+        *self.l4.root.lock().unwrap() = root;
+    }
+
+    /// Where the core sends events (the shell emits them to the window).
+    pub fn set_event_sink(&self, sink: EventSink) {
+        *self.l4.sink.lock().unwrap() = Some(sink);
     }
 
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
@@ -27,6 +40,8 @@ impl Core {
                 settings::save(&path, &s)?;
                 Ok(json!(s))
             }
+            "java_overview" => Ok(json!(self.l4.java_overview()?)),
+            "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -57,7 +72,10 @@ mod tests {
     #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS.iter().filter(|c| !["app_info", "get_settings", "save_settings"].contains(c)) {
+        for cmd in contract::COMMANDS
+            .iter()
+            .filter(|c| !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c))
+        {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));
