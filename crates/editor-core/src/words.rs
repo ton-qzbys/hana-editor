@@ -7,6 +7,9 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.notBuilt", "This part of Hana Editor is not ready yet"),
     ("engine.noProject", "Open a folder first"),
     ("engine.outsideProject", "This path is outside the open folder, so Hana Editor does not touch it"),
+    ("engine.badPattern", "This search expression is not valid"),
+    ("engine.replaceFileChanged", "Some files changed after the replace, so they were left as they are"),
+    ("engine.undoGone", "There is nothing to undo any more"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).

@@ -1,20 +1,78 @@
 //! The core's command table. `handle` is what the shell (and later the MCP server) calls with a command name and its
 //! arguments as a JSON object (camelCase keys). A command whose lane has not landed answers `NotBuilt` with a `words` key, so
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
-use crate::contract::{self, Settings};
+use crate::contract::{self, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
 use crate::error::EditorError;
+use crate::search::{self, Search};
 use crate::settings;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 /// The core's state: where its files live. Lanes add their own state here.
 pub struct Core {
     pub data_dir: PathBuf,
+    /// The open folder (lane L1's `open_folder` calls `set_root`; `None` = no folder open).
+    root: Mutex<Option<PathBuf>>,
+    /// L2: file index, text search, replace.
+    pub search: Search,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core { data_dir }
+        Core { data_dir, root: Mutex::new(None), search: Search::default() }
+    }
+
+    /// The open folder changed (`None` = closed). Drops everything built for the old folder.
+    pub fn set_root(&self, root: Option<PathBuf>) {
+        *self.root.lock().unwrap() = root;
+        self.search.invalidate();
+    }
+
+    /// A file or folder was created, deleted or renamed (the watcher of lane L1 calls this): the file index is walked again.
+    pub fn files_changed(&self) {
+        self.search.invalidate();
+    }
+
+    pub fn root(&self) -> Result<PathBuf, EditorError> {
+        self.root.lock().unwrap().clone().ok_or_else(|| EditorError::NotFound("engine.noProject".into()))
+    }
+
+    fn arg<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T, EditorError> {
+        serde_json::from_value(args[name].clone()).map_err(|e| EditorError::Internal(format!("{name}: {e}")))
+    }
+
+    /// The commands of lane L2 (search, replace, symbols, the palette's list).
+    fn handle_search(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
+        let root: &Path = &self.root()?;
+        match command {
+            "search_files" => {
+                let q: String = Self::arg(args, "query").unwrap_or_default();
+                let limit: u32 = Self::arg(args, "limit").unwrap_or(0);
+                Ok(json!(self.search.search_files(root, &q, limit as usize)))
+            }
+            "search_text" => Ok(json!(self.search.search_text(root, &Self::arg::<TextSearchRequest>(args, "request")?)?)),
+            "cancel_search" => {
+                self.search.cancel_search(&Self::arg::<String>(args, "searchId")?);
+                Ok(Value::Null)
+            }
+            "replace_preview" => Ok(json!(self.search.replace_preview(root, &Self::arg::<ReplaceRequest>(args, "request")?)?)),
+            "replace_apply" => {
+                let r = self.search.replace_apply(root, &Self::arg::<ReplaceRequest>(args, "request")?)?;
+                self.files_changed();
+                Ok(json!(r))
+            }
+            "undo_replace" => {
+                self.search.undo_replace(&Self::arg::<UndoToken>(args, "token")?)?;
+                Ok(Value::Null)
+            }
+            "search_symbols" => {
+                let q: String = Self::arg(args, "query").unwrap_or_default();
+                let limit: u32 = Self::arg(args, "limit").unwrap_or(0);
+                Ok(json!(self.search.search_symbols(root, &q, limit as usize)))
+            }
+            _ => Err(EditorError::Internal(format!("unknown command: {command}"))),
+        }
     }
 
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
@@ -26,6 +84,10 @@ impl Core {
                 let s: Settings = serde_json::from_value(args["settings"].clone()).map_err(|e| EditorError::Settings(e.to_string()))?;
                 settings::save(&path, &s)?;
                 Ok(json!(s))
+            }
+            "list_commands" => Ok(json!(search::list_commands())),
+            "search_files" | "search_text" | "cancel_search" | "replace_preview" | "replace_apply" | "undo_replace" | "search_symbols" => {
+                self.handle_search(command, args)
             }
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
@@ -55,9 +117,31 @@ mod tests {
     }
 
     #[test]
+    fn search_commands_need_a_folder_and_then_answer_through_the_core() {
+        let c = core("s");
+        assert_eq!(c.handle("search_files", &json!({"query": "a", "limit": 5})), Err(EditorError::NotFound("engine.noProject".into())));
+        assert_eq!(c.handle("list_commands", &json!({})).unwrap()[0]["id"], "open_file");
+        let dir = c.data_dir.join("proj");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Hello.java"), "class Hello {}\n").unwrap();
+        c.set_root(Some(dir));
+        assert_eq!(c.handle("search_files", &json!({"query": "hel", "limit": 5})).unwrap()[0]["path"], "Hello.java");
+        let hits = c.handle("search_text", &json!({"request": {"search_id": "a", "query": "class"}})).unwrap();
+        assert_eq!(hits[0]["line"], 1);
+        let bad = c.handle("search_text", &json!({"request": {"query": "(", "regex": true}}));
+        assert!(matches!(bad, Err(EditorError::BadPattern(_))));
+        let r = json!({"request": {"search": {"query": "Hello"}, "replacement": "Hi"}});
+        let token = c.handle("replace_apply", &r).unwrap();
+        assert_eq!(std::fs::read_to_string(c.root().unwrap().join("Hello.java")).unwrap(), "class Hi {}\n");
+        c.handle("undo_replace", &json!({ "token": token })).unwrap();
+        assert_eq!(std::fs::read_to_string(c.root().unwrap().join("Hello.java")).unwrap(), "class Hello {}\n");
+        let _ = std::fs::remove_dir_all(&c.data_dir);
+    }
+
+    #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS.iter().filter(|c| !["app_info", "get_settings", "save_settings"].contains(c)) {
+        for cmd in contract::COMMANDS.iter().filter(|c| contract::lane_of(c) != Some("app") && contract::lane_of(c) != Some("L2")) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));

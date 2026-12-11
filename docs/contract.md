@@ -21,14 +21,14 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `undo_delete(token)` → `void`: Bring a deleted entry back.
 
 ## L2
-- `search_files(query, limit)` → `FileHit[]`: Fuzzy file names from the in-memory index (Ctrl P).
-- `search_text(request)` → `TextHit[]`: Text in project with Match case / Whole word / Regex; streams `index_progress`.
+- `search_files(query, limit)` → `FileHit[]`: Fuzzy file names from the in-memory index (Ctrl P); paths are relative to the open folder, `matched` = character positions to highlight.
+- `search_text(request)` → `TextHit[]`: Text in project with Match case / Whole word / Regex, `include` / `exclude` comma globs; one hit per matching line, `col` 1-based in UTF-16 units; a bad expression answers `bad_pattern`; streams `index_progress`.
 - `cancel_search(searchId)` → `void`: Stop a running text search.
 - `replace_preview(request)` → `ReplacePreview`: Every change per file, before anything is written.
-- `replace_apply(request)` → `UndoToken`: Write the replacements; one token undoes the whole project replace.
-- `undo_replace(token)` → `void`: Undo a project replace.
+- `replace_apply(request)` → `UndoToken`: Write the replacements (line by line, line endings kept, `paths` = the files the person kept ticked); one token undoes the whole project replace; all or nothing.
+- `undo_replace(token)` → `void`: Undo a project replace; a file changed since is left alone and the call answers `file` with `engine.replaceFileChanged`.
 - `search_symbols(query, limit)` → `SymbolHit[]`: Class and method names (language helper, or the light index).
-- `list_commands()` → `CommandInfo[]`: Every command for the palette (Ctrl Shift P).
+- `list_commands()` → `CommandInfo[]`: Every command for the palette (Ctrl Shift P); `label` is the catalog key `command.<id>`, `keys` the default VS Code combos (hana-ui notation).
 
 ## L3
 - `lsp_status()` → `LspServerState[]`: Each language helper: running or not, RAM, idle time.
@@ -104,4 +104,4 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `ai_chat_chunk`: A piece of a chat answer from Hana Harness.
 
 ## Error kinds
-`not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `cancelled`, `internal` (`error.rs`).
+`not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `bad_pattern`, `cancelled`, `internal` (`error.rs`).
