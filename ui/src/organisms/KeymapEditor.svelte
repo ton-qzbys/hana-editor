@@ -56,7 +56,7 @@
       <input type="search" bind:value={query} placeholder={t("keys.searchHint")} aria-label={t("keys.search")} spellcheck="false" data-testid="keymap-search" />
     </label>
     <span class="own" data-testid="keymap-own-count">{keymap.ownCount() ? t("keys.ownCount", { n: keymap.ownCount() }) : t("keys.resetAllNone")}</span>
-    <Button size="sm" disabled={!keymap.ownCount()} disabledReason={t("keys.resetAllNone")} testid="keymap-reset-all" onclick={() => keymap.resetAll()}>{t("keys.resetAll")}</Button>
+    <Button size="sm" disabled={!keymap.ownCount()} disabledReason={t("keys.resetAllNone")} quietReason testid="keymap-reset-all" onclick={() => keymap.resetAll()}>{t("keys.resetAll")}</Button>
   </div>
 
   {#if conflicts.size}<p class="warn" role="status" data-testid="keymap-conflicts"><Icon name="info" size="sm" /> {t("keys.conflicts", { n: conflicts.size })}</p>{/if}
