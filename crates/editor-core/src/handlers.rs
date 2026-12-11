@@ -234,6 +234,8 @@ impl Core {
                 settings::save(&path, &s)?;
                 Ok(json!(s))
             }
+            "import_vscode" => Ok(json!(crate::firstrun::import_vscode(args["what"].as_str().unwrap_or("vscode")))),
+            "list_themes" => Ok(json!(crate::firstrun::list_themes())),
             "open_folder" | "close_folder" | "recent_projects" | "forget_recent" | "list_dir" | "read_file" | "save_file"
             | "create_entry" | "rename_entry" | "delete_entry" | "undo_delete" => self.handle_files(command, args),
             "list_commands" => Ok(json!(search::list_commands())),
@@ -316,6 +318,8 @@ mod tests {
                 "save_settings",
                 "java_overview",
                 "set_project_java",
+                "import_vscode",
+                "list_themes",
                 "list_services",
                 "run_service",
                 "stop_service",

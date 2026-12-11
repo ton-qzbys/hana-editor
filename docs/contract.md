@@ -89,7 +89,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `publish_state(state)` → `void`: The window tells the core what it shows (project, tabs, unsaved, latest run ids, terminal tail) for `editor_state` and `editor.json`.
 
 ## L8
-- `import_vscode(what)` → `ImportResult`: Read VS Code settings.json, keybindings.json, recent folders.
+- `import_vscode(what)` → `ImportResult`: Read (never write) the VS Code user folder: settings, own keys that map to our commands, recent folders, theme match, extension count; `found: false` when VS Code is not there.
 - `list_themes()` → `ThemeInfo[]`: Editor themes (12 dark, 3 light).
 - `check_update()` → `UpdateState`: Look at the download site once.
 - `install_update()` → `void`: Install the offered version.

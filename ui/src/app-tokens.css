@@ -15,6 +15,11 @@
   --h-crumb: 32px;
   --w-tab-max: 240px;
   --w-line-gutter: 56px;
+  /* the theme picker tiles, the key column of the keymap, the first-run column */
+  --w-theme-tile: 160px;
+  --w-key-col: 200px;
+  --w-first-run: 880px;
+  --w-settings: 860px;
   /* the active editor tab: a line under it */
   --ring-tab: inset 0 -2px 0 var(--c-accent);
   /* the file tree: indent per level */
