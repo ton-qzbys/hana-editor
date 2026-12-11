@@ -11,6 +11,7 @@ const c = (id: string, group: KeyGroup, word: MsgKey, vscode: string, intellij: 
 
 export const COMMANDS: CommandDef[] = [
   c("file.quickOpen", "go", "cmd.file.quickOpen", "Mod+P", "Mod+Shift+N"),
+  c("go.symbol", "go", "cmd.go.symbol", "Mod+T", "Mod+Alt+Shift+N"),
   c("palette.commands", "go", "cmd.palette.commands", "Mod+Shift+P", "Mod+Shift+A"),
   c("search.everywhere", "go", "cmd.search.everywhere", "", "DoubleShift"),
   c("editor.goToDefinition", "go", "cmd.editor.goToDefinition", "F12", "Mod+B"),

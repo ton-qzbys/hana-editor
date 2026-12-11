@@ -2,6 +2,7 @@
   import EditorTabs from "../organisms/EditorTabs.svelte";
   import CodeEditor from "../organisms/CodeEditor.svelte";
   import BottomPanel from "../organisms/BottomPanel.svelte";
+  import FindBar from "../organisms/FindBar.svelte";
   import RightPanel from "../organisms/RightPanel.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
@@ -33,6 +34,7 @@
         {/each}
         {#if app.current.content.read_only}<span class="ro">{t("editor.readOnly")}</span>{/if}
       </nav>
+      <FindBar />
       <CodeEditor />
     {:else if !app.project}
       <div class="welcome" data-testid="no-project">

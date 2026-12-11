@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS } from "../contract";
 import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
 import { harnessMock } from "./harness";
+import * as L2 from "./search";
 
 const SETTINGS_KEY = "editor.mock.settings";
 
@@ -124,6 +125,8 @@ export function createMockApi(): Api {
       { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
       { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
     ],
+    searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
+    undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
     listProblems: async () => [],
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
       { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
