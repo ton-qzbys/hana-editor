@@ -38,6 +38,7 @@
   import { edits } from "./lib/harnessEdits.svelte";
   import { openLinks } from "./lib/openLinks";
   import { layout } from "./lib/layout";
+  import { ellipsize } from "./lib/ellipsize";
   import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
   
@@ -139,10 +140,10 @@
     {/snippet}
     {#snippet right()}
       <ZoomChip />
-      {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={edits.working ? t("status.harnessEditing", { title: edits.working.title }) : t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
+      {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={edits.working ? t("status.harnessEditing", { title: ellipsize(edits.working.title, 24) }) : t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
       {#if UpdateChip}<UpdateChip />{/if}
-      {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
-      {#if blame}<StatusItem words={blame.summary.startsWith("engine.") ? t(blame.summary as MsgKey) : t("git.blame", { author: blame.author, when: blame.when, summary: blame.summary })} tipText={t("git.blameTip")} testid="status-blame" />{/if}
+      {#if app.settings.ai_completion}<span class="sb-blame"><StatusItem icon="spark" words={t("status.ai")} testid="status-ai" /></span>{/if}
+      {#if blame}<span class="sb-blame"><StatusItem words={blame.summary.startsWith("engine.") ? t(blame.summary as MsgKey) : t("git.blame", { author: blame.author, when: blame.when, summary: ellipsize(blame.summary, 28) })} tipText={t("git.blameTip")} testid="status-blame" /></span>{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />
         <StatusMenu words={app.current.content.encoding} tipText={t("status.encodingTip")} label={t("status.encodingLabel")} options={ENCODINGS.map((e) => ({ value: e, label: e }))} value={app.current.content.encoding} onpick={(v) => ops.setEncoding(v)} testid="status-encoding" />
         <StatusMenu words={app.current.content.line_ending} tipText={t("status.eolTip")} label={t("status.eolLabel")} options={[{ value: "LF", label: t("status.eolLf") }, { value: "CRLF", label: t("status.eolCrlf") }]} value={app.current.content.line_ending} onpick={(v) => ops.setLineEnding(v)} testid="status-eol" />{/if}
@@ -152,6 +153,9 @@
 </div>
 
 <style>
+  /* the blame line is the first thing to go when the window is narrow: it would push the cursor, encoding and line ending out of the bar */
+  .sb-blame { display: contents; }
+  @media (max-width: 75rem) { .sb-blame { display: none; } }
   /* the window never scrolls as a whole: the frame is exactly the window, and every box between it and a part that scrolls on its own has min-height 0 */
   :global(html), :global(body) { overflow: clip; }
   .frame { display: flex; flex-direction: column; height: 100%; max-height: 100%; overflow: clip; }
