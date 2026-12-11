@@ -24,7 +24,8 @@
   import { ENCODINGS } from "./lib/files";
   import SearchEverywhere from "./organisms/SearchEverywhere.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
-  import SettingsPage from "./pages/SettingsPage.svelte";
+  /** Settings is a page nobody needs for the first paint: it comes in on demand (keeps first-paint script under budget). */
+  const loadSettings = () => import("./pages/SettingsPage.svelte");
   import OnboardingPage from "./pages/OnboardingPage.svelte";
   import { keymap } from "./lib/keymap/keymap.svelte";
   import { app } from "./lib/state.svelte";
@@ -108,7 +109,7 @@
     {/if}
     <main data-testid="page" data-page={app.page}>
       <h1 class="sr">{t("app.name")}</h1>
-      {#if app.page === "onboarding"}<OnboardingPage />{:else if app.page === "settings"}<SettingsPage />{:else}<EditorPage />{/if}
+      {#if app.page === "onboarding"}<OnboardingPage />{:else if app.page === "settings"}{#await loadSettings() then m}{@const Settings = m.default}<Settings />{/await}{:else}<EditorPage />{/if}
     </main>
   </div>
   <StatusBar>

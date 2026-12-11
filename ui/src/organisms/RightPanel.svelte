@@ -1,8 +1,10 @@
 <script lang="ts">
   import Button from "../hana-ui/atoms/Button.svelte";
-  import AiChat from "./AiChat.svelte";
   import { app } from "../lib/state.svelte";
   import { t } from "../lib/i18n";
+
+  /** The chat is loaded when the panel first opens, so it stays out of the first-paint script. */
+  const loadChat = () => import("./AiChat.svelte");
 
   /** The panel on the right: the AI side chat (lane L6). The Harness edits list joins it in the next L6 PR. */
 </script>
@@ -12,7 +14,10 @@
     <h2>{t("ai.title")}</h2>
     <Button variant="ghost" size="sm" icon="x" label={t("right.close")} onclick={() => (app.rightOpen = false)} />
   </header>
-  <AiChat />
+  {#await loadChat() then m}
+    {@const Chat = m.default}
+    <Chat />
+  {/await}
 </aside>
 
 <style>
