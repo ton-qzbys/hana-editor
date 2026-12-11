@@ -8,37 +8,58 @@ use editor_core::handlers::Core;
 use editor_core::{selftest, settings};
 use serde_json::Value;
 use std::sync::Arc;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
+
+mod mcp_shell;
 
 struct State(Arc<Core>);
 
+/// Off the main thread: a command may wait (the AI server switching off waits for open calls).
 #[tauri::command]
-fn call(state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
-    state.0.handle(&command, &args.unwrap_or(Value::Null))
+async fn call(state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
+    let core = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || core.handle(&command, &args.unwrap_or(Value::Null)))
+        .await
+        .map_err(|e| EditorError::Internal(e.to_string()))?
 }
 
 fn main() {
-    let core = Arc::new(Core::new(settings::data_dir()));
-    if std::env::args().any(|a| a == "--selftest") {
+    let is_selftest = std::env::args().any(|a| a == "--selftest");
+    // `--selftest` never touches the credential store or opens a port
+    let core = Arc::new(if is_selftest {
+        Core::new(settings::data_dir())
+    } else {
+        Core::with_key_store(settings::data_dir(), Some(Arc::new(mcp_shell::CredentialKeyStore)))
+    });
+    if is_selftest {
         let report = selftest::run(&core);
         println!("{report}");
         std::process::exit(if report["ok"] == true { 0 } else { 1 });
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .setup({
-            let core = core.clone();
-            move |app| {
-                // events go to the window under the contract's names (`lsp_state`, ...)
-                let handle = app.handle().clone();
-                core.set_event_sink(Arc::new(move |name, payload| {
-                    let _ = handle.emit(name, payload);
-                }));
-                Ok(())
+        .manage(State(core.clone()))
+        .setup(move |app| {
+            // events go to the window under the contract's names (`lsp_state`, `link_open`, ...); the AI server starts if it is on
+            let handle = app.handle().clone();
+            core.set_event_sink(Arc::new(move |name, payload| {
+                let _ = handle.emit(name, payload);
+            }));
+            core.attach();
+            if let Some(status) = mcp_shell::status_file(core.clone()) {
+                app.manage(status);
             }
+            Ok(())
         })
-        .manage(State(core))
         .invoke_handler(tauri::generate_handler![call])
-        .run(tauri::generate_context!())
-        .expect("Hana Editor could not start");
+        .build(tauri::generate_context!())
+        .expect("Hana Editor could not start")
+        .run(|app, event| {
+            // a clean quit tells Hana Monitor "closed"
+            if let tauri::RunEvent::Exit = event {
+                if let Some(status) = app.try_state::<editor_core::status_file::StatusFile>() {
+                    status.closed();
+                }
+            }
+        });
 }

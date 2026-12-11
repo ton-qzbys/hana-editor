@@ -71,6 +71,7 @@ export const COMMANDS = [
   "mcp_set_enabled",
   "mcp_new_key",
   "mcp_read_log",
+  "publish_state",
   "import_vscode",
   "list_themes",
   "check_update",
@@ -167,6 +168,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   mcp_set_enabled: ["enabled"],
   mcp_new_key: [],
   mcp_read_log: ["days"],
+  publish_state: ["state"],
   import_vscode: ["what"],
   list_themes: [],
   check_update: [],
@@ -532,6 +534,9 @@ export interface McpStatus {
   port: number;
   listening: boolean;
   key_set: boolean;
+  address: string | null;
+  key: string | null;
+  problem: string | null;
 }
 
 export interface McpLogLine {
@@ -702,6 +707,7 @@ export interface Api {
   mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
   mcpNewKey(): Promise<string>;
   mcpReadLog(days: number): Promise<McpLogLine[]>;
+  publishState(state: Record<string, unknown>): Promise<void>;
   importVscode(what: string): Promise<ImportResult>;
   listThemes(): Promise<ThemeInfo[]>;
   checkUpdate(): Promise<UpdateState>;
