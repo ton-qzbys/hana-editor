@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lsp, detailText } from "./lib/lsp.svelte";
   import TitleBar from "./hana-ui/organisms/TitleBar.svelte";
   import Sidebar from "./hana-ui/organisms/Sidebar.svelte";
   import StatusBar from "./hana-ui/organisms/StatusBar.svelte";
@@ -28,7 +29,7 @@
   $effect(() => layout.init());
   $effect(() => startPublishingState());
   /** The Java overview is read again whenever a project opens (lane L4). */
-  $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); });
+  $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); void lsp.init(); });
 
   /** App-wide keys: zoom is hana-ui's; every other key goes through the keymap (VS Code / IntelliJ / own keys, lib/keymap). A feature
    *  registers its handler there with `keymap.on(id, fn)`; these are the ones the frame itself owns. */
@@ -84,6 +85,7 @@
   <StatusBar>
     {#snippet left()}
       {#if project?.branch}<StatusItem icon="branch" words={t("status.branch", { name: project.branch })} testid="status-branch" />{/if}
+      {#if lsp.stateOf("java")?.state === "starting"}<StatusItem dot="warn" words={detailText(lsp.stateOf("java")?.detail) || t("lsp.state.starting")} tipText={t("status.helper")} testid="status-helper" />{:else if app.helperReady}<StatusItem dot="ok" words={t("status.helperReady")} tipText={t("status.helper")} testid="status-helper" />{/if}
       <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
     {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}

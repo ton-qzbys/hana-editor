@@ -442,6 +442,32 @@ pub fn handshake(client: &Client, root: &Path, init: Option<Value>) -> Result<()
     client.notify("initialized", json!({}))
 }
 
+/// Answers carry absolute paths; the UI works with project-relative ones (`/` separators). Paths outside the project (a JDK source
+/// file, a jar) stay absolute. Recursive: every `"path"` string in the value.
+pub fn relativize(v: Value, root: &Path) -> Value {
+    let norm = |s: &str| s.replace('\\', "/");
+    let root_s = norm(&root.to_string_lossy());
+    let prefix = format!("{}/", root_s.trim_end_matches('/'));
+    match v {
+        Value::Array(a) => Value::Array(a.into_iter().map(|x| relativize(x, root)).collect()),
+        Value::Object(o) => Value::Object(
+            o.into_iter()
+                .map(|(k, x)| match (&k[..], &x) {
+                    ("path", Value::String(p)) => {
+                        let n = norm(p);
+                        let inside =
+                            if cfg!(windows) { n.to_lowercase().starts_with(&prefix.to_lowercase()) } else { n.starts_with(&prefix) };
+                        let out = if inside { n[prefix.len()..].to_string() } else { p.clone() };
+                        (k, Value::String(out))
+                    }
+                    _ => (k, relativize(x, root)),
+                })
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 pub fn command_names() -> &'static [&'static str] {
     &[
         "lsp_status",

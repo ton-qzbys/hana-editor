@@ -10,6 +10,15 @@ A generic LSP client in the core (`crates/editor-core/src/lsp/`): `rpc.rs` (Cont
 - While jdtls says `language/status Starting` (importing) the state is `starting`, then `ready`.
 - Spring `.properties` (`application*`, `bootstrap*`) never starts a server: completion + hover come from `spring-configuration-metadata.json` of the project's build output and the newest `spring-boot*` jars of the Gradle cache (`spring.rs`, one index per project per process). Keys (prefix, then contains), values (boolean, `hints`, default).
 
+## UI (`ui/src/lib/lsp.svelte.ts`, `lspExtensions.ts`, `organisms/ProblemsList.svelte`, `pages/settings/HelpersSection.svelte`)
+- Core commands take **project-relative** `path` (`Core::lsp_call` makes it absolute, refuses a path outside the folder, and turns every `path` in the answer back into a project-relative one; paths outside the folder, e.g. JDK sources, stay absolute).
+- Code area: completion (kind icon, type, doc line), hover, F12 / Ctrl click (opens the file at the spot via `app.openAt`), underlines from the helper's diagnostics, and the text as typed is pushed with `lsp_sync` 300 ms after typing (and right before a completion). A file with no helper keeps CodeMirror's own completion.
+- Problems tab: by file, errors first, click opens the line; the list is asked for every 2 s while the tab is open.
+- Settings › Language helpers: mode, one row per helper (state, RAM, idle seconds, Start / Stop), the pinned Java helper version, and "choose the Java helper file" (path box, install, warning + "Install anyway" when the hash differs) when the Java helper is `failed` / `missing`.
+- Status bar: a dot item while the Java helper starts (download percent) and "Java helper ready" when it runs. `publish_state` carries `languageServers` (running + starting) for `editor.json` and `editor_state`; MCP `editor_problems` reads `list_problems`.
+- Mock: `?scene=java-blocked` shows the blocked-download state. e2e: `ui/e2e/language-helpers.spec.ts` (screenshots dark 1280 in `e2e/screens/l3-*.png`).
+- NOT done: rename (F2) and format (Shift Alt F) have commands in the core but no UI yet; find usages has no list view; the native file picker for "choose the file" (a typed path for now).
+
 ## Rules
 - Lines and columns are **0-based**, columns in **UTF-16 units** (same as CodeMirror and LSP).
 - One server per (helper, project root); started by the first question about a file of its language, never at app start. Helpers: `java`, `typescript` (ts/tsx/js/jsx), `html`, `css` (css/scss/less).

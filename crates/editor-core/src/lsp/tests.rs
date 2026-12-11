@@ -286,3 +286,34 @@ fn real_jdtls_gives_completion_in_a_gradle_project() {
     assert!(!items.is_empty());
     lsp.stop_all();
 }
+
+#[test]
+fn answers_use_project_relative_paths_and_leave_outside_paths_alone() {
+    let v = json!([{"path":"/work/svc/src/A.java","line":1},{"files":[{"path":"/work/svc/b/B.java"},{"path":"/jdk/src/String.java"}]}]);
+    let r = relativize(v, Path::new("/work/svc"));
+    assert_eq!(r[0]["path"], "src/A.java");
+    assert_eq!(r[1]["files"][0]["path"], "b/B.java");
+    assert_eq!(r[1]["files"][1]["path"], "/jdk/src/String.java");
+}
+
+#[test]
+fn core_commands_take_project_relative_paths_and_refuse_paths_outside_the_folder() {
+    let d = temp_dir("core");
+    let proj = d.join("proj");
+    std::fs::create_dir_all(proj.join("src/main/resources")).unwrap();
+    std::fs::create_dir_all(proj.join("build/resources/main/META-INF")).unwrap();
+    std::fs::write(
+        proj.join("build/resources/main/META-INF/spring-configuration-metadata.json"),
+        r#"{"properties":[{"name":"acme.retry.max","type":"java.lang.Integer","description":"Retries."}]}"#,
+    )
+    .unwrap();
+    std::fs::write(proj.join("build.gradle"), "").unwrap();
+    std::fs::write(proj.join("src/main/resources/application.properties"), "acme.re").unwrap();
+    let core = crate::handlers::Core::new(d.join("data"));
+    core.handle("open_folder", &json!({"path": proj.to_string_lossy()})).unwrap();
+    let items = core.handle("lsp_complete", &json!({"path": "src/main/resources/application.properties", "line": 0, "col": 7})).unwrap();
+    assert_eq!(items[0]["label"], "acme.retry.max");
+    let err = core.handle("lsp_hover", &json!({"path": "../../etc/passwd", "line": 0, "col": 0})).unwrap_err();
+    assert!(matches!(err, EditorError::NotFound(_)), "{err:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}
