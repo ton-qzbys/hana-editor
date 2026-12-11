@@ -6,7 +6,11 @@ use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz";
+/// One pinned milestone of Eclipse JDT LS (never "latest"): the file and its SHA-256 (the `.sha256` file next to it on download.eclipse.org).
+/// Update both together, the Settings line (`settings.helpers.javaVersion` in the i18n catalogs) and `docs/areas/language-helpers.md`.
+pub const JDTLS_VERSION: &str = "1.64.0";
+pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz";
+pub const JDTLS_SHA256: &str = "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd";
 pub const MIN_JAVA: u32 = 17;
 
 pub fn install_dir(data_dir: &Path) -> PathBuf {
@@ -50,6 +54,33 @@ pub fn download(url: &str, dest: &Path, progress: &dyn Fn(u64, Option<u64>)) -> 
         progress(done, total);
     }
     Ok(())
+}
+
+/// SHA-256 of a file, lower-case hex.
+pub fn sha256_file(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut f = std::fs::File::open(path)?;
+    let (mut h, mut buf) = (Sha256::new(), vec![0u8; 64 * 1024]);
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Download and check the hash: a file with the wrong hash is deleted and answers `engine.lsp.hashMismatch`.
+pub fn download_verified(url: &str, dest: &Path, sha256: &str, progress: &dyn Fn(u64, Option<u64>)) -> Result<(), &'static str> {
+    download(url, dest, progress).map_err(|_| "engine.lsp.downloadFailed")?;
+    match sha256_file(dest) {
+        Ok(h) if h.eq_ignore_ascii_case(sha256) => Ok(()),
+        _ => {
+            let _ = std::fs::remove_file(dest);
+            Err("engine.lsp.hashMismatch")
+        }
+    }
 }
 
 /// Unpack a `.tar.gz` or `.zip` into `dest` (replacing what was there). The archive must hold `plugins/org.eclipse.equinox.launcher_*.jar`.
@@ -276,6 +307,30 @@ mod tests {
         assert_eq!(*last.lock().unwrap(), (200_000, Some(200_000)));
         assert_eq!(std::fs::metadata(d.join("x.tar.gz")).unwrap().len(), 200_000);
         assert!(download("http://127.0.0.1:1/none", &d.join("y"), &|_, _| {}).is_err());
+        // the same bytes: right hash passes, wrong hash deletes the file
+        let sha = sha256_file(&d.join("x.tar.gz")).unwrap();
+        assert_eq!(sha.len(), 64);
+        let serve = |body: Vec<u8>| {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = l.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                if let Ok((mut s, _)) = l.accept() {
+                    let mut b = [0u8; 1024];
+                    let _ = s.read(&mut b);
+                    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = s.write_all(&body);
+                }
+            });
+            format!("http://127.0.0.1:{port}/f")
+        };
+        assert!(download_verified(&serve(vec![7u8; 200_000]), &d.join("ok"), &sha, &|_, _| {}).is_ok());
+        assert_eq!(
+            download_verified(&serve(vec![7u8; 200_000]), &d.join("bad"), &"0".repeat(64), &|_, _| {}),
+            Err("engine.lsp.hashMismatch")
+        );
+        assert!(!d.join("bad").exists(), "a file with the wrong hash is deleted");
+        assert!(JDTLS_URL.contains(JDTLS_VERSION) && !JDTLS_URL.contains("snapshots") && !JDTLS_URL.contains("latest"));
+        assert_eq!(JDTLS_SHA256.len(), 64);
         let _ = std::fs::remove_dir_all(&d);
     }
 

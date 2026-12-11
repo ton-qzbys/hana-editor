@@ -52,6 +52,7 @@ pub struct Lsp {
     /// Where the Java helper is installed (`Some` when this Lsp manages the jdtls download).
     java_data: Option<PathBuf>,
     java_url: String,
+    java_sha: String,
     inner: Arc<Mutex<Inner>>,
     idle_stop: Duration,
 }
@@ -71,6 +72,7 @@ impl Lsp {
             events: Arc::default(),
             java_data: None,
             java_url: java::JDTLS_URL.into(),
+            java_sha: java::JDTLS_SHA256.into(),
             inner: Arc::default(),
             idle_stop: IDLE_STOP,
         }
@@ -110,9 +112,10 @@ impl Lsp {
     }
 
     /// Let this Lsp download and install the Java helper into `data_dir` the first time a Java file is asked about.
-    pub fn manage_java(mut self, data_dir: PathBuf, url: &str) -> Lsp {
+    pub fn manage_java(mut self, data_dir: PathBuf, url: &str, sha256: &str) -> Lsp {
         self.java_data = Some(data_dir);
         self.java_url = url.into();
+        self.java_sha = sha256.into();
         self
     }
 
@@ -186,11 +189,11 @@ impl Lsp {
             inner.failed.insert("java".into(), ("starting".into(), "engine.lsp.downloading:0".into()));
         }
         self.emit_state("java");
-        let (inner, events, url) = (self.inner.clone(), self.events.clone(), self.java_url.clone());
+        let (inner, events, url, sha) = (self.inner.clone(), self.events.clone(), self.java_url.clone(), self.java_sha.clone());
         std::thread::spawn(move || {
             let archive = data.join("downloads").join("jdtls.tar.gz");
             let last = Mutex::new(0u64);
-            let result = java::download(&url, &archive, &|done, total| {
+            let result = java::download_verified(&url, &archive, &sha, &|done, total| {
                 let pct = total.map(|t| done * 100 / t.max(1)).unwrap_or(0);
                 let mut l = last.lock().unwrap();
                 if pct >= *l + 5 {
@@ -199,7 +202,6 @@ impl Lsp {
                     emit_state(&events, &inner, "java");
                 }
             })
-            .map_err(|_| "engine.lsp.downloadFailed")
             .and_then(|_| java::install_archive(&archive, &java::install_dir(&data)));
             let _ = std::fs::remove_file(&archive);
             let mut g = inner.lock().unwrap();
@@ -219,8 +221,14 @@ impl Lsp {
     }
 
     /// "Choose a zip": install the Java helper from an archive the user downloaded (company networks block the download).
-    pub fn install_java_from(&self, archive: &str) -> Result<(), EditorError> {
+    /// A file whose hash differs from the pinned one is refused with `engine.lsp.hashDiffers` unless `accept_different` (the UI
+    /// warns first and asks again).
+    pub fn install_java_from(&self, archive: &str, accept_different: bool) -> Result<(), EditorError> {
         let data = self.java_data.clone().ok_or_else(|| EditorError::LanguageHelper("engine.lsp.noHelper".into()))?;
+        let same = java::sha256_file(Path::new(archive)).is_ok_and(|h| h.eq_ignore_ascii_case(&self.java_sha));
+        if !same && !accept_different && Path::new(archive).is_file() {
+            return Err(EditorError::LanguageHelper("engine.lsp.hashDiffers".into()));
+        }
         java::install_archive(Path::new(archive), &java::install_dir(&data)).map_err(|k| EditorError::LanguageHelper(k.into()))?;
         self.inner.lock().unwrap().failed.remove("java");
         self.emit_state("java");
@@ -462,7 +470,7 @@ pub fn handle(lsp: &Lsp, root: Option<&Path>, command: &str, args: &Value) -> Re
             Ok(Value::Null)
         }
         "lsp_install" => match s("language").as_str() {
-            "java" => lsp.install_java_from(&s("archive")).map(|_| Value::Null),
+            "java" => lsp.install_java_from(&s("archive"), args["acceptDifferent"].as_bool().unwrap_or(false)).map(|_| Value::Null),
             _ => Err(EditorError::LanguageHelper("engine.lsp.noHelper".into())),
         },
         "lsp_sync" => lsp.sync(&s("path"), &s("text")).map(|_| Value::Null),
