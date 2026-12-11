@@ -89,14 +89,14 @@ fn off_by_default_then_on_with_a_key_then_off_closes_the_port() {
         let (_, body) =
             http(port, &[("Authorization", &auth)], &rpc(3, "tools/call", json!({"name": "editor_state", "arguments": {}}))).await;
         assert!(body.contains("No project is open"), "{body}");
-        // a lane that is not built answers in words, not a crash
+        // a run that does not exist answers in words, not a crash (test results are built by lane L4)
         let (_, body) = http(
             port,
             &[("Authorization", &auth)],
             &rpc(4, "tools/call", json!({"name": "editor_test_results", "arguments": {"runId": "t-1"}})),
         )
         .await;
-        assert!(body.contains("Not available yet") && body.contains("\"isError\":true"), "{body}");
+        assert!(body.contains("not found: t-1") && body.contains("\"isError\":true"), "{body}");
         // actions are refused while the setting is off
         let (_, body) =
             http(port, &[("Authorization", &auth)], &rpc(5, "tools/call", json!({"name": "editor_run", "arguments": {"serviceId": "x"}})))

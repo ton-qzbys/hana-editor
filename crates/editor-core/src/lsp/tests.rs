@@ -273,7 +273,15 @@ fn real_jdtls_gives_completion_in_a_gradle_project() {
     let file = std::env::var("HANA_JDTLS_FILE").expect("HANA_JDTLS_FILE");
     let lsp = Lsp::new(data.join("settings.json"), Lsp::real_launcher(data.clone()));
     let t = std::time::Instant::now();
-    let items = lsp.complete(&file, 0, 0).unwrap();
+    // the first answers can be "slow" while jdtls imports the project: ask again until it answers (at most 3 minutes)
+    let items = loop {
+        match lsp.complete(&file, 3, 10) {
+            Ok(i) if !i.is_empty() => break i,
+            Err(e) if e != EditorError::LanguageHelper("engine.lsp.slow".into()) => panic!("{e:?}"),
+            _ if t.elapsed() > Duration::from_secs(180) => panic!("jdtls never answered"),
+            _ => std::thread::sleep(Duration::from_millis(500)),
+        }
+    };
     eprintln!("jdtls first answer after {:?}, {} items, state {:?}", t.elapsed(), items.len(), lsp.status());
     assert!(!items.is_empty());
     lsp.stop_all();

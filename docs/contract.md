@@ -73,7 +73,10 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `terminal_close(terminalId)` → `void`: Close the shell.
 
 ## L6
-- `harness_status()` → `HarnessStatus`: Is Hana Harness running, chat model, completion model, use today.
+- `harness_status()` → `HarnessStatus`: Is Hana Harness running with our key (`reason` = words key why not), its version.
+- `harness_set_key(key)` → `HarnessStatus`: Save the pasted `hhk_` key in the credential store (never in settings), then check it.
+- `harness_forget_key()` → `void`: Remove the saved Harness key.
+- `harness_threads(path)` → `HarnessThread[]`: Harness threads whose project folder or worktree holds the path (`threads_for_folder`).
 - `ai_chat_send(request)` → `void`: Send a chat turn through Harness (`ai_chat`); the answer arrives as `ai_chat_chunk` events.
 - `ai_chat_cancel(sessionId)` → `void`: Stop a chat answer.
 - `ai_complete(request)` → `AiCompletion | null`: Ghost text for the cursor (`ai_complete`), cancellable.

@@ -6,11 +6,12 @@ use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-/// One pinned milestone of Eclipse JDT LS (never "latest"): the file and its SHA-256 (the `.sha256` file next to it on download.eclipse.org).
+/// One pinned milestone of Eclipse JDT LS (never "latest"). 1.43.0 is the LAST one that runs on Java 17 (1.44 to 1.5x need 21, 1.64 needs 25), and `MIN_JAVA` says 17: raise both together.
+/// The file and its SHA-256 (the `.sha256` file next to it on download.eclipse.org).
 /// Update both together, the Settings line (`settings.helpers.javaVersion` in the i18n catalogs) and `docs/areas/language-helpers.md`.
-pub const JDTLS_VERSION: &str = "1.64.0";
-pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz";
-pub const JDTLS_SHA256: &str = "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd";
+pub const JDTLS_VERSION: &str = "1.43.0";
+pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.43.0/jdt-language-server-1.43.0-202412191447.tar.gz";
+pub const JDTLS_SHA256: &str = "e3a33ff888aaf1d998ec0b6e0f1ecb8eeac53eef88dde22204c3cd3379e5fb98";
 pub const MIN_JAVA: u32 = 17;
 
 pub fn install_dir(data_dir: &Path) -> PathBuf {

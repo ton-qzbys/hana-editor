@@ -31,7 +31,10 @@ pub fn rss_mb() -> Option<f64> {
 mod tests {
     #[test]
     fn selftest_passes_without_a_settings_file() {
-        let core = super::super::handlers::Core::new(std::env::temp_dir().join("hana-editor-no-such-dir"));
+        let core = super::super::handlers::Core::with_secrets(
+            std::env::temp_dir().join("hana-editor-no-such-dir"),
+            std::sync::Arc::new(crate::secrets::MemorySecrets::default()),
+        );
         let v = super::run(&core);
         assert_eq!(v["ok"], true);
         assert_eq!(v["app"], "Hana Editor");

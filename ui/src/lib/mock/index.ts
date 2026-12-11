@@ -1,7 +1,8 @@
-import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, ProjectInfo, Settings } from "../contract";
+import type { TestResult, Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, OpenLink, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
 import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+import { harnessMock } from "./harness";
 import * as L2 from "./search";
 
 const SETTINGS_KEY = "editor.mock.settings";
@@ -43,8 +44,16 @@ export function createMockApi(): Api {
     listeners.set(name, set);
     return Promise.resolve(() => set.delete(handler as (p: never) => void));
   };
-  // `?scene=no-jdk` / `no-harness` (the mock only): look at those empty states
+  // `?scene=no-jdk` / `no-harness` / `no-key` (the mock only): look at those empty states
   const scene = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scene") : null;
+  const pendingLinks: OpenLink[] = [];
+  // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error }). Like the core: a
+  // link waits until the UI has called `takeOpenLinks`, after that it comes as a `link_open` event with the link as payload.
+  let linkUiReady = false;
+  (globalThis as unknown as Record<string, unknown>).__mockOpenLink = (l: Partial<OpenLink>) => {
+    const link = { path: null, line: null, col: null, error: null, ...l };
+    if (linkUiReady) emit("link_open", link as OpenLink); else pendingLinks.push(link);
+  };
   // the mock starts past the first run, so every other screen is one click away; `?scene=first-run` starts it
   const saved = (): Settings => {
     try { return { ...DEFAULT_SETTINGS, onboarded: scene !== "first-run", ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
@@ -77,6 +86,7 @@ export function createMockApi(): Api {
   });
   const live = new Map<string, { id: string; timers: number[] }>();
   let runCount = 0;
+  let lastTests: TestResult[] = [];
   const base: Partial<Api> = {
     listServices: async () => services.map((s) => ({ ...s })),
     runService: async (serviceId, profiles) => {
@@ -99,6 +109,27 @@ export function createMockApi(): Api {
       r.timers.forEach((t) => clearTimeout(t));
       live.delete(runId);
       emit("run_output", { run_id: runId, lines: [], exited: 143 });
+    },
+    runTests: async ({ service_id, filter }) => {
+      const run_id = `run-${++runCount}`;
+      const all = [
+        { class: "com.acme.order.api.OrderControllerTest", name: "create_returns201", status: "failed", millis: 300, expected: "201 Created", actual: "200 OK", path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: 21 },
+        { class: "com.acme.order.api.OrderControllerTest", name: "create_withoutCustomer_returns400", status: "passed", millis: 200, expected: null, actual: null, path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: null },
+        { class: "com.acme.order.api.OrderControllerTest", name: "getOrder_returns200", status: "passed", millis: 400, expected: null, actual: null, path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: null },
+      ];
+      const picked = filter ? all.filter((r) => `${r.class}.${r.name}`.startsWith(filter) || r.class === filter) : all;
+      lastTests = picked;
+      void service_id;
+      picked.forEach((result, i) => window.setTimeout(() => emit("test_result", { run_id, result, finished: i === picked.length - 1 }), 40 * (i + 1)));
+      return { run_id };
+    },
+    testResults: async () => lastTests,
+    rerunFailed: async () => {
+      const run_id = `run-${++runCount}`;
+      const failed = lastTests.filter((r) => r.status === "failed");
+      window.setTimeout(() => emit("test_result", { run_id, result: { ...failed[0], status: "passed", expected: null, actual: null }, finished: true }), 40);
+      lastTests = [{ ...failed[0], status: "passed", expected: null, actual: null }];
+      return { run_id };
     },
     runLog: async () => ({ lines: [], next: 0 }),
     appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),
@@ -159,7 +190,6 @@ export function createMockApi(): Api {
     searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
     undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
     listProblems: async () => [],
-    harnessStatus: async () => scene === "no-harness" ? { running: false, chat_model: null, completion_model: null, used_today: null } : ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
       { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
       { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
@@ -174,7 +204,8 @@ export function createMockApi(): Api {
       keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
     }),
     checkUpdate: async () => ({ kind: "none", version: null }),
-    takeOpenLinks: async () => [],
+    ...harnessMock((name, payload) => emit(name as EventName, payload as never), scene),
+    takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
     mcpStatus: async () => mcpStatus(),
     mcpSetEnabled: async (enabled) => { mcpOn = enabled; localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved(), mcp_enabled: enabled })); return mcpStatus(); },
     mcpNewKey: async () => { mcpKey = "hek_" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64); return mcpKey; },

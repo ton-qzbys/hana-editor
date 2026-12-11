@@ -85,6 +85,9 @@ pub const COMMANDS: &[&str] = &[
     "harness_changes",
     "decide_hunk",
     "take_open_links",
+    "harness_set_key",
+    "harness_forget_key",
+    "harness_threads",
     // L7
     "mcp_status",
     "mcp_set_enabled",
@@ -467,6 +470,23 @@ pub struct HarnessStatus {
     pub chat_model: Option<String>,
     pub completion_model: Option<String>,
     pub used_today: Option<String>,
+    /// A Harness key (`hhk_`) is saved in the credential store.
+    pub key_set: bool,
+    /// When not running: the words key why (`engine.harnessNoKey`, `...NotRunning`, `...Unauthorized`, `...Off`).
+    pub reason: Option<String>,
+    /// Harness's app version, from its `hello` event.
+    pub version: Option<String>,
+}
+/// A Harness thread whose project folder or worktree holds the open folder (`threads_for_folder`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessThread {
+    pub id: String,
+    pub title: String,
+    /// `working` | `waiting` | `done` | `failed` | `stopped`
+    pub status: String,
+    pub project: String,
+    pub worktree: Option<String>,
+    pub updated: String,
 }
 /// `kind`: "file" | "selection".
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -525,6 +545,8 @@ pub struct OpenLink {
     pub path: Option<String>,
     pub line: Option<u32>,
     pub col: Option<u32>,
+    /// A words key (`engine.linkBad`, `engine.linkNewer`, `engine.linkUnknownFolder`) when the link cannot be opened.
+    pub error: Option<String>,
 }
 
 // ---- L7 MCP
@@ -628,6 +650,8 @@ pub struct AiChatChunk {
     pub session_id: String,
     pub text: String,
     pub done: bool,
+    /// A words key when the answer ended with an error.
+    pub error: Option<String>,
 }
 
 /// The one command that answers without a lane: the app's own name and version.
@@ -730,6 +754,9 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "harness_changes",
                 "decide_hunk",
                 "take_open_links",
+                "harness_set_key",
+                "harness_forget_key",
+                "harness_threads",
             ],
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),
