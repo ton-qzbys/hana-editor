@@ -15,6 +15,8 @@
   import { t } from "../lib/i18n";
   import { tests } from "../lib/tests.svelte";
   import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
+  import { lspExtensions } from "../lib/lspExtensions";
+  import { hasHelper } from "../lib/lsp.svelte";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -43,7 +45,7 @@
     langSlots.set(file.path, slot);
     return [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
-      autocompletion(),
+      hasHelper(file.path) ? lspExtensions(file.path) : autocompletion(),
       // the find bar is our own (FindBar.svelte); CodeMirror only keeps the query and paints the matches, in a panel that has no size
       cmSearch({ createPanel: () => ({ dom: document.createElement("div") }) }),
       indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),

@@ -113,6 +113,22 @@ impl Core {
         self.search.invalidate();
     }
 
+    /// An L3 command: the UI's project-relative `path` becomes absolute (and is checked to be inside the folder), and the paths in
+    /// the answer come back project-relative.
+    fn lsp_call(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
+        let mut args = args.clone();
+        if let Some(given) = args["path"].as_str().map(str::to_string) {
+            let (abs, _) = self.with_project(|p| p.resolve(&given))?;
+            args["path"] = json!(abs.to_string_lossy());
+        }
+        let root = self.l4.root.lock().unwrap().clone();
+        let out = lsp::handle(&self.lsp, root.as_deref(), command, &args)?;
+        Ok(match &root {
+            Some(r) => lsp::relativize(out, r),
+            None => out,
+        })
+    }
+
     /// Run `f` on the open project, or answer `engine.noProject`.
     fn with_project<T>(&self, f: impl FnOnce(&Project) -> Result<T, EditorError>) -> Result<T, EditorError> {
         match self.project.lock().unwrap().as_ref() {
@@ -335,10 +351,7 @@ impl Core {
             "rerun_failed" => Ok(json!(self.l4.rerun_failed(args["runId"].as_str().unwrap_or_default())?)),
             "run_log" => Ok(json!(self.l4.runs.log(args["runId"].as_str().unwrap_or_default(), args["from"].as_u64().unwrap_or(0))?)),
             c if l7::COMMANDS.contains(&c) => self.l7.handle(c, args),
-            c if lsp::command_names().contains(&c) => {
-                let root = self.l4.root.lock().unwrap().clone();
-                lsp::handle(&self.lsp, root.as_deref(), c, args)
-            }
+            c if lsp::command_names().contains(&c) => self.lsp_call(c, args),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
