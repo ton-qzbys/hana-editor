@@ -1,8 +1,6 @@
 <script lang="ts">
   import EditorTabs from "../organisms/EditorTabs.svelte";
-  import CodeEditor from "../organisms/CodeEditor.svelte";
   import BottomPanel from "../organisms/BottomPanel.svelte";
-  import FindBar from "../organisms/FindBar.svelte";
   import RightPanel from "../organisms/RightPanel.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
@@ -34,8 +32,9 @@
         {/each}
         {#if app.current.content.read_only}<span class="ro">{t("editor.readOnly")}</span>{/if}
       </nav>
-      <FindBar />
-      <CodeEditor />
+      {#await import("../organisms/FindBar.svelte") then { default: FindBar }}<FindBar />{/await}
+      <!-- CodeMirror (~340 kB) is its own chunk: it loads when the first file opens, not at first paint -->
+      {#await import("../organisms/CodeEditor.svelte") then { default: CodeEditor }}<CodeEditor />{/await}
     {:else if !app.project}
       <div class="welcome" data-testid="no-project">
         <EmptyState title={t("empty.noProject.title")} body={t("empty.noProject.body")}>
