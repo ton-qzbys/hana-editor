@@ -190,6 +190,9 @@ pub struct FileNode {
     pub path: String,
     pub is_dir: bool,
     pub git: Option<String>,
+    /// Matched by a `.gitignore`: shown dimmed, never hidden (a `.env` is usually ignored and still opened).
+    #[serde(default)]
+    pub ignored: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FileContent {

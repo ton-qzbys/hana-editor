@@ -3,6 +3,9 @@
 pub mod contract;
 pub mod error;
 pub mod handlers;
+pub mod project;
 pub mod selftest;
 pub mod settings;
+pub mod textio;
+pub mod watch;
 pub mod words;

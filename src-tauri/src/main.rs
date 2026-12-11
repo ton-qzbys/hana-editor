@@ -8,6 +8,7 @@ use editor_core::handlers::Core;
 use editor_core::{selftest, settings};
 use serde_json::Value;
 use std::sync::Arc;
+use tauri::Emitter;
 
 struct State(Arc<Core>);
 
@@ -25,6 +26,17 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .setup({
+            let core = core.clone();
+            move |app| {
+                // core events (file_changed ...) leave as Tauri events with the contract's names
+                let handle = app.handle().clone();
+                core.set_emitter(Arc::new(move |name, payload| {
+                    let _ = handle.emit(name, payload);
+                }));
+                Ok(())
+            }
+        })
         .manage(State(core))
         .invoke_handler(tauri::generate_handler![call])
         .run(tauri::generate_context!())

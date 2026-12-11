@@ -215,6 +215,8 @@ export interface FileNode {
   path: string;
   is_dir: boolean;
   git: string | null;
+  /** Matched by a `.gitignore`: shown dimmed, never hidden. */
+  ignored?: boolean;
 }
 
 export interface FileContent {
