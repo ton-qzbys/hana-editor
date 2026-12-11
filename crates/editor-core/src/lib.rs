@@ -3,9 +3,12 @@
 pub mod contract;
 pub mod error;
 pub mod handlers;
+pub mod jdk;
+pub mod l4;
 pub mod mcp;
 pub mod mcp_log;
 pub mod mcp_tools;
+pub mod run;
 pub mod selftest;
 pub mod settings;
 pub mod status_file;

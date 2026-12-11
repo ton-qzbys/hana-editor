@@ -3,6 +3,7 @@
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
 use crate::contract::{self, McpLogLine, McpStatus, OpenLink, Settings};
 use crate::error::EditorError;
+use crate::l4::L4;
 use crate::mcp::{HostStatus, KeyStore, McpHost, MemoryKeyStore};
 use crate::mcp_log::McpLog;
 use crate::mcp_tools::McpBackend;
@@ -17,6 +18,7 @@ pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 /// The core's state: where its files live. Lanes add their own state here.
 pub struct Core {
     pub data_dir: PathBuf,
+    pub l4: L4,
     /// L7: the AI server, the window's published state, the event sink.
     mcp: Arc<McpHost>,
     shared: Arc<Shared>,
@@ -66,14 +68,17 @@ impl Core {
         });
         let log = Arc::new(McpLog::at_path(data_dir.join("mcp-reads.jsonl")));
         let mcp = Arc::new(McpHost::new(shared.clone(), log, store));
-        Core { data_dir, mcp, shared, runtime: OnceLock::new() }
+        let l4 = L4::new(data_dir.clone());
+        Core { data_dir, l4, mcp, shared, runtime: OnceLock::new() }
     }
 
     /// Call once the core is in an `Arc`: lets the MCP tools call the core's own commands, and starts the server when the
     /// settings say it is on.
     pub fn attach(self: &Arc<Core>, emit: Option<Emit>) {
         let _ = self.shared.core.set(Arc::downgrade(self));
-        *self.shared.emit.lock().unwrap() = emit;
+        if let Some(sink) = emit {
+            self.set_event_sink(sink);
+        }
         let s = settings::load(&settings::settings_path(&self.data_dir));
         if s.mcp_enabled {
             self.apply_mcp(true, s.mcp_port);
@@ -123,6 +128,17 @@ impl Core {
         }
     }
 
+    /// The open folder (lane L1 calls this from `open_folder`); Java, Run and Test work inside it.
+    pub fn set_project_root(&self, root: Option<PathBuf>) {
+        *self.l4.root.lock().unwrap() = root;
+    }
+
+    /// Where the core sends events (the shell emits them to the window).
+    pub fn set_event_sink(&self, sink: Emit) {
+        *self.shared.emit.lock().unwrap() = Some(sink.clone());
+        *self.l4.sink.lock().unwrap() = Some(sink);
+    }
+
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
         let path = settings::settings_path(&self.data_dir);
         match command {
@@ -163,6 +179,8 @@ impl Core {
                 *self.shared.ui_state.lock().unwrap() = args["state"].clone();
                 Ok(Value::Null)
             }
+            "java_overview" => Ok(json!(self.l4.java_overview()?)),
+            "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -202,8 +220,19 @@ mod tests {
     fn every_other_command_says_not_built() {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
-            !["app_info", "get_settings", "save_settings", "mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]
-                .contains(c)
+            ![
+                "app_info",
+                "get_settings",
+                "save_settings",
+                "java_overview",
+                "set_project_java",
+                "mcp_status",
+                "mcp_set_enabled",
+                "mcp_new_key",
+                "mcp_read_log",
+                "publish_state",
+            ]
+            .contains(c)
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
