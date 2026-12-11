@@ -6,6 +6,7 @@ import { theme } from "../hana-ui/lib/theme.svelte";
 
 export type Page = "editor" | "settings" | "onboarding";
 export type SideView = "explorer" | "search" | "git" | "run";
+export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
 export type BottomTab = "problems" | "run" | "tests" | "terminal";
 
 export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string }
@@ -24,10 +25,17 @@ class AppState {
   side = $state<SideView>("explorer");
   bottom = $state<BottomTab | null>(null);
   rightOpen = $state(false);
-  /** Ask the editor to put the cursor on a line of a file (the next time that file is in front). */
-  goto = $state<{ path: string; line: number } | null>(null);
   cursor = $state({ line: 1, col: 1 });
-  paletteOpen = $state(false);
+  /** The search-everywhere box (Ctrl P, Ctrl T, Ctrl Shift P, Shift Shift): which tab it opens on, or null when closed. */
+  palette = $state<PaletteMode | null>(null);
+  /** The in-file find / replace bar (Ctrl F, Ctrl H): closed, find only, or find + replace. */
+  findBar = $state<"find" | "replace" | null>(null);
+  findN = $state(0);
+  /** The Search view: its replace row is open, and a counter that asks it to focus its box. */
+  searchReplace = $state(false);
+  searchFocus = $state(0);
+  /** Where the editor should move to once the file is in front (set by `openAt`, taken by the code area). */
+  jump = $state<{ path: string; line: number; col: number; n: number } | null>(null);
   harnessRunning = $state(false);
   helperReady = $state(false);
 
@@ -78,6 +86,39 @@ class AppState {
     }
     this.active = path;
     this.page = "editor";
+  }
+
+  /** Shows the Search view (Ctrl Shift F); `replace` also opens its replace row (Ctrl Shift H). */
+  showSearch(replace: boolean) {
+    this.page = "editor";
+    this.side = "search";
+    this.searchReplace = replace || this.searchReplace;
+    this.searchFocus++;
+  }
+
+  openFind(mode: "find" | "replace") {
+    if (!this.current) return;
+    this.findBar = mode;
+    this.findN++;
+  }
+
+  /** Opens a file and puts the cursor on `line` / `col` (1-based). */
+  async openAt(path: string, line: number, col = 1) {
+    await this.openFile(path);
+    this.jump = { path, line, col, n: (this.jump?.n ?? 0) + 1 };
+  }
+
+  /** After a project replace or its undo: the open files that were not edited by hand are read again (a file with unsaved typing is
+   *  left as it is; the replace review keeps such a file out). `null` = every open file. */
+  async reloadFiles(paths: string[] | null) {
+    const next: OpenFile[] = [];
+    for (const f of this.openFiles) {
+      if (!this.isDirty(f) && (!paths || paths.includes(f.path))) {
+        const content = await this.api.readFile(f.path).catch(() => f.content);
+        next.push({ ...f, content, text: content.text });
+      } else next.push(f);
+    }
+    this.openFiles = next;
   }
 
   closeFile(path: string) {

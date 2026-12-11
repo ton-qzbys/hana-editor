@@ -12,8 +12,7 @@
   const sec = (ms: number) => (ms / 1000).toFixed(1);
   async function go(path: string | null, line: number | null) {
     if (!path) return;
-    await app.openFile(path);
-    if (line) app.goto = { path, line };
+    await app.openAt(path, line ?? 1);
   }
 </script>
 

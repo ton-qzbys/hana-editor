@@ -7,6 +7,8 @@
   --w-right-panel: 380px;
   /* the Java card above the status bar */
   --w-java-card: 480px;
+  --w-find-field: 420px;
+  --w-review: 720px;
   /* the profile pick next to a service */
   --w-profile-pop: 280px;
   /* the test tree beside the failure detail, and the label column of expected / actual */

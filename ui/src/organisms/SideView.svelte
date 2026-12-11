@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from "../hana-ui/atoms/Button.svelte";
   import FileTree from "./FileTree.svelte";
+  import SearchView from "./SearchView.svelte";
   import ServiceList from "./ServiceList.svelte";
   import { app } from "../lib/state.svelte";
   import { t, type MsgKey } from "../lib/i18n";
@@ -15,6 +16,8 @@
     {#if app.project}<FileTree />{:else}
       <div class="empty"><p>{t("side.empty")}</p><Button variant="primary" onclick={() => app.openProject("")}>{t("side.openFolder")}</Button></div>
     {/if}
+  {:else if app.side === "search"}
+    {#if app.project}<SearchView />{:else}<p class="note">{t("search.noProject")}</p>{/if}
   {:else if app.side === "run"}
     <div class="svc"><ServiceList /></div>
   {:else}
