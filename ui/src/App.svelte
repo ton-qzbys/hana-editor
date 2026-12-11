@@ -13,6 +13,7 @@
   import { java, javaLabel } from "./lib/java.svelte";
   import { run } from "./lib/run.svelte";
   import SideView from "./organisms/SideView.svelte";
+  import SearchEverywhere from "./organisms/SearchEverywhere.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
   import OnboardingPage from "./pages/OnboardingPage.svelte";
@@ -21,6 +22,7 @@
   import { startPublishingState } from "./lib/publishState.svelte";
   import { layout } from "./lib/layout";
   import { t } from "./lib/i18n";
+  import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
   $effect(() => startPublishingState());
@@ -35,12 +37,23 @@
       keymap.on("view.bottomPanel", () => { app.bottom = app.bottom ? null : "problems"; }),
       keymap.on("app.settings", () => { app.page = "settings"; }),
       keymap.on("tab.close", () => { if (app.active) app.closeFile(app.active); }),
+      // lane L2: search and replace
+      keymap.on("search.everywhere", () => { app.palette = "all"; }),
+      keymap.on("file.quickOpen", () => { app.palette = "files"; }),
+      keymap.on("go.symbol", () => { app.palette = "symbols"; }),
+      keymap.on("palette.commands", () => { app.palette = "commands"; }),
+      keymap.on("search.inFiles", () => app.showSearch(false)),
+      keymap.on("replace.inFiles", () => app.showSearch(true)),
+      keymap.on("editor.find", () => app.openFind("find")),
+      keymap.on("replace.inFile", () => app.openFind("replace")),
     ];
     return () => offs.forEach((off) => off());
   });
   function onkeydown(e: KeyboardEvent) {
     if (handleZoomKey(e)) { e.preventDefault(); return; }
     if (app.page === "onboarding") return;
+    // the title bar box says Ctrl K (hana-ui's search field): it opens the same box
+    if (matches(e, "Mod+K")) { e.preventDefault(); app.palette = "all"; return; }
     keymap.keydown(e);
   }
   const project = $derived(app.project);
@@ -50,9 +63,10 @@
 <Tooltip />
 {#if java.open}<JavaCard />{/if}
 <ContextMenu />
+{#if app.palette}<SearchEverywhere />{/if}
 
 <div class="frame">
-  <TitleBar {layout} appName={t("app.name")} brandHref="">
+  <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>

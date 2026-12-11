@@ -2,6 +2,7 @@ import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode,
 import { DEFAULT_SETTINGS } from "../contract";
 import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+import * as L2 from "./search";
 
 const SETTINGS_KEY = "editor.mock.settings";
 
@@ -114,6 +115,8 @@ export function createMockApi(): Api {
       { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
       { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
     ],
+    searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
+    undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
     listProblems: async () => [],
     harnessStatus: async () => scene === "no-harness" ? { running: false, chat_model: null, completion_model: null, used_today: null } : ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
