@@ -1,8 +1,10 @@
 /** Thai catalog of Hana Editor. Tech terms (Java, Gradle, Git, Spring Boot, JDK, Lombok) stay English. English: `en.ts` has the same keys. */
 import { MCP_TH } from "./parts/mcp.th";
+import { AI_TH } from "./parts/ai.th";
 
 export const TH = {
   ...MCP_TH,
+  ...AI_TH,
   "app.name": "Hana Editor",
   "app.mock": "ข้อมูลตัวอย่าง (ไม่ใช่โปรเจกต์จริง)",
   "nav.explorer": "ไฟล์ในโปรเจกต์",
@@ -172,6 +174,7 @@ export const TH = {
   "status.helperReady": "ตัวช่วย Java พร้อม",
   "status.harness": "Hana Harness",
   "status.harnessTip": "Hana Harness ทำงานอยู่",
+  "status.harnessDown": "ต่อ Hana Harness ไม่ได้ กดเพื่อดูสาเหตุ",
   "status.ai": "AI ช่วยเติมโค้ด",
   "status.cursor": "บรรทัด {line}, คอลัมน์ {col}",
   "file.newFile": "ไฟล์ใหม่",
@@ -357,7 +360,6 @@ export const TH = {
   "settings.ai.later": "เลือกภาษาที่ปิดการเติมโค้ด และโมเดลที่ใช้ จะมาพร้อมส่วน AI",
   "settings.harness.running": "Hana Harness ทำงานอยู่",
   "settings.harness.models": "แชต: {chat} · เติมโค้ด: {completion} · วันนี้ใช้ไป {used} โทเคน",
-  "settings.harness.later": "การวางคีย์เชื่อมต่อ Harness จะมาพร้อมส่วน AI และ Harness",
   "settings.git.later": "ตั้งค่า Git จะมาพร้อมส่วน Git",
   "settings.terminal.later": "ตั้งค่าเทอร์มินัลจะมาพร้อมส่วนเทอร์มินัล",
   "empty.noProject.title": "ยังไม่ได้เปิดโฟลเดอร์",

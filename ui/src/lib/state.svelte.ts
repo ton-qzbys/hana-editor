@@ -41,6 +41,8 @@ class AppState {
   /** Where the editor should move to once the file is in front (set by `openAt`, taken by the code area). */
   jump = $state<{ path: string; line: number; col: number; n: number } | null>(null);
   harnessRunning = $state(false);
+  /** A part that wants Settings to open on one section (e.g. "harness"); Settings takes it and clears it. */
+  settingsSection = $state<string | null>(null);
   helperReady = $state(false);
 
   async init(api: Api, mock: boolean) {

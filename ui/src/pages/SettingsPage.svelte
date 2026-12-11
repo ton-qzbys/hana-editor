@@ -9,6 +9,7 @@
   import HarnessSection from "./settings/HarnessSection.svelte";
   import LaterSection from "./settings/LaterSection.svelte";
   import { t, type MsgKey } from "../lib/i18n";
+  import { app } from "../lib/state.svelte";
 
   /** The settings frame: a list of sections on the left, the section on the right. Each section is its own file in `settings/`, so a lane
    *  fills its page without touching the others (Helpers: L3, Java: L4, AI + Harness: L6, Git + Terminal: L5; General, Editor, Themes,
@@ -20,6 +21,7 @@
     { id: "ai", word: "settings.ai" }, { id: "harness", word: "settings.harness" }, { id: "git", word: "settings.git" }, { id: "terminal", word: "settings.terminal" },
   ];
   let section = $state<Section>("general");
+  $effect(() => { const want = app.settingsSection; if (want && SECTIONS.some((s) => s.id === want)) { section = want as Section; app.settingsSection = null; } });
 </script>
 
 <div class="settings" data-testid="settings-page">

@@ -76,6 +76,7 @@ export const COMMANDS = [
   "harness_set_key",
   "harness_forget_key",
   "harness_threads",
+  "open_in_harness",
   "mcp_status",
   "mcp_set_enabled",
   "mcp_new_key",
@@ -180,6 +181,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   harness_set_key: ["key"],
   harness_forget_key: [],
   harness_threads: ["path"],
+  open_in_harness: ["link"],
   mcp_status: [],
   mcp_set_enabled: ["enabled"],
   mcp_new_key: [],
@@ -515,6 +517,8 @@ export interface ContextChip {
   path: string;
   from_line: number | null;
   to_line: number | null;
+  /** The text as it is in the editor now (a file with unsaved typing is not the file on disk). `null` = the core reads the file. */
+  text: string | null;
 }
 
 export interface AiChatRequest {
@@ -762,6 +766,7 @@ export interface Api {
   harnessSetKey(key: string): Promise<HarnessStatus>;
   harnessForgetKey(): Promise<void>;
   harnessThreads(path: string): Promise<HarnessThread[]>;
+  openInHarness(link: string): Promise<void>;
   mcpStatus(): Promise<McpStatus>;
   mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
   mcpNewKey(): Promise<string>;

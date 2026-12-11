@@ -18,6 +18,7 @@
   import { diffExtensions } from "../lib/diffView";
   import { tests } from "../lib/tests.svelte";
   import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
+  import { aiKeys } from "../lib/aiEditor";
   import { lspExtensions } from "../lib/lspExtensions";
   import { hasHelper } from "../lib/lsp.svelte";
 
@@ -58,6 +59,7 @@
         onRun: (cls, method) => void tests.start(tests.serviceFor(file.path), method ? `${cls}.${method}` : cls),
         label: (s) => (s.method ? t("tests.runOne", { name: s.method }) : t("tests.runClass", { name: s.cls.split(".").pop() ?? s.cls })),
       })] : []),
+      aiKeys(),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       slot.of([]), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {

@@ -147,6 +147,13 @@ fn first_chars(s: &str, n: usize) -> &str {
     s.char_indices().nth(n).map(|(i, _)| &s[..i]).unwrap_or(s)
 }
 
+/// A link the Editor may hand to the OS: Harness's scheme, `open?v=1`, at most 2,048 characters, no spaces or control characters.
+pub fn harness_link_ok(link: &str) -> bool {
+    link.starts_with("hanaharness://open?v=1")
+        && link.len() <= 2048
+        && !link.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '^' || c == '`')
+}
+
 fn rel_string(p: &Path) -> String {
     p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
 }
@@ -289,7 +296,16 @@ impl Harness {
         for c in chips {
             let abs = Path::new(&c.path);
             let (_, rel) = self.0.known.root_of(abs).ok_or_else(|| EditorError::NotFound("engine.outsideProject".into()))?;
-            let text = std::fs::read_to_string(abs).map_err(|e| EditorError::File(e.to_string()))?;
+            let text = match &c.text {
+                Some(t) if c.kind == "selection" && c.from_line.is_some() => {
+                    // the UI sent the selected text itself (it may not be saved yet)
+                    let t = first_chars(&scrub(t), CONTEXT_CHARS).to_string();
+                    out.push(json!({ "kind": "selection", "path": rel_string(&rel), "text": t, "from": c.from_line, "to": c.to_line }));
+                    continue;
+                }
+                Some(t) => t.clone(),
+                None => std::fs::read_to_string(abs).map_err(|e| EditorError::File(e.to_string()))?,
+            };
             let (text, from, to) = if c.kind == "selection" {
                 let (a, b) = (c.from_line.unwrap_or(1).max(1), c.to_line.unwrap_or(u32::MAX));
                 let part: Vec<&str> = text.lines().skip(a as usize - 1).take((b.saturating_sub(a) as usize).saturating_add(1)).collect();
@@ -428,6 +444,28 @@ impl Harness {
     }
 
     // ---- hand-off
+
+    /// "Open in Hana Harness": the OS opens a `hanaharness://open?v=1...` link (Harness registers the scheme). Only that scheme
+    /// and shape, never a shell string: the link goes to the system opener as one argument.
+    pub fn open_link(&self, link: &str) -> Result<(), EditorError> {
+        if !harness_link_ok(link) {
+            return Err(err("engine.linkBad"));
+        }
+        let mut cmd = if cfg!(windows) {
+            let mut c = std::process::Command::new("rundll32");
+            c.args(["url.dll,FileProtocolHandler", link]);
+            c
+        } else if cfg!(target_os = "macos") {
+            let mut c = std::process::Command::new("open");
+            c.arg(link);
+            c
+        } else {
+            let mut c = std::process::Command::new("xdg-open");
+            c.arg(link);
+            c
+        };
+        cmd.spawn().map(|_| ()).map_err(|_| err("engine.harnessNotRunning"))
+    }
 
     pub fn hand_off(&self, req: &HandOffRequest) -> Result<HandOffResult, EditorError> {
         let abs = Path::new(&req.file);
@@ -697,6 +735,7 @@ mod tests {
             path: dir.join("src/A.java").to_string_lossy().into(),
             from_line: Some(2),
             to_line: Some(3),
+            text: None,
         };
         h.chat_send(&AiChatRequest { session_id: "s1".into(), text: "ทำไม".into(), context: vec![chip] }).unwrap();
         wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
@@ -727,7 +766,7 @@ mod tests {
         h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![] }).unwrap();
         wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
         assert_eq!(got.lock().unwrap().last().unwrap().1["error"], "engine.harnessLimit");
-        let out = ContextChip { kind: "file".into(), path: "/etc/passwd".into(), from_line: None, to_line: None };
+        let out = ContextChip { kind: "file".into(), path: "/etc/passwd".into(), from_line: None, to_line: None, text: None };
         assert_eq!(
             h.chat_send(&AiChatRequest { session_id: "t".into(), text: "x".into(), context: vec![out] }),
             Err(EditorError::NotFound("engine.outsideProject".into()))
@@ -863,5 +902,44 @@ mod tests {
         let t = h.threads("/work/order-service").unwrap();
         assert_eq!((t[0].id.as_str(), t[0].status.as_str(), t[0].worktree.clone()), ("t1", "working", None));
         assert_eq!(h.0.titles.lock().unwrap().get("t1").unwrap(), "ORD-412 สร้างคำสั่งซื้อ");
+    }
+
+    #[test]
+    fn a_selection_sent_by_the_ui_is_used_as_it_is_in_the_editor() {
+        let dir = std::env::temp_dir().join(format!("hana-editor-sel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("A.java"), "on disk\n").unwrap();
+        let (port, seen) = fake::start(|_| fake::sse(&[("done", "{}")]));
+        let h = harness(port, &[&dir], Some("hhk_good_key_123"));
+        let got = collect_events(&h);
+        let chip = ContextChip {
+            kind: "selection".into(),
+            path: dir.join("A.java").to_string_lossy().into(),
+            from_line: Some(4),
+            to_line: Some(5),
+            text: Some("typed not saved token=abcdefabcdef1234".into()),
+        };
+        h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![chip] }).unwrap();
+        wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
+        let body: Value = serde_json::from_str(&seen.lock().unwrap()[0].body).unwrap();
+        assert_eq!(body["context"][0]["text"], "typed not saved token=[hidden]");
+        assert_eq!((body["context"][0]["from"].clone(), body["context"][0]["to"].clone()), (json!(4), json!(5)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_harness_links_go_to_the_system_opener() {
+        assert!(harness_link_ok("hanaharness://open?v=1&thread=t9"));
+        for bad in [
+            "https://example.com",
+            "hanaharness://open?v=2",
+            "hanaharness://open?v=1&x=a b",
+            "hanaharness://open?v=1&x=\"&calc",
+            "file:///c:/windows/system32/calc.exe",
+            "hanaharness://open?v=1\n",
+        ] {
+            assert!(!harness_link_ok(bad), "{bad}");
+        }
+        assert_eq!(harness(1, &[], None).open_link("calc.exe"), Err(err("engine.linkBad")));
     }
 }
