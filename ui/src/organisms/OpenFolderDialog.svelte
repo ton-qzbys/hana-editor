@@ -2,6 +2,7 @@
   import Modal from "../hana-ui/molecules/Modal.svelte";
   import Button from "../hana-ui/atoms/Button.svelte";
   import Input from "../hana-ui/atoms/Input.svelte";
+  import { pickFolder } from "../lib/api";
   import { ops } from "../lib/fileOps.svelte";
   import { app } from "../lib/state.svelte";
   import { t } from "../lib/i18n";
@@ -12,10 +13,15 @@
   let recent = $state<{ path: string; name: string }[]>([]);
   $effect(() => { void app.api.recentProjects().catch(() => []).then((l) => (recent = l)); });
   const go = () => ops.openFolder(path);
+  async function choose() {
+    const picked = await pickFolder();
+    if (picked) await ops.openFolder(picked);
+  }
 </script>
 
 {#if ops.folderDialog}
   <Modal title={t("file.openFolderTitle")} onclose={() => (ops.folderDialog = false)} testid="open-folder-dialog">
+    <div><Button variant="primary" icon="folder" onclick={choose} testid="choose-folder">{t("file.chooseFolder")}</Button></div>
     <p class="hint">{t("file.openFolderHint")}</p>
     <Input bind:value={path} label={t("file.folderPath")} onsubmit={go} mono />
     {#if recent.length}
@@ -23,7 +29,7 @@
     {/if}
     {#snippet actions()}
       <Button variant="ghost" onclick={() => (ops.folderDialog = false)}>{t("file.cancel")}</Button>
-      <Button variant="primary" onclick={go} disabled={!path.trim()} disabledReason={t("file.pathFirst")} testid="open-folder-ok">{t("file.ok")}</Button>
+      <Button variant="secondary" onclick={go} disabled={!path.trim()} disabledReason={t("file.pathFirst")} testid="open-folder-ok">{t("file.ok")}</Button>
     {/snippet}
   </Modal>
 {/if}

@@ -193,16 +193,34 @@ export function createMockApi(): Api {
       trash.delete(token);
     },
     lspSync: async () => {},
-    lspInstall: async () => {},
-    lspStatus: async () => [
-      { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
-      { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
-      { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
-      { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
-    ],
+    lspStatus: async () => {
+      const blocked = new URLSearchParams(location.search).get("scene") === "java-blocked";
+      return [
+        blocked
+          ? { language: "java", state: "failed", detail: "engine.lsp.downloadFailed", ram_mb: null, idle_seconds: null }
+          : { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
+        { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+        { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
+        { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+      ];
+    },
+    lspComplete: async (path) => path.endsWith(".java") ? [
+      { label: "findById", kind: "method", detail: "Optional<OrderDto>", doc: "Finds one order by its id.", insert: "findById" },
+      { label: "findAll", kind: "method", detail: "List<OrderDto>", doc: null, insert: "findAll" },
+      { label: "create", kind: "method", detail: "OrderDto", doc: null, insert: "create" },
+    ] : [],
+    lspHover: async (path) => path.endsWith(".java") ? { text: "OrderService orderService\n\nHandles creating and finding orders." } : null,
+    lspDefinition: async (path) => path.endsWith(".java") ? [{ path: "src/main/java/com/acme/order/service/OrderService.java", line: 0, col: 0 }] : [],
+    lspInstall: async (_l, archive, accept) => {
+      if (archive.includes("wrong")) return fail("language_helper", "engine.lsp.badArchive");
+      if (archive.includes("other") && !accept) return fail("language_helper", "engine.lsp.hashDiffers");
+    },
     searchFiles: L2.searchFiles, searchText: L2.searchText, cancelSearch: async () => {}, replacePreview: L2.replacePreview, replaceApply: L2.replaceApply,
     undoReplace: L2.undoReplace, searchSymbols: L2.searchSymbols, listCommands: L2.listCommands,
-    listProblems: async () => [],
+    listProblems: async () => [
+      { path: "src/main/java/com/acme/order/api/OrderController.java", line: 24, col: 8, severity: "error", message: "Cannot find symbol: method toCommand() in CreateOrderRequest", source: "Java" },
+      { path: "src/main/java/com/acme/order/api/OrderController.java", line: 2, col: 0, severity: "warning", message: "The import org.springframework.http.ResponseEntity is never used", source: "Java" },
+    ],
     gitStatus: async () => ({ branch, ahead, behind: 0, files: changed.map((f) => ({ ...f })) }),
     gitDiff: async (path, staged) => ({ path, hunks: path.endsWith("OrderController.java") && !staged ? [{ old_start: 22, new_start: 22, lines: [
       { kind: "context", text: "    @PostMapping" },
