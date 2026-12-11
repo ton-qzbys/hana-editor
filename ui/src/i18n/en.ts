@@ -1,6 +1,9 @@
 import type { MsgKey } from "./th";
 /** English catalog of Hana Editor. The same keys as `th.ts`; counts are written `{n} {n#file|files}`. */
+import { MCP_EN } from "./parts/mcp.en";
+
 export const EN: Record<MsgKey, string> = {
+  ...MCP_EN,
   "app.name": "Hana Editor",
   "app.mock": "Sample data (not a real project)",
   "nav.explorer": "Files in project",
@@ -154,6 +157,12 @@ export const EN: Record<MsgKey, string> = {
   "engine.javaUnknown": "That Java is not one of the Javas found on this machine",
   "engine.javaMissing": "This project needs a Java that is not installed on this machine",
   "engine.outsideProject": "This path is outside the open folder, so Hana Editor does not touch it",
+  "engine.alreadyExists": "A file or folder with that name is already there",
+  "engine.isFolder": "This is a folder, not a file",
+  "engine.fileTooBig": "This file is too big to open here (over 64 MB)",
+  "engine.binaryFile": "This is not a text file, so Hana Editor does not open it",
+  "engine.noRight": "Hana Editor has no right to change this file",
+  "engine.fileFailed": "The file could not be read or written",
   "engine.lsp.noHelper": "No language helper for this kind of file",
   "engine.lsp.lightMode": "Light mode is on, so the Java helper is off",
   "engine.lsp.nodeMissing": "Node.js is not installed, so the TypeScript helper cannot start",
