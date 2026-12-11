@@ -268,7 +268,7 @@ export const EN: Record<MsgKey, string> = {
   "settings.helpers.light": "Light mode",
   "settings.helpers.lightAbout": "No language helper; light completion only",
   "settings.helpers.later": "The list of helpers and the RAM of each arrives with the language helper part",
-  "settings.helpers.javaVersion": "Java helper: Eclipse JDT LS 1.64.0 (one pinned version, checked by checksum)",
+  "settings.helpers.javaVersion": "Java helper: Eclipse JDT LS 1.43.0 (one pinned version, checked by checksum)",
   "settings.java.later": "Choosing the project's Java and the terminal Java check arrive with the Java part",
   "settings.ai.completion": "AI code completion",
   "settings.ai.completionHelp": "Faint text after your code: Tab accepts, Esc dismisses. The AI comes through Hana Harness",

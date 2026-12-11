@@ -267,7 +267,7 @@ export const TH = {
   "settings.helpers.light": "โหมดเบา",
   "settings.helpers.lightAbout": "ไม่เริ่มตัวช่วยภาษา ใช้เฉพาะการเติมคำแบบเบา",
   "settings.helpers.later": "รายการตัวช่วยภาษา และ RAM ของแต่ละตัว จะมาพร้อมส่วนตัวช่วยภาษา",
-  "settings.helpers.javaVersion": "ตัวช่วย Java: Eclipse JDT LS 1.64.0 (ล็อกไว้เวอร์ชันเดียว และตรวจด้วยค่าตรวจสอบ)",
+  "settings.helpers.javaVersion": "ตัวช่วย Java: Eclipse JDT LS 1.43.0 (ล็อกไว้เวอร์ชันเดียว และตรวจด้วยค่าตรวจสอบ)",
   "settings.java.later": "เลือก Java ของโปรเจกต์ และการตรวจ Java ที่เทอร์มินัลใช้ จะมาพร้อมส่วน Java",
   "settings.ai.completion": "เติมโค้ดด้วย AI",
   "settings.ai.completionHelp": "ข้อความจาง ๆ ต่อท้ายโค้ด กด Tab เพื่อรับ Esc เพื่อปิด ใช้ AI ผ่าน Hana Harness",
