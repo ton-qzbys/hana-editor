@@ -151,6 +151,22 @@ class Ai {
     }
   }
 
+  /** The float over a selection: the selected lines go to Harness as an ask task, with no question of ours. */
+  async sendSelectionToHarness() {
+    const sel = this.readSelection();
+    if (!sel) return;
+    if (!this.sessions.length) this.newSession(); // the notice with the Harness link lives in a session
+    this.open();
+    this.handOff = { link: null, error: null, busy: true };
+    try {
+      const r = await app.api.handOffToHarness({ file: absolute(sel.path), from_line: sel.from, to_line: sel.to, text: sel.text, problems: [] });
+      this.handOff = { link: r.thread_link, error: null, busy: false };
+    } catch (e) {
+      const k = errorKind(e);
+      this.handOff = { link: null, error: typeof k.detail === "string" ? k.detail : "error.harness", busy: false };
+    }
+  }
+
   async openHandOff() {
     const l = this.handOff?.link;
     if (l) await app.api.openInHarness(l).catch(() => {});

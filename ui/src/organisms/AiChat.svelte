@@ -41,7 +41,7 @@
   const canInsert = $derived(!!app.current && !app.current.content.read_only);
 </script>
 
-<div class="chat" data-testid="ai-chat">
+<div class="chat" data-testid="ai-chat" role="presentation" ondragover={(e) => e.preventDefault()} ondrop={(e) => { e.preventDefault(); ai.askAboutSelection(); }}>
   <div class="sessions" role="group" aria-label={t("ai.sessions")}>
     {#each ai.sessions as s (s.id)}
       <span class="chipw" class:on={s.id === ai.activeId}>
@@ -99,6 +99,7 @@
           </div>
         {/if}
       {/each}
+    {/if}
       {#if ai.handOff}
         <p class="handoff" data-testid="ai-handoff" role="status">
           {#if ai.handOff.busy}{t("ai.handOffBusy")}
@@ -106,7 +107,6 @@
           {:else}{t("ai.handOffSent")} {#if ai.handOff.link}<button type="button" class="link" data-testid="ai-handoff-open" onclick={() => ai.openHandOff()}>{t("ai.handOffOpen")}</button>{/if}{/if}
         </p>
       {/if}
-    {/if}
   </div>
 
   <div class="composer" bind:this={box}>

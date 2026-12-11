@@ -19,12 +19,16 @@
   import { tests } from "../lib/tests.svelte";
   import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
   import { aiKeys } from "../lib/aiEditor";
+  import { ghostText } from "../lib/ghostText";
+  import { ai } from "../lib/ai.svelte";
   import { lspExtensions } from "../lib/lspExtensions";
   import { hasHelper } from "../lib/lsp.svelte";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
    *  from the language helper, L5 gutter marks, L6 ghost text and Harness hunks. */
+  /** Where the float over a selection sits (screen coordinates), or null (no selection, or Harness not running). */
+  let float: { x: number; y: number } | null = $state(null);
   let host: HTMLDivElement | undefined = $state();
   let view: EditorView | undefined;
   /** The state of each file we left, with the content object it was made from (a file read again after a project replace starts fresh). */
@@ -50,6 +54,7 @@
     return [
       ...(file.diff ? [diffExtensions(file.diff.kinds, file.diff.numbers)] : [lineNumbers(), highlightActiveLineGutter(), gitGutter({ add: t("git.gutter.add"), mod: t("git.gutter.mod"), del: t("git.gutter.del") })]),
       highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
+      ...(file.diff ? [] : [ghostText(file.path)]), // before the list popup so Esc dismisses the faint text first
       hasHelper(file.path) && !file.diff ? lspExtensions(file.path) : autocompletion(),
       // the find bar is our own (FindBar.svelte); CodeMirror only keeps the query and paints the matches, in a panel that has no size
       cmSearch({ createPanel: () => ({ dom: document.createElement("div") }) }),
@@ -65,6 +70,14 @@
       EditorView.updateListener.of((u) => {
         const f = app.openFiles.find((x) => x.path === file.path);
         if (u.docChanged && f) f.text = u.state.doc.toString();
+        if (u.selectionSet || u.docChanged || u.viewportChanged) {
+          const r = u.state.selection.main;
+          if (r.empty || !app.harnessRunning) float = null;
+          else u.view.requestMeasure({
+            read: (v) => { const c = v.coordsAtPos(r.head); const b = v.scrollDOM.getBoundingClientRect(); return c && c.top >= b.top + 40 && c.bottom <= b.bottom ? { x: c.left, y: c.top } : null; },
+            write: (pos) => { float = pos; },
+          });
+        }
         if (u.selectionSet || u.docChanged) {
           const head = u.state.selection.main.head;
           const line = u.state.doc.lineAt(head);
@@ -128,11 +141,21 @@
 </script>
 
 <div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={codeStyle(app.settings)}></div>
+{#if float}
+  <div class="ai-float" style="left: {float.x}px; top: {float.y}px" data-testid="ai-float">
+    <button type="button" data-testid="ai-float-ask" onmousedown={(e) => e.preventDefault()} onclick={() => ai.askAboutSelection()}>{t("ai.float.ask")}</button>
+    <button type="button" data-testid="ai-float-send" onmousedown={(e) => e.preventDefault()} onclick={() => void ai.sendSelectionToHarness()}>{t("ai.float.send")}</button>
+  </div>
+{/if}
 
 <style>
   .code { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   .code :global(.cm-editor) { height: 100%; }
   .code :global(.cm-test-gutter) { width: var(--space-6); }
+  .code :global(.cm-ghost) { color: var(--c-text-faint); white-space: pre; pointer-events: none; }
+  .ai-float { position: fixed; transform: translateY(-100%); z-index: var(--z-sticky); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); }
+  .ai-float button { font: inherit; font-size: var(--fs-12); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); cursor: pointer; }
+  .ai-float button:hover { background: var(--c-surface-sunken); }
   .code :global(.cm-test-mark) { display: inline-block; width: 100%; text-align: center; cursor: pointer; font-size: var(--fs-12); color: var(--c-text-faint); }
   .code :global(.cm-test-mark.passed) { color: var(--c-success-text); }
   .code :global(.cm-test-mark.failed) { color: var(--c-danger); }
