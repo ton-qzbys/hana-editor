@@ -85,6 +85,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `mcp_set_enabled(enabled)` → `McpStatus`: Switch the local MCP server.
 - `mcp_new_key()` → `string`: A new `hek_` key, shown once.
 - `mcp_read_log(days)` → `McpLogLine[]`: The newest 50 reads, Bangkok time.
+- `publish_state(state)` → `void`: The window tells the core what it shows (project, tabs, unsaved, latest run ids, terminal tail) for `editor_state` and `editor.json`.
 
 ## L8
 - `import_vscode(what)` → `ImportResult`: Read VS Code settings.json, keybindings.json, recent folders.

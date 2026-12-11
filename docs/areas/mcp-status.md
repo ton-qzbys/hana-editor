@@ -1,6 +1,18 @@
 # L7 MCP and status file
 
-**STUB: written by the lane that builds it** (plan: `docs/plan.md`). The lane replaces this file with what / where / how tested / NOT tried.
+## What
+- **HTTP MCP server** on `127.0.0.1:47645` (setting `mcp_port`, 0 = default), path `/mcp`, bearer key `hek_` + 64 hex. Streamable HTTP with JSON replies, same pattern as Hana Draw / Base / Lens. **Off until the user switches it on** (`settings.mcp_enabled`); a Host or Origin that is not loopback gets 403, a missing or wrong key 401. The key is made at first switch-on and kept in the credential store (Windows Credential Manager / Mac Keychain, service "Hana Editor", user "mcp-key"); never in `settings.json` or a log. `mcp_new_key` replaces it and the old one is refused at once. Switching off returns only when the port is closed.
+- **Tools** (`mcp_tools.rs`): reads `editor_state`, `editor_problems`, `editor_run_log`, `editor_test_results`, `editor_terminal_tail`; window `editor_open`, `editor_reveal` (emit `link_open`; the path must be inside the open project, `..` and other drives refused); actions `editor_run`, `editor_test` only while `settings.mcp_allow_actions` is on (read at every call), else a plain "not allowed" answer. Answers are text capped at 20,000 characters; **no tool sends file text or changes a file**. Every call, refused ones too, goes to `mcp-reads.jsonl` in the data folder (30 days; tool name + ok + reason only).
+- **The tools do not know the other lanes.** They call the same commands the window calls (`list_problems`, `run_log`, `test_results`, `run_service`, `run_tests`) through `McpBackend`, so a lane that lands is picked up with no change here; until then the tool answers "Not available yet" (`not_built`).
+- **`publish_state(state)`** (new command): the window tells the core what it shows. Keys read by the tools and by `editor.json`: `project` (folder path), `openFiles` (`[{path, unsaved, active}]`), `languageServers` (number), `services`, `lastRunId`, `lastTestRunId`, `terminalTail` (array of the last lines; L5 fills it). The UI lane that owns each part must publish it (L1 tabs, L4 ids, L5 terminal tail); nothing publishes yet.
+- **`editor.json`** (`status_file.rs`): `%LOCALAPPDATA%\Hana\status\editor.json` (Mac `~/Library/Application Support/Hana/status`), contract v1 + `mcp.port` while listening: `counts {openFiles, unsaved, languageServers}`, written when counts move (at most every 5 s), keep-alive every 60 s, closed line (`every: 0`, zero counts, no `mcp`) at quit. Counts only: no file name, path, address or key.
+- Core has no Tauri dependency; the server runs on its own 1-thread runtime made on the first switch-on, so a core with the switch off has no extra thread. The shell (`src-tauri/src/mcp_shell.rs`) supplies the credential store and starts `editor.json`; `--selftest` touches neither.
 
-## Scope (from the plan)
-HTTP MCP 47645 `hek_` (key in the credential store), read tools first: `editor_state`, `editor_problems`, `editor_open`, `editor_reveal`, `editor_run_log`, `editor_test_results`, `editor_terminal_tail`; action tools (`editor_run`, `editor_test`) behind `mcp_allow_actions`; the card "AI ผ่าน MCP"; `editor.json` writer; Monitor card + Harness `LOCAL_APPS` preset (small PRs in those repos). Commands: `mcp_status`, `mcp_set_enabled`, `mcp_new_key`, `mcp_read_log`.
+## Where
+`crates/editor-core/src/{mcp,mcp_tools,mcp_log,status_file}.rs`, `handlers.rs` (`mcp_*`, `publish_state`, `Core::attach`), `crates/editor-core/tests/mcp_server.rs`, `src-tauri/src/mcp_shell.rs`.
+
+## How tested
+Unit tests for every tool (fake backend), the status file (change gap, keep-alive, closed, `mcp` only while listening), the log. `tests/mcp_server.rs`: raw HTTP on 127.0.0.1 through `Core` (off by default, key in the store and not in settings, 401/403, initialize, tools/list = 9, a call, not-built lane in words, actions refused, 202 for a notification, new key refuses the old, off closes the port, a busy port gives `port_busy`).
+
+## NOT tried
+Windows credential store, a real Claude Code / Harness client, a locked-down work PC (port, antivirus), the cloud keyring is the mock store. Nothing publishes `publish_state` yet, so `editor_state` says "No project is open" until L1/L4/L5 do. The Settings card, mock and e2e come in the next L7 PR; the Monitor card and Harness preset are PRs in those repos.

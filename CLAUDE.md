@@ -31,6 +31,6 @@ In the cloud: `apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-de
 - [L4 Java, Gradle, Run, Test](docs/areas/java-run-test.md): STUB: JDK discovery, one Java chip, services + profiles, Spring Boot run, tests
 - [L5 Git and terminal](docs/areas/git-terminal.md): STUB: git status/diff/commit, shared hana-ui terminal
 - [L6 AI and Harness link](docs/areas/ai-harness.md): STUB: side chat, ghost text, hand-off, Harness edits live, `hanaeditor://` receiver
-- [L7 MCP and status file](docs/areas/mcp-status.md): STUB: HTTP MCP 47645, `editor.json`, Monitor + Harness presets
+- [L7 MCP and status file](docs/areas/mcp-status.md): HTTP MCP 47645 `hek_`, 9 tools, `publish_state`, `editor.json`, Monitor + Harness presets
 - [L8 First run, settings, keymaps](docs/areas/first-run-settings.md): STUB: onboarding, VS Code import, keymaps, theme grid, Settings pages
 - [T9 Release and update](docs/areas/release-update.md): STUB: `release.ps1`, updater, site page, NEXT.md, perf + UX play

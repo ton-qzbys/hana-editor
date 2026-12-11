@@ -3,6 +3,10 @@
 pub mod contract;
 pub mod error;
 pub mod handlers;
+pub mod mcp;
+pub mod mcp_log;
+pub mod mcp_tools;
 pub mod selftest;
 pub mod settings;
+pub mod status_file;
 pub mod words;
