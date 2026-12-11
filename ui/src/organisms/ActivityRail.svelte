@@ -3,6 +3,7 @@
   import { tip } from "../hana-ui/lib/tooltip";
   import { app, type SideView } from "../lib/state.svelte";
   import { t, type MsgKey } from "../lib/i18n";
+  import { git } from "../lib/git.svelte";
 
   /** The thin rail on the far left: Files, Search, Git, Run, then the AI panel and Settings at the bottom. */
   const VIEWS: { id: SideView; icon: IconName; word: MsgKey }[] = [
@@ -16,7 +17,7 @@
 
 <nav class="rail" aria-label={t("app.name")} data-testid="activity-rail">
   {#each VIEWS as v (v.id)}
-    <button type="button" class="btn" class:on={app.page === "editor" && app.side === v.id} aria-label={t(v.word)} aria-pressed={app.page === "editor" && app.side === v.id} use:tip={t(v.word)} data-testid="rail-{v.id}" onclick={() => pick(v.id)}><Icon name={v.icon} /></button>
+    <button type="button" class="btn" class:on={app.page === "editor" && app.side === v.id} aria-label={v.id === "git" && git.changedCount ? `${t(v.word)} ${git.changedCount}` : t(v.word)} aria-pressed={app.page === "editor" && app.side === v.id} use:tip={t(v.word)} data-testid="rail-{v.id}" onclick={() => pick(v.id)}><Icon name={v.icon} />{#if v.id === "git" && git.changedCount}<span class="badge" aria-hidden="true" data-testid="git-badge">{git.changedCount}</span>{/if}</button>
   {/each}
   <span class="gap"></span>
   <button type="button" class="btn" class:on={app.rightOpen} aria-label={t("nav.ai")} aria-pressed={app.rightOpen} use:tip={t("nav.ai")} data-testid="rail-ai" onclick={() => (app.rightOpen = !app.rightOpen)}><Icon name="spark" /></button>
@@ -26,7 +27,8 @@
 <style>
   .rail { flex: none; width: var(--w-activity); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--c-surface); border-right: var(--border-w) solid var(--c-border); }
   .gap { flex: 1; }
-  .btn { display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--c-text-muted); cursor: pointer; }
+  .btn { position: relative; display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--c-text-muted); cursor: pointer; }
+  .badge { position: absolute; top: 0; right: 0; min-width: var(--space-4); padding: 0 var(--space-1); border-radius: var(--radius-full); background: var(--c-accent); color: var(--c-on-accent); font-size: var(--fs-12); line-height: var(--lh-ui); text-align: center; }
   .btn:hover { background: var(--c-surface-sunken); color: var(--c-text); }
   .btn.on { background: var(--c-accent-soft); color: var(--c-accent-text); }
   .btn:focus-visible { outline: var(--border-w-focus) solid var(--c-focus); outline-offset: var(--border-w); }

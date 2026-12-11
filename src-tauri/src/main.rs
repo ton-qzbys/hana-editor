@@ -108,6 +108,8 @@ fn main() {
         .run(|app, event| {
             // a clean quit tells Hana Monitor "closed"
             if let tauri::RunEvent::Exit = event {
+                // every terminal shell ends with the app
+                app.state::<State>().0.shutdown();
                 if let Some(status) = app.try_state::<editor_core::status_file::StatusFile>() {
                     status.closed();
                 }

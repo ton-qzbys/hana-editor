@@ -1,4 +1,5 @@
 import { app } from "./state.svelte";
+import { loadedTerminal } from "./terminalLazy";
 import { lsp } from "./lsp.svelte";
 import { run } from "./run.svelte";
 import { tests } from "./tests.svelte";
@@ -7,6 +8,9 @@ import { tests } from "./tests.svelte";
  *  folder, the tabs (path, unsaved, active) and, from lane L4, the services and the newest run ids. Sent 300 ms after the last change; errors are ignored (the core may not know it). */
 export function startPublishingState(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let tail: string[] = [];
+  let last = "";
+  let send = () => {};
   const stop = $effect.root(() => {
     $effect(() => {
       const state = {
@@ -18,9 +22,18 @@ export function startPublishingState(): () => void {
         lastRunId: run.lastRunId,
         lastTestRunId: tests.runId,
       };
-      clearTimeout(timer);
-      timer = setTimeout(() => void app.api?.publishState(state).catch(() => {}), 300);
+      send = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void app.api?.publishState({ ...state, terminalTail: tail }).catch(() => {}), 300);
+      };
+      send();
     });
   });
-  return () => { clearTimeout(timer); stop(); };
+  // the shell's last lines are not reactive state: look every 2 s, and publish only when they changed
+  const poll = setInterval(() => {
+    const now = loadedTerminal()?.terminal.tail() ?? [];
+    const key = now.join("\n");
+    if (key !== last) { last = key; tail = now; send(); }
+  }, 2000);
+  return () => { clearTimeout(timer); clearInterval(poll); stop(); };
 }
