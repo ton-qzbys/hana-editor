@@ -40,6 +40,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `lsp_references(path, line, col)` → `Location[]`: Find usages.
 - `lsp_rename(path, line, col, newName)` → `TextEdits`: Rename symbol across files.
 - `lsp_format(path)` → `TextEdits`: Format the file.
+- `lsp_sync(path, text)` → `void`: Tell the helper the current (unsaved) text of an open file; later answers use it. Lines and columns in L3 commands are 0-based, columns in UTF-16 units.
 - `list_problems()` → `Problem[]`: Diagnostics of every open file (Problems tab).
 
 ## L4

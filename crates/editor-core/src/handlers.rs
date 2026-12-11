@@ -3,18 +3,24 @@
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
 use crate::contract::{self, Settings};
 use crate::error::EditorError;
+use crate::lsp::{self, Lsp};
 use crate::settings;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 /// The core's state: where its files live. Lanes add their own state here.
 pub struct Core {
     pub data_dir: PathBuf,
+    /// The open folder (lane L1 sets it in `open_folder`); `None` until one is open.
+    pub project_root: Mutex<Option<PathBuf>>,
+    pub lsp: Lsp,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core { data_dir }
+        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()));
+        Core { data_dir, project_root: Mutex::new(None), lsp }
     }
 
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
@@ -27,6 +33,7 @@ impl Core {
                 settings::save(&path, &s)?;
                 Ok(json!(s))
             }
+            c if lsp::command_names().contains(&c) => lsp::handle(&self.lsp, self.project_root.lock().unwrap().as_deref(), c, args),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -57,7 +64,10 @@ mod tests {
     #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS.iter().filter(|c| !["app_info", "get_settings", "save_settings"].contains(c)) {
+        for cmd in contract::COMMANDS
+            .iter()
+            .filter(|c| !["app_info", "get_settings", "save_settings"].contains(c) && !lsp::command_names().contains(c))
+        {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));

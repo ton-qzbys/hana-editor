@@ -3,6 +3,7 @@
 pub mod contract;
 pub mod error;
 pub mod handlers;
+pub mod lsp;
 pub mod selftest;
 pub mod settings;
 pub mod words;

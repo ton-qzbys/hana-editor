@@ -47,6 +47,7 @@ pub const COMMANDS: &[&str] = &[
     "lsp_references",
     "lsp_rename",
     "lsp_format",
+    "lsp_sync",
     "list_problems",
     // L4
     "java_overview",
@@ -638,6 +639,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_references",
                 "lsp_rename",
                 "lsp_format",
+                "lsp_sync",
                 "list_problems",
             ],
         ),

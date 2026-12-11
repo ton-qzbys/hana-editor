@@ -7,6 +7,7 @@ use editor_core::error::EditorError;
 use editor_core::handlers::Core;
 use editor_core::{selftest, settings};
 use serde_json::Value;
+use tauri::Emitter;
 use std::sync::Arc;
 
 struct State(Arc<Core>);
@@ -25,6 +26,17 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .setup({
+            let core = core.clone();
+            move |app| {
+                // events go to the window under the contract's names (`lsp_state`, ...)
+                let handle = app.handle().clone();
+                core.lsp.set_event_sink(Arc::new(move |name, payload| {
+                    let _ = handle.emit(name, payload);
+                }));
+                Ok(())
+            }
+        })
         .manage(State(core))
         .invoke_handler(tauri::generate_handler![call])
         .run(tauri::generate_context!())

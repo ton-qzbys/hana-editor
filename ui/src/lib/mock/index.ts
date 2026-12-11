@@ -50,6 +50,13 @@ export function createMockApi(): Api {
       return { path, text, encoding: "UTF-8", line_ending: "LF", read_only: false, size: text.length };
     },
     saveFile: async () => {},
+    lspSync: async () => {},
+    lspStatus: async () => [
+      { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
+      { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+      { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
+      { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
+    ],
     listProblems: async () => [],
     harnessStatus: async () => ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
     gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
