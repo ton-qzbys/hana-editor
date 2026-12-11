@@ -5,6 +5,7 @@ pub mod error;
 pub mod firstrun;
 pub mod handlers;
 pub mod jdk;
+pub mod junit;
 pub mod l4;
 pub mod l7;
 pub mod lsp;

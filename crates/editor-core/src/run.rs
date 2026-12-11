@@ -23,6 +23,7 @@ pub enum Kind {
 
 #[derive(Debug)]
 pub struct RunState {
+    pub run_id: String,
     pub service_id: String,
     pub kind: Kind,
     pub lines: Vec<RunLine>,
@@ -200,6 +201,7 @@ impl Runs {
         let mut child = cmd.spawn().map_err(|e| EditorError::Java(format!("engine.gradleStart:{e}")))?;
         let run_id = format!("run-{}", self.counter.fetch_add(1, Ordering::SeqCst) + 1);
         let state: Shared = Arc::new(Mutex::new(RunState {
+            run_id: run_id.clone(),
             service_id: spec.service_id,
             kind: spec.kind,
             lines: vec![],

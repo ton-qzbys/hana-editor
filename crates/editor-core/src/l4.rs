@@ -1,8 +1,9 @@
 //! L4 state and handlers for the Java commands: the project root it works in, the user's Java choice per project, the event sink.
 //! Run and test live in `run.rs` and `junit.rs`; they hang their state off `L4` too.
-use crate::contract::{JavaOverview, RunInfo, Service};
+use crate::contract::{JavaOverview, RunInfo, Service, TestResult, TestResultEvent, TestRunInfo};
 use crate::error::EditorError;
 use crate::jdk::{self, Env};
+use crate::junit;
 use crate::run::{Kind, Spec};
 use crate::services;
 use serde_json::{json, Value};
@@ -120,6 +121,59 @@ impl L4 {
         })
     }
 
+    /// `gradlew :module:test [--tests X]...`; when it ends the JUnit XML of this run is read and sent as `test_result` events.
+    pub fn run_tests(&self, service_id: &str, filters: Vec<String>) -> Result<TestRunInfo, EditorError> {
+        let root = self.root()?;
+        let service =
+            services::discover(&root).into_iter().find(|s| s.id == service_id).ok_or_else(|| EditorError::NotFound(service_id.into()))?;
+        if self.runs.running(&service.id, Kind::Test).is_some() {
+            return Err(EditorError::Internal("engine.alreadyRunning".into()));
+        }
+        let chosen = self
+            .load_map("run-choices.json")
+            .get(&service.id)
+            .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+            .unwrap_or_default();
+        let mut extra = vec![];
+        for f in &filters {
+            extra.push("--tests".to_string());
+            extra.push(f.clone());
+        }
+        let mut spec = self.gradle_spec(&root, &service, "test", &extra, chosen, Kind::Test)?;
+        let since = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
+        let (svc_path, root2) = (PathBuf::from(&service.path), root.clone());
+        spec.on_exit = Some(Box::new(move |state, sink| {
+            let results = junit::read_results(&svc_path, &root2, since);
+            let id = {
+                let mut st = state.lock().unwrap();
+                st.results = results.clone();
+                st.run_id.clone()
+            };
+            let n = results.len();
+            for (i, result) in results.into_iter().enumerate() {
+                crate::run::emit(sink, "test_result", json!(TestResultEvent { run_id: id.clone(), result, finished: i + 1 == n }));
+            }
+        }));
+        Ok(TestRunInfo { run_id: self.runs.start(&self.sink, spec)? })
+    }
+
+    pub fn test_results(&self, run_id: &str) -> Result<Vec<TestResult>, EditorError> {
+        Ok(self.runs.get(run_id).ok_or_else(|| EditorError::NotFound(run_id.into()))?.lock().unwrap().results.clone())
+    }
+
+    /// Runs again only the tests that failed in `run_id`.
+    pub fn rerun_failed(&self, run_id: &str) -> Result<TestRunInfo, EditorError> {
+        let (service_id, failed) = {
+            let s = self.runs.get(run_id).ok_or_else(|| EditorError::NotFound(run_id.into()))?;
+            let s = s.lock().unwrap();
+            (s.service_id.clone(), s.results.iter().filter(|r| r.status == "failed").cloned().collect::<Vec<_>>())
+        };
+        if failed.is_empty() {
+            return Err(EditorError::Internal("engine.noFailedTests".into()));
+        }
+        self.run_tests(&service_id, junit::filters_for(&failed))
+    }
+
     pub fn java_overview(&self) -> Result<JavaOverview, EditorError> {
         let jdks = jdk::discover(&self.env.lock().unwrap());
         let root = self.root.lock().unwrap().clone();
@@ -164,6 +218,49 @@ mod tests {
         let o = l4.set_project_java(&jh.to_string_lossy()).unwrap();
         assert_eq!(o.project_java.as_deref(), Some(jh.to_string_lossy().as_ref()));
         assert_eq!(l4.saved_java(&proj).as_deref(), Some(jh.to_string_lossy().as_ref()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tests_run_reads_xml_sends_events_and_reruns_only_failed() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("hana-editor-l4t-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let svc = d.join("svc");
+        std::fs::create_dir_all(svc.join("src/main/resources")).unwrap();
+        std::fs::write(d.join("build.gradle"), "plugins { id 'org.springframework.boot' }").unwrap();
+        // a fake wrapper: records its arguments and writes one failing and one passing test
+        let script = d.join("gradlew");
+        std::fs::write(&script, "#!/bin/sh\necho \"args: $@\"\nmkdir -p build/test-results/test\ncat > build/test-results/test/TEST-a.B.xml <<'X'\n<testsuite><testcase name=\"ok()\" classname=\"a.B\" time=\"0.1\"/><testcase name=\"bad()\" classname=\"a.B\" time=\"0.2\"><failure message=\"expected: &lt;1&gt; but was: &lt;2&gt;\">at a.B.bad(B.java:7)</failure></testcase></testsuite>\nX\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let l4 = L4::new(d.join("data"));
+        *l4.env.lock().unwrap() = Env::default();
+        *l4.root.lock().unwrap() = Some(d.clone());
+        let events: Arc<Mutex<Vec<(String, Value)>>> = Default::default();
+        let ev = events.clone();
+        *l4.sink.lock().unwrap() = Some(Arc::new(move |n: &str, p: Value| ev.lock().unwrap().push((n.into(), p))));
+        let wait = |id: &str| {
+            let t0 = std::time::Instant::now();
+            while l4.runs.get(id).unwrap().lock().unwrap().exited.is_none() {
+                assert!(t0.elapsed().as_secs() < 10, "test run did not end");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        let first = l4.run_tests(".", vec!["a.B".into()]).unwrap();
+        wait(&first.run_id);
+        let r = l4.test_results(&first.run_id).unwrap();
+        assert_eq!((r.len(), r[0].status.as_str(), r[1].status.as_str(), r[0].expected.as_deref()), (2, "failed", "passed", Some("1")));
+        let log = l4.runs.log(&first.run_id, 0).unwrap();
+        assert!(log.lines.iter().any(|l| l.text == "args: :test --console=plain --tests a.B"), "{:?}", log.lines);
+        assert_eq!(events.lock().unwrap().iter().filter(|(n, p)| n == "test_result" && p["finished"] == true).count(), 1);
+        let again = l4.rerun_failed(&first.run_id).unwrap();
+        wait(&again.run_id);
+        let log = l4.runs.log(&again.run_id, 0).unwrap();
+        assert!(log.lines.iter().any(|l| l.text.ends_with("--tests a.B.bad")), "{:?}", log.lines);
+        let none = l4.run_tests(".", vec![]).unwrap();
+        wait(&none.run_id);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
