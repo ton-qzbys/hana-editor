@@ -9,6 +9,8 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.outsideProject", "This path is outside the open folder, so Hana Editor does not touch it"),
     ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
     ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
+    ("engine.alreadyRunning", "This service is already running"),
+    ("engine.gradleStart", "Gradle could not be started"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).

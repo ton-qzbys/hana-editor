@@ -12,6 +12,7 @@
   import ActivityRail from "./organisms/ActivityRail.svelte";
   import JavaCard from "./organisms/JavaCard.svelte";
   import { java, javaLabel } from "./lib/java.svelte";
+  import { run } from "./lib/run.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EditorPage from "./pages/EditorPage.svelte";
   import SettingsPage from "./pages/SettingsPage.svelte";
@@ -22,7 +23,7 @@
 
   $effect(() => layout.init());
   /** The Java overview is read again whenever a project opens (lane L4). */
-  $effect(() => { if (app.project) void java.refresh(); });
+  $effect(() => { if (app.project) void java.refresh(); void run.load(); });
 
   /** App-wide keys. Ctrl B folds the sidebar (also by the physical key, for a Thai layout), Ctrl J the bottom panel, Ctrl , Settings.
    *  The keymaps (VS Code / IntelliJ / own, lane L8) will replace this list. */
@@ -60,6 +61,7 @@
     {#snippet left()}
       {#if project?.branch}<StatusItem icon="branch" words={t("status.branch", { name: project.branch })} testid="status-branch" />{/if}
       <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
+    {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}
     {#snippet right()}
       <ZoomChip />

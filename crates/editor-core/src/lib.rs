@@ -7,5 +7,6 @@ pub mod jdk;
 pub mod l4;
 pub mod run;
 pub mod selftest;
+pub mod services;
 pub mod settings;
 pub mod words;

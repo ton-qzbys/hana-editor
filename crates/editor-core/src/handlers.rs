@@ -42,6 +42,16 @@ impl Core {
             }
             "java_overview" => Ok(json!(self.l4.java_overview()?)),
             "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
+            "list_services" => Ok(json!(self.l4.list_services()?)),
+            "run_service" => {
+                let profiles = args["profiles"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                Ok(json!(self.l4.run_service(args["serviceId"].as_str().unwrap_or_default(), profiles)?))
+            }
+            "stop_service" => self.l4.runs.stop(args["runId"].as_str().unwrap_or_default()).map(|_| Value::Null),
+            "run_log" => Ok(json!(self.l4.runs.log(args["runId"].as_str().unwrap_or_default(), args["from"].as_u64().unwrap_or(0))?)),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -72,10 +82,20 @@ mod tests {
     #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS
-            .iter()
-            .filter(|c| !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c))
-        {
+        for cmd in contract::COMMANDS.iter().filter(|c| {
+            ![
+                "app_info",
+                "get_settings",
+                "save_settings",
+                "java_overview",
+                "set_project_java",
+                "list_services",
+                "run_service",
+                "stop_service",
+                "run_log",
+            ]
+            .contains(c)
+        }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));
