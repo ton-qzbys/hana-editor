@@ -7,6 +7,8 @@
   --w-right-panel: 380px;
   /* the Java card above the status bar */
   --w-java-card: 480px;
+  /* the profile pick next to a service */
+  --w-profile-pop: 280px;
   --h-bottom-panel: 240px;
   --h-bottom-panel-min: 120px;
   --h-editor-tab: 40px;

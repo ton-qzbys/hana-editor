@@ -1,8 +1,10 @@
 //! L4 state and handlers for the Java commands: the project root it works in, the user's Java choice per project, the event sink.
 //! Run and test live in `run.rs` and `junit.rs`; they hang their state off `L4` too.
-use crate::contract::JavaOverview;
+use crate::contract::{JavaOverview, RunInfo, Service};
 use crate::error::EditorError;
 use crate::jdk::{self, Env};
+use crate::run::{Kind, Spec};
+use crate::services;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,19 +17,17 @@ pub struct L4 {
     pub data_dir: PathBuf,
     pub root: Mutex<Option<PathBuf>>,
     pub env: Mutex<Env>,
-    pub sink: Mutex<Option<EventSink>>,
+    pub sink: crate::run::Sink,
     pub runs: crate::run::Runs,
 }
 
 impl L4 {
     pub fn new(data_dir: PathBuf) -> L4 {
-        L4 { data_dir, root: Mutex::new(None), env: Mutex::new(Env::real()), sink: Mutex::new(None), runs: Default::default() }
+        L4 { data_dir, root: Mutex::new(None), env: Mutex::new(Env::real()), sink: Default::default(), runs: Default::default() }
     }
 
     pub fn emit(&self, name: &str, payload: Value) {
-        if let Some(s) = self.sink.lock().unwrap().as_ref() {
-            s(name, payload);
-        }
+        crate::run::emit(&self.sink, name, payload);
     }
 
     pub fn root(&self) -> Result<PathBuf, EditorError> {
@@ -59,6 +59,65 @@ impl L4 {
         let jdks = jdk::discover(&self.env.lock().unwrap());
         let wants = jdk::wanted_in(&root).map(|(n, _)| n);
         jdk::overview(jdks, wants, self.saved_java(&root).as_deref(), None).project_java
+    }
+
+    pub fn list_services(&self) -> Result<Vec<Service>, EditorError> {
+        let root = self.root()?;
+        let chosen = self.load_map("run-choices.json");
+        let mut out = services::discover(&root);
+        for s in &mut out {
+            s.chosen = chosen.get(&s.id).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+            if let Some((_, run)) = self.runs.running(&s.id, Kind::Run) {
+                if let Some(p) = run.lock().unwrap().port {
+                    s.port = Some(p);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Starts `gradlew bootRun` for a service with the project's Java and the chosen profiles (`.env` + `.env.<profile>` as its environment).
+    pub fn run_service(&self, service_id: &str, profiles: Vec<String>) -> Result<RunInfo, EditorError> {
+        let root = self.root()?;
+        let service =
+            services::discover(&root).into_iter().find(|s| s.id == service_id).ok_or_else(|| EditorError::NotFound(service_id.into()))?;
+        if self.runs.running(&service.id, Kind::Run).is_some() {
+            return Err(EditorError::Internal("engine.alreadyRunning".into()));
+        }
+        let spec = self.gradle_spec(&root, &service, "bootRun", &[], profiles.clone(), Kind::Run)?;
+        let mut map = self.load_map("run-choices.json");
+        map.insert(service.id.clone(), json!(profiles));
+        self.save_map("run-choices.json", &map)?;
+        Ok(RunInfo { run_id: self.runs.start(&self.sink, spec)? })
+    }
+
+    /// The Gradle process for a service: wrapper in the Gradle root, task `:module:<task>`, the project's Java, the profile env.
+    pub fn gradle_spec(
+        &self,
+        root: &Path,
+        service: &Service,
+        task: &str,
+        extra: &[String],
+        profiles: Vec<String>,
+        kind: Kind,
+    ) -> Result<Spec, EditorError> {
+        let (gradle_dir, module) = services::gradle_target(root, Path::new(&service.path));
+        if jdk::wanted_in(root).is_some() && self.project_java().is_none() {
+            return Err(EditorError::Java("engine.javaMissing".into()));
+        }
+        let mut args = vec![format!("{module}:{task}"), "--console=plain".to_string()];
+        args.extend(extra.iter().cloned());
+        Ok(Spec {
+            service_id: service.id.clone(),
+            kind,
+            program: services::gradle_program(&gradle_dir),
+            cwd: gradle_dir,
+            args,
+            env: services::env_for(Path::new(&service.path), root, &profiles),
+            java_home: self.project_java().map(PathBuf::from),
+            profiles,
+            on_exit: None,
+        })
     }
 
     pub fn java_overview(&self) -> Result<JavaOverview, EditorError> {
