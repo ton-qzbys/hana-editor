@@ -9,7 +9,7 @@
 - Core has no Tauri dependency; the server runs on its own 1-thread runtime made on the first switch-on, so a core with the switch off has no extra thread. The shell (`src-tauri/src/mcp_shell.rs`) supplies the credential store and starts `editor.json`; `--selftest` touches neither.
 
 ## Where
-`crates/editor-core/src/{mcp,mcp_tools,mcp_log,status_file}.rs`, `handlers.rs` (`mcp_*`, `publish_state`, `Core::attach`), `crates/editor-core/tests/mcp_server.rs`, `src-tauri/src/mcp_shell.rs`.
+`crates/editor-core/src/{l7,mcp,mcp_tools,mcp_log,status_file}.rs` (`l7.rs` = the host + the five commands, one arm in `handlers.rs`, `Core::attach`), `crates/editor-core/tests/mcp_server.rs`, `src-tauri/src/mcp_shell.rs`.
 
 ## How tested
 Unit tests for every tool (fake backend), the status file (change gap, keep-alive, closed, `mcp` only while listening), the log. `tests/mcp_server.rs`: raw HTTP on 127.0.0.1 through `Core` (off by default, key in the store and not in settings, 401/403, initialize, tools/list = 9, a call, not-built lane in words, actions refused, 202 for a notification, new key refuses the old, off closes the port, a busy port gives `port_busy`).

@@ -1,141 +1,114 @@
 //! The core's command table. `handle` is what the shell (and later the MCP server) calls with a command name and its
 //! arguments as a JSON object (camelCase keys). A command whose lane has not landed answers `NotBuilt` with a `words` key, so
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
-use crate::contract::{self, McpLogLine, McpStatus, OpenLink, Settings};
+use crate::contract::{self, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
 use crate::error::EditorError;
-use crate::l4::L4;
-use crate::mcp::{HostStatus, KeyStore, McpHost, MemoryKeyStore};
-use crate::mcp_log::McpLog;
-use crate::mcp_tools::McpBackend;
+use crate::l4::{EventSink, L4};
+use crate::l7::{self, L7};
+use crate::lsp::{self, Lsp};
+use crate::mcp::KeyStore;
+use crate::search::{self, Search};
 use crate::settings;
 use serde_json::{json, Value};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, Weak};
-
-/// Tells the window something happened (`link_open`, ...). The shell sets it to a Tauri event; tests leave it unset.
-pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 /// The core's state: where its files live. Lanes add their own state here.
 pub struct Core {
     pub data_dir: PathBuf,
+    /// The open folder (lane L1's `open_folder` calls `set_root`; `None` = no folder open).
+    root: Mutex<Option<PathBuf>>,
+    /// L2: file index, text search, replace.
+    pub search: Search,
     pub l4: L4,
-    /// L7: the AI server, the window's published state, the event sink.
-    mcp: Arc<McpHost>,
-    shared: Arc<Shared>,
-    runtime: OnceLock<tokio::runtime::Runtime>,
-}
-
-/// What the MCP tools reach back into. Set up by `Core::attach`.
-struct Shared {
-    data_dir: PathBuf,
-    ui_state: Mutex<Value>,
-    emit: Mutex<Option<Emit>>,
-    core: OnceLock<Weak<Core>>,
-}
-
-impl McpBackend for Shared {
-    fn command(&self, name: &str, args: &Value) -> Result<Value, EditorError> {
-        match self.core.get().and_then(Weak::upgrade) {
-            Some(core) => core.handle(name, args),
-            None => Err(EditorError::Internal("engine.notReady".into())),
-        }
-    }
-    fn ui_state(&self) -> Value {
-        self.ui_state.lock().unwrap().clone()
-    }
-    fn actions_allowed(&self) -> bool {
-        settings::load(&settings::settings_path(&self.data_dir)).mcp_allow_actions
-    }
-    fn open(&self, link: &OpenLink) -> Result<(), String> {
-        let emit = self.emit.lock().unwrap().clone().ok_or("no window")?;
-        emit("link_open", json!(link));
-        Ok(())
-    }
+    pub lsp: Lsp,
+    /// L7: the AI server and the state the window publishes.
+    pub l7: L7,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core::with_key_store(data_dir, Arc::new(MemoryKeyStore::default()))
+        Core::with_key_store(data_dir, None)
     }
 
-    /// The shell passes the OS credential store here; tests use memory.
-    pub fn with_key_store(data_dir: PathBuf, store: Arc<dyn KeyStore>) -> Core {
-        let shared = Arc::new(Shared {
-            data_dir: data_dir.clone(),
-            ui_state: Mutex::new(Value::Null),
-            emit: Mutex::new(None),
-            core: OnceLock::new(),
-        });
-        let log = Arc::new(McpLog::at_path(data_dir.join("mcp-reads.jsonl")));
-        let mcp = Arc::new(McpHost::new(shared.clone(), log, store));
+    /// The shell passes the OS credential store for the MCP key; tests and `--selftest` use memory.
+    pub fn with_key_store(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>) -> Core {
+        let l7 = L7::new(data_dir.clone(), store);
         let l4 = L4::new(data_dir.clone());
-        Core { data_dir, l4, mcp, shared, runtime: OnceLock::new() }
+        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()));
+        Core { data_dir, root: Mutex::new(None), search: Search::default(), l4, lsp, l7 }
     }
 
-    /// Call once the core is in an `Arc`: lets the MCP tools call the core's own commands, and starts the server when the
-    /// settings say it is on.
-    pub fn attach(self: &Arc<Core>, emit: Option<Emit>) {
-        let _ = self.shared.core.set(Arc::downgrade(self));
-        if let Some(sink) = emit {
-            self.set_event_sink(sink);
+    /// Call once the core is in an `Arc`, after `set_event_sink`: lets the MCP tools call the core's own commands and starts
+    /// the server when the settings say it is on.
+    pub fn attach(self: &Arc<Core>) {
+        self.l7.attach(Arc::downgrade(self));
+    }
+
+    /// The open folder changed (`None` = closed): lane L1's `open_folder` / `close_folder` call this. Search drops everything built
+    /// for the old folder; Java, Run and Test (L4) work inside the new one.
+    pub fn set_root(&self, root: Option<PathBuf>) {
+        self.set_project_root(root.clone());
+        *self.root.lock().unwrap() = root;
+        self.search.invalidate();
+    }
+
+    /// A file or folder was created, deleted or renamed (the watcher of lane L1 calls this): the file index is walked again.
+    pub fn files_changed(&self) {
+        self.search.invalidate();
+    }
+
+    pub fn root(&self) -> Result<PathBuf, EditorError> {
+        self.root.lock().unwrap().clone().ok_or_else(|| EditorError::NotFound("engine.noProject".into()))
+    }
+
+    fn arg<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T, EditorError> {
+        serde_json::from_value(args[name].clone()).map_err(|e| EditorError::Internal(format!("{name}: {e}")))
+    }
+
+    /// The commands of lane L2 (search, replace, symbols, the palette's list).
+    fn handle_search(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
+        let root: &Path = &self.root()?;
+        match command {
+            "search_files" => {
+                let q: String = Self::arg(args, "query").unwrap_or_default();
+                let limit: u32 = Self::arg(args, "limit").unwrap_or(0);
+                Ok(json!(self.search.search_files(root, &q, limit as usize)))
+            }
+            "search_text" => Ok(json!(self.search.search_text(root, &Self::arg::<TextSearchRequest>(args, "request")?)?)),
+            "cancel_search" => {
+                self.search.cancel_search(&Self::arg::<String>(args, "searchId")?);
+                Ok(Value::Null)
+            }
+            "replace_preview" => Ok(json!(self.search.replace_preview(root, &Self::arg::<ReplaceRequest>(args, "request")?)?)),
+            "replace_apply" => {
+                let r = self.search.replace_apply(root, &Self::arg::<ReplaceRequest>(args, "request")?)?;
+                self.files_changed();
+                Ok(json!(r))
+            }
+            "undo_replace" => {
+                self.search.undo_replace(&Self::arg::<UndoToken>(args, "token")?)?;
+                Ok(Value::Null)
+            }
+            "search_symbols" => {
+                let q: String = Self::arg(args, "query").unwrap_or_default();
+                let limit: u32 = Self::arg(args, "limit").unwrap_or(0);
+                Ok(json!(self.search.search_symbols(root, &q, limit as usize)))
+            }
+            _ => Err(EditorError::Internal(format!("unknown command: {command}"))),
         }
-        let s = settings::load(&settings::settings_path(&self.data_dir));
-        if s.mcp_enabled {
-            self.apply_mcp(true, s.mcp_port);
-        }
     }
 
-    /// The server's own small runtime, made on first use: a core with the AI switch off has no extra thread.
-    fn apply_mcp(&self, enabled: bool, port: u16) {
-        if !enabled && self.runtime.get().is_none() {
-            return;
-        }
-        let rt = self.runtime.get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(1)
-                .thread_name("hana-editor-mcp")
-                .enable_all()
-                .build()
-                .expect("mcp runtime")
-        });
-        rt.block_on(self.mcp.apply(enabled, port));
-    }
-
-    /// The port of the running server (for `editor.json`).
-    pub fn mcp_port(&self) -> Option<u16> {
-        self.mcp.port()
-    }
-
-    /// Tab counts the window last published (for `editor.json`): `openFiles`, `unsaved`, `languageServers`.
-    pub fn status_counts(&self) -> crate::status_file::Counts {
-        let s = self.shared.ui_state.lock().unwrap();
-        let n = |k: &str| s[k].as_u64().unwrap_or(0);
-        let open = s["openFiles"].as_array().map(|a| a.len() as u64).unwrap_or(0);
-        let unsaved = s["openFiles"].as_array().map(|a| a.iter().filter(|f| f["unsaved"] == true).count() as u64).unwrap_or(0);
-        crate::status_file::Counts::from([("openFiles", open), ("unsaved", unsaved), ("languageServers", n("languageServers"))])
-    }
-
-    fn mcp_status(&self) -> McpStatus {
-        let h: HostStatus = self.mcp.status();
-        McpStatus {
-            enabled: h.enabled,
-            port: h.port,
-            listening: h.listening,
-            key_set: self.mcp.key_set(),
-            address: h.address,
-            key: h.key,
-            problem: h.problem,
-        }
-    }
-
-    /// The open folder (lane L1 calls this from `open_folder`); Java, Run and Test work inside it.
+    /// The open folder as lane L4 sees it (Java, Run and Test); `set_root` sets this too.
     pub fn set_project_root(&self, root: Option<PathBuf>) {
         *self.l4.root.lock().unwrap() = root;
     }
 
-    /// Where the core sends events (the shell emits them to the window).
-    pub fn set_event_sink(&self, sink: Emit) {
-        *self.shared.emit.lock().unwrap() = Some(sink.clone());
+    /// Where the core sends events (`index_progress`, `run_output` ...): the shell emits them to the window.
+    pub fn set_event_sink(&self, sink: EventSink) {
+        self.l7.set_emit(sink.clone());
+        self.lsp.set_event_sink(sink.clone());
+        self.search.set_emitter(sink.clone());
         *self.l4.sink.lock().unwrap() = Some(sink);
     }
 
@@ -149,49 +122,20 @@ impl Core {
                 settings::save(&path, &s)?;
                 Ok(json!(s))
             }
-            "mcp_status" => Ok(json!(self.mcp_status())),
-            "mcp_set_enabled" => {
-                let enabled = args["enabled"].as_bool().unwrap_or(false);
-                let mut s = settings::load(&path);
-                s.mcp_enabled = enabled;
-                settings::save(&path, &s)?;
-                self.apply_mcp(enabled, s.mcp_port);
-                Ok(json!(self.mcp_status()))
-            }
-            "mcp_new_key" => {
-                self.mcp.new_key().map_err(|p| EditorError::Internal(format!("{}: {}", p.kind, p.detail)))?;
-                let key = self.mcp.status().key;
-                Ok(json!(key.unwrap_or_default()))
-            }
-            "mcp_read_log" => {
-                let days = args["days"].as_u64().unwrap_or(7) as u32;
-                let lines: Vec<McpLogLine> = self
-                    .mcp
-                    .log()
-                    .list(days)
-                    .into_iter()
-                    .take(50)
-                    .map(|e| McpLogLine { when: bangkok(&e.at), tool: e.tool, ok: e.ok })
-                    .collect();
-                Ok(json!(lines))
-            }
-            "publish_state" => {
-                *self.shared.ui_state.lock().unwrap() = args["state"].clone();
-                Ok(Value::Null)
+            "list_commands" => Ok(json!(search::list_commands())),
+            "search_files" | "search_text" | "cancel_search" | "replace_preview" | "replace_apply" | "undo_replace" | "search_symbols" => {
+                self.handle_search(command, args)
             }
             "java_overview" => Ok(json!(self.l4.java_overview()?)),
             "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
+            c if l7::COMMANDS.contains(&c) => self.l7.handle(c, args),
+            c if lsp::command_names().contains(&c) => {
+                let root = self.l4.root.lock().unwrap().clone();
+                lsp::handle(&self.lsp, root.as_deref(), c, args)
+            }
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
-    }
-}
-
-/// An RFC 3339 time as Bangkok time (UTC+7), "2026-12-12 03:04:05".
-fn bangkok(at: &str) -> String {
-    match at.parse::<jiff::Timestamp>().ok().and_then(|t| t.in_tz("Asia/Bangkok").ok()) {
-        Some(z) => z.strftime("%Y-%m-%d %H:%M:%S").to_string(),
-        None => at.to_string(),
     }
 }
 
@@ -217,22 +161,35 @@ mod tests {
     }
 
     #[test]
+    fn search_commands_need_a_folder_and_then_answer_through_the_core() {
+        let c = core("s");
+        assert_eq!(c.handle("search_files", &json!({"query": "a", "limit": 5})), Err(EditorError::NotFound("engine.noProject".into())));
+        assert_eq!(c.handle("list_commands", &json!({})).unwrap()[0]["id"], "open_file");
+        let dir = c.data_dir.join("proj");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Hello.java"), "class Hello {}\n").unwrap();
+        c.set_root(Some(dir));
+        assert_eq!(c.handle("search_files", &json!({"query": "hel", "limit": 5})).unwrap()[0]["path"], "Hello.java");
+        let hits = c.handle("search_text", &json!({"request": {"search_id": "a", "query": "class"}})).unwrap();
+        assert_eq!(hits[0]["line"], 1);
+        let bad = c.handle("search_text", &json!({"request": {"query": "(", "regex": true}}));
+        assert!(matches!(bad, Err(EditorError::BadPattern(_))));
+        let r = json!({"request": {"search": {"query": "Hello"}, "replacement": "Hi"}});
+        let token = c.handle("replace_apply", &r).unwrap();
+        assert_eq!(std::fs::read_to_string(c.root().unwrap().join("Hello.java")).unwrap(), "class Hi {}\n");
+        c.handle("undo_replace", &json!({ "token": token })).unwrap();
+        assert_eq!(std::fs::read_to_string(c.root().unwrap().join("Hello.java")).unwrap(), "class Hello {}\n");
+        let _ = std::fs::remove_dir_all(&c.data_dir);
+    }
+
+    #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
-            ![
-                "app_info",
-                "get_settings",
-                "save_settings",
-                "java_overview",
-                "set_project_java",
-                "mcp_status",
-                "mcp_set_enabled",
-                "mcp_new_key",
-                "mcp_read_log",
-                "publish_state",
-            ]
-            .contains(c)
+            !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c)
+                && !l7::COMMANDS.contains(c)
+                && !lsp::command_names().contains(c)
+                && contract::lane_of(c) != Some("L2")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }

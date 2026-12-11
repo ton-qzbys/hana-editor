@@ -33,6 +33,7 @@ export const COMMANDS = [
   "lsp_references",
   "lsp_rename",
   "lsp_format",
+  "lsp_sync",
   "list_problems",
   "java_overview",
   "set_project_java",
@@ -91,7 +92,7 @@ export const EVENTS = [
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
-export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"] as const;
+export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 /** What a rejected command carries: `{ kind, detail }`. A `not_built` or `internal` detail may be a `words` key (`engine.*`). */
 export interface EditorError { kind: ErrorKind; detail?: string }
@@ -129,6 +130,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_references: ["path", "line", "col"],
   lsp_rename: ["path", "line", "col", "newName"],
   lsp_format: ["path"],
+  lsp_sync: ["path", "text"],
   list_problems: [],
   java_overview: [],
   set_project_java: ["jdkPath"],
@@ -233,6 +235,8 @@ export type UndoToken = string;
 export interface FileHit {
   path: string;
   score: number;
+  /** Character positions in `path` that matched the query (for the highlight). */
+  matched: number[];
 }
 
 export interface TextSearchRequest {
@@ -665,6 +669,7 @@ export interface Api {
   lspReferences(path: string, line: number, col: number): Promise<Location[]>;
   lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
   lspFormat(path: string): Promise<TextEdits>;
+  lspSync(path: string, text: string): Promise<void>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;

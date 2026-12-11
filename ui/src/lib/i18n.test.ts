@@ -16,6 +16,6 @@ describe("catalogs", () => {
       expect(Object.keys(TH), m[1]).toContain(m[1]);
       expect(EN[m[1] as keyof typeof EN], m[1]).toBe(m[2]);
     }
-    for (const kind of ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"]) expect(Object.keys(TH)).toContain(`error.${kind}`);
+    for (const kind of ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"]) expect(Object.keys(TH)).toContain(`error.${kind}`);
   });
 });

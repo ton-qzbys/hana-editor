@@ -29,7 +29,7 @@ fn main() {
     let core = Arc::new(if is_selftest {
         Core::new(settings::data_dir())
     } else {
-        Core::with_key_store(settings::data_dir(), Arc::new(mcp_shell::CredentialKeyStore))
+        Core::with_key_store(settings::data_dir(), Some(Arc::new(mcp_shell::CredentialKeyStore)))
     });
     if is_selftest {
         let report = selftest::run(&core);
@@ -40,11 +40,12 @@ fn main() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(State(core.clone()))
         .setup(move |app| {
-            // the core tells the window about events (`link_open` from the AI's editor_open); the AI server starts if it is on
+            // events go to the window under the contract's names (`lsp_state`, `link_open`, ...); the AI server starts if it is on
             let handle = app.handle().clone();
-            core.attach(Some(Arc::new(move |name, payload| {
+            core.set_event_sink(Arc::new(move |name, payload| {
                 let _ = handle.emit(name, payload);
-            })));
+            }));
+            core.attach();
             if let Some(status) = mcp_shell::status_file(core.clone()) {
                 app.manage(status);
             }

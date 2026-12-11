@@ -31,10 +31,11 @@ fn free_port() -> u16 {
 fn core(name: &str, store: Arc<MemoryKeyStore>) -> Arc<Core> {
     let d = std::env::temp_dir().join(format!("hana-editor-mcp-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
-    let c = Arc::new(Core::with_key_store(d, store));
+    let c = Arc::new(Core::with_key_store(d, Some(store)));
     let opened = Arc::new(Mutex::new(Vec::<Value>::new()));
     let o = opened.clone();
-    c.attach(Some(Arc::new(move |name, v| o.lock().unwrap().push(json!({"event": name, "payload": v})))));
+    c.set_event_sink(Arc::new(move |name, v| o.lock().unwrap().push(json!({"event": name, "payload": v}))));
+    c.attach();
     c
 }
 
@@ -53,7 +54,7 @@ fn off_by_default_then_on_with_a_key_then_off_closes_the_port() {
     let c = core("a", store.clone());
     let st = c.handle("mcp_status", &json!({})).unwrap();
     assert_eq!((st["enabled"].as_bool(), st["listening"].as_bool(), st["key"].is_null()), (Some(false), Some(false), true));
-    assert!(c.mcp_port().is_none());
+    assert!(c.l7.port().is_none());
     // choose a free port, then switch on
     let port = free_port();
     let mut s = c.handle("get_settings", &json!({})).unwrap();
@@ -64,7 +65,7 @@ fn off_by_default_then_on_with_a_key_then_off_closes_the_port() {
         move || c.handle("mcp_set_enabled", &json!({"enabled": true})).unwrap()
     });
     assert_eq!(st["listening"], true, "{st}");
-    assert_eq!(c.mcp_port(), Some(port));
+    assert_eq!(c.l7.port(), Some(port));
     let key = st["key"].as_str().unwrap().to_string();
     assert!(key.starts_with("hek_") && key.len() == 68);
     assert_eq!(store.get().unwrap().as_deref(), Some(key.as_str()), "the key lives in the store");
@@ -89,8 +90,12 @@ fn off_by_default_then_on_with_a_key_then_off_closes_the_port() {
             http(port, &[("Authorization", &auth)], &rpc(3, "tools/call", json!({"name": "editor_state", "arguments": {}}))).await;
         assert!(body.contains("No project is open"), "{body}");
         // a lane that is not built answers in words, not a crash
-        let (_, body) =
-            http(port, &[("Authorization", &auth)], &rpc(4, "tools/call", json!({"name": "editor_problems", "arguments": {}}))).await;
+        let (_, body) = http(
+            port,
+            &[("Authorization", &auth)],
+            &rpc(4, "tools/call", json!({"name": "editor_test_results", "arguments": {"runId": "t-1"}})),
+        )
+        .await;
         assert!(body.contains("Not available yet") && body.contains("\"isError\":true"), "{body}");
         // actions are refused while the setting is off
         let (_, body) =
@@ -107,8 +112,8 @@ fn off_by_default_then_on_with_a_key_then_off_closes_the_port() {
         &json!({"state": {"project": "/work/order", "openFiles": [{"path": "a", "unsaved": true}, {"path": "b"}], "languageServers": 1}}),
     )
     .unwrap();
-    assert_eq!(c.status_counts()["unsaved"], 1);
-    assert_eq!(c.status_counts()["openFiles"], 2);
+    assert_eq!(c.l7.status_counts()["unsaved"], 1);
+    assert_eq!(c.l7.status_counts()["openFiles"], 2);
     let log = c.handle("mcp_read_log", &json!({"days": 1})).unwrap();
     assert!(log.as_array().unwrap().len() >= 3 && log[0]["when"].as_str().unwrap().len() == 19, "{log}");
     // a new key refuses the old one
@@ -126,7 +131,7 @@ fn off_by_default_then_on_with_a_key_then_off_closes_the_port() {
         move || c.handle("mcp_set_enabled", &json!({"enabled": false})).unwrap()
     });
     assert_eq!(st["listening"], false);
-    assert!(c.mcp_port().is_none());
+    assert!(c.l7.port().is_none());
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "off means off");
     let _ = std::fs::remove_dir_all(&c.data_dir);
 }

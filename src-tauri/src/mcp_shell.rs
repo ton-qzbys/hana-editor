@@ -28,5 +28,5 @@ impl KeyStore for CredentialKeyStore {
 /// Starts `editor.json` (counts the window published, `mcp.port` while the server listens). None where the OS has no status folder.
 pub fn status_file(core: Arc<Core>) -> Option<StatusFile> {
     let c = core.clone();
-    StatusFile::start_with_port(None, move || c.status_counts(), move || core.mcp_port())
+    StatusFile::start_with_port(None, move || c.l7.status_counts(), move || core.l7.port())
 }
