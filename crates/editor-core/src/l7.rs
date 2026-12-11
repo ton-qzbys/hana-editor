@@ -49,6 +49,19 @@ impl McpBackend for Shared {
             }
             s["project"] = json!(root.to_string_lossy());
         }
+        // run ids and services: what the window published wins, else the core's own (lane L4)
+        if let Some(core) = self.core.get().and_then(Weak::upgrade) {
+            if let Some(hints) = core.l4.state_hints().as_object().filter(|h| !h.is_empty()) {
+                if s.is_null() {
+                    s = json!({});
+                }
+                for (k, v) in hints {
+                    if s[k].is_null() {
+                        s[k] = v.clone();
+                    }
+                }
+            }
+        }
         s
     }
     fn actions_allowed(&self) -> bool {
@@ -189,5 +202,46 @@ mod tests {
     fn bangkok_time_is_utc_plus_7() {
         assert_eq!(bangkok("2026-12-11T20:00:00Z"), "2026-12-12 03:00:00");
         assert_eq!(bangkok("not a time"), "not a time");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_log_and_test_results_answer_from_the_cores_own_runs() {
+        use crate::mcp_log::McpLog;
+        use crate::mcp_tools::Tools;
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("hana-editor-l7l4-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("build.gradle"), "plugins { id 'org.springframework.boot' }").unwrap();
+        let script = d.join("gradlew");
+        std::fs::write(&script, "#!/bin/sh\necho 'ERROR boom in the service'\nmkdir -p build/test-results/test\ncat > build/test-results/test/TEST-a.B.xml <<'X'\n<testsuite><testcase name=\"bad()\" classname=\"a.B\" time=\"0.2\"><failure message=\"expected: &lt;1&gt; but was: &lt;2&gt;\">x</failure></testcase></testsuite>\nX\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let core = Arc::new(Core::new(d.join("data")));
+        core.attach();
+        core.set_root(Some(d.clone()));
+        let backend: Arc<dyn McpBackend> = core.l7.shared.clone();
+        let tools = Tools { backend, log: Arc::new(McpLog::in_memory()) };
+        // nothing ran yet
+        assert!(tools.call("editor_run_log", &json!({})).unwrap_err().contains("No run yet"));
+        let wait = |id: &str| {
+            let t0 = std::time::Instant::now();
+            while core.l4.runs.get(id).unwrap().lock().unwrap().exited.is_none() {
+                assert!(t0.elapsed().as_secs() < 10, "run did not end");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        let run = core.handle("run_service", &json!({"serviceId": ".", "profiles": ["sit"]})).unwrap();
+        wait(run["run_id"].as_str().unwrap());
+        let log = tools.call("editor_run_log", &json!({})).unwrap();
+        assert!(log.contains("[error] ERROR boom in the service"), "{log}");
+        let test = core.handle("run_tests", &json!({"request": {"service_id": ".", "filter": null}})).unwrap();
+        wait(test["run_id"].as_str().unwrap());
+        let res = tools.call("editor_test_results", &json!({"failedOnly": true})).unwrap();
+        assert!(res.contains("bad") && res.contains("failed"), "{res}");
+        let state = tools.call("editor_state", &json!({})).unwrap();
+        assert!(state.contains("lastRunId") && state.contains("\"services\""), "{state}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
