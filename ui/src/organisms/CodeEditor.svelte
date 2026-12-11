@@ -15,6 +15,7 @@
   import { t } from "../lib/i18n";
   import { tests } from "../lib/tests.svelte";
   import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
+  import { aiKeys } from "../lib/aiEditor";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -52,6 +53,7 @@
         onRun: (cls, method) => void tests.start(tests.serviceFor(file.path), method ? `${cls}.${method}` : cls),
         label: (s) => (s.method ? t("tests.runOne", { name: s.method }) : t("tests.runClass", { name: s.cls.split(".").pop() ?? s.cls })),
       })] : []),
+      aiKeys(),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       slot.of([]), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {

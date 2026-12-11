@@ -1,9 +1,11 @@
 import type { MsgKey } from "./th";
 /** English catalog of Hana Editor. The same keys as `th.ts`; counts are written `{n} {n#file|files}`. */
 import { MCP_EN } from "./parts/mcp.en";
+import { AI_EN } from "./parts/ai.en";
 
 export const EN: Record<MsgKey, string> = {
   ...MCP_EN,
+  ...AI_EN,
   "app.name": "Hana Editor",
   "app.mock": "Sample data (not a real project)",
   "nav.explorer": "Files in project",
@@ -173,6 +175,7 @@ export const EN: Record<MsgKey, string> = {
   "status.helperReady": "Java helper ready",
   "status.harness": "Hana Harness",
   "status.harnessTip": "Hana Harness is running",
+  "status.harnessDown": "Cannot reach Hana Harness; click to see why",
   "status.ai": "AI completion",
   "status.cursor": "Line {line}, column {col}",
   "status.mock": "Sample data",
@@ -294,7 +297,6 @@ export const EN: Record<MsgKey, string> = {
   "settings.ai.later": "Turning it off per language and the model used arrive with the AI part",
   "settings.harness.running": "Hana Harness is running",
   "settings.harness.models": "Chat: {chat} · completion: {completion} · {used} tokens used today",
-  "settings.harness.later": "Pasting the Harness key arrives with the AI and Harness part",
   "settings.git.later": "Git settings arrive with the Git part",
   "settings.terminal.later": "Terminal settings arrive with the terminal part",
   "empty.noProject.title": "No folder is open",

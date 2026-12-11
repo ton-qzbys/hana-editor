@@ -21,12 +21,17 @@
   import { keymap } from "./lib/keymap/keymap.svelte";
   import { app } from "./lib/state.svelte";
   import { startPublishingState } from "./lib/publishState.svelte";
+  import { harness } from "./lib/harness.svelte";
+  import { ai } from "./lib/ai.svelte";
   import { layout } from "./lib/layout";
   import { t } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
   $effect(() => startPublishingState());
+  /** Lane L6: Hana Harness status (every 30 s while visible) and the answers of the AI chat. */
+  $effect(() => harness.start());
+  $effect(() => ai.start());
   /** The Java overview is read again whenever a project opens (lane L4). */
   $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); });
 
@@ -47,6 +52,9 @@
       keymap.on("replace.inFiles", () => app.showSearch(true)),
       keymap.on("editor.find", () => app.openFind("find")),
       keymap.on("replace.inFile", () => app.openFind("replace")),
+      // lane L6: the AI chat (Ctrl L asks about the selection, Ctrl Shift L opens the chat)
+      keymap.on("ai.selection", () => ai.askAboutSelection()),
+      keymap.on("ai.chat", () => { app.rightOpen = !app.rightOpen; if (app.rightOpen) ai.open(); }),
     ];
     return () => offs.forEach((off) => off());
   });
@@ -89,7 +97,7 @@
     {/snippet}
     {#snippet right()}
       <ZoomChip />
-      {#if app.harnessRunning}<StatusItem dot="ok" words={t("status.harness")} tipText={t("status.harnessTip")} testid="status-harness" />{/if}
+      {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
       {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />
         <StatusItem words={app.current.content.encoding} testid="status-encoding" />

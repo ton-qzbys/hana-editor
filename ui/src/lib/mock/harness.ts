@@ -51,6 +51,7 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
       localStorage.setItem(KEY, key.trim());
       return status();
     },
+    openInHarness: async (link) => { (globalThis as unknown as Record<string, unknown>).__lastHarnessLink = link; },
     harnessForgetKey: async () => { localStorage.setItem(KEY, ""); },
     harnessThreads: async (): Promise<HarnessThread[]> => (await needKey()) ?? [{ id: THREAD, title: "ORD-412 สร้างคำสั่งซื้อ", status: "working", project: "order-service", worktree: `${ROOT}/.hana-worktrees/ord-412/order-service`, updated: "2026-12-11T18:20:00Z" }],
     aiChatSend: async (req) => {

@@ -88,6 +88,7 @@ pub const COMMANDS: &[&str] = &[
     "harness_set_key",
     "harness_forget_key",
     "harness_threads",
+    "open_in_harness",
     // L7
     "mcp_status",
     "mcp_set_enabled",
@@ -495,6 +496,8 @@ pub struct ContextChip {
     pub path: String,
     pub from_line: Option<u32>,
     pub to_line: Option<u32>,
+    /// The text as it is in the editor now (a file with unsaved typing is not the file on disk). `None` = the core reads the file.
+    pub text: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AiChatRequest {
@@ -757,6 +760,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "harness_set_key",
                 "harness_forget_key",
                 "harness_threads",
+                "open_in_harness",
             ],
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),

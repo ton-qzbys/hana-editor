@@ -297,6 +297,7 @@ impl Core {
             "ai_chat_send" => self.harness.chat_send(&Self::arg::<AiChatRequest>(args, "request")?).map(|_| Value::Null),
             "ai_chat_cancel" => self.harness.cancel(&Self::arg::<String>(args, "sessionId")?).map(|_| Value::Null),
             "ai_complete" => Ok(json!(self.harness.complete(&Self::arg::<AiCompleteRequest>(args, "request")?)?)),
+            "open_in_harness" => self.harness.open_link(&Self::arg::<String>(args, "link")?).map(|_| Value::Null),
             "hand_off_to_harness" => Ok(json!(self.harness.hand_off(&Self::arg::<HandOffRequest>(args, "request")?)?)),
             "harness_changes" => Ok(json!(self.harness.changes(&Self::arg::<String>(args, "threadId")?)?)),
             "decide_hunk" => self

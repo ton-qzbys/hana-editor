@@ -1,0 +1,107 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { mkdirSync } from "node:fs";
+
+// L6: the AI side chat and the Harness link on the browser mock (the mock "Harness" streams a canned Thai answer).
+mkdirSync("e2e/screens", { recursive: true });
+
+const DIRS = ["src", "src/main", "src/main/java", "src/main/java/com", "src/main/java/com/acme", "src/main/java/com/acme/order", "src/main/java/com/acme/order/api"];
+async function openController(page: Page, query = "") {
+  await page.goto(`/?theme=dark&lang=th${query}`);
+  await page.waitForSelector('[data-testid="file-tree"]');
+  for (const d of DIRS) await page.click(`[data-testid="tree-${d}"]`);
+  await page.click('[data-testid="tree-src/main/java/com/acme/order/api/OrderController.java"]');
+  await page.waitForSelector(".cm-content");
+}
+/** Select everything in the open file (CodeMirror's own Ctrl A). */
+async function selectSome(page: Page) {
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+a");
+}
+
+test("the chat opens from the rail, sends the open file, streams the answer and puts code in the file", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openController(page);
+  await page.click('[data-testid="rail-ai"]');
+  await expect(page.getByTestId("ai-chat")).toBeVisible();
+  await expect(page.getByTestId("ai-empty")).toBeVisible();
+  await expect(page.getByTestId("ai-send")).toBeDisabled();
+  await expect(page.getByTestId("ai-chip-file")).toContainText("OrderController.java");
+  await expect(page.getByText("Claude Sonnet 5.5 ผ่าน Hana Harness")).toBeVisible();
+
+  await page.getByTestId("ai-input").fill("ทำไม customerId เป็น null ได้ ทั้งที่ส่งมาแล้ว");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("ai-user")).toContainText("ทำไม customerId");
+  await expect(page.getByTestId("ai-answer")).toContainText("Jackson", { timeout: 5000 });
+  await expect(page.getByTestId("ai-to-harness")).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/20-ai-chat-1280-dark.png" });
+
+  // "ใส่ในไฟล์": the code block goes in at the cursor
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+Home");
+  await page.getByTestId("ai-insert").click();
+  await expect(page.locator(".cm-content")).toContainText('@JsonProperty("customerId")');
+  await expect(page.getByTestId("tab-OrderController.java")).toContainText("OrderController.java");
+  expect(errors).toEqual([]);
+});
+
+test("Ctrl L puts the selected lines in the question as a chip; a second chat is a second session; the file chip can come off", async ({ page }) => {
+  await openController(page);
+  await selectSome(page);
+  await page.keyboard.press("Control+l");
+  await expect(page.getByTestId("ai-chip-selection")).toContainText(/OrderController\.java:1-\d+/);
+  await expect(page.getByTestId("ai-input")).toBeFocused();
+  await page.getByTestId("ai-input").fill("อธิบายหน่อย?");
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-user").locator(".mchip").first()).toBeVisible();
+  await expect(page.getByTestId("ai-answer")).toContainText("Jackson", { timeout: 5000 });
+  await page.getByTestId("ai-new").click();
+  await expect(page.getByTestId("ai-empty")).toBeVisible();
+  await expect(page.locator('[data-testid^="ai-session-"]')).toHaveCount(2);
+  await page.getByRole("button", { name: /เอา ไฟล์ OrderController\.java ออกจากคำถาม/ }).click();
+  await expect(page.getByTestId("ai-chip-file")).toHaveCount(0);
+  await expect(page.getByTestId("ai-add-file")).toBeVisible();
+});
+
+test("send to Harness makes a task and says where it waits; the link opens through the system", async ({ page }) => {
+  await openController(page);
+  await page.click('[data-testid="rail-ai"]');
+  await page.getByTestId("ai-input").fill("ทำไม?");
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-to-harness")).toBeVisible({ timeout: 5000 });
+  await page.getByTestId("ai-to-harness").click();
+  await expect(page.getByTestId("ai-handoff")).toContainText("ส่งให้ Harness แล้ว");
+  await page.getByTestId("ai-handoff-open").click();
+  expect(await page.evaluate(() => (globalThis as unknown as Record<string, string>).__lastHarnessLink)).toBe("hanaharness://open?v=1&thread=t-ord-412");
+});
+
+test("without a key the chat says why and Settings takes the key; a wrong key is refused in words; Harness down shows the status chip", async ({ page }) => {
+  await openController(page, "&scene=no-key");
+  await page.click('[data-testid="rail-ai"]');
+  await expect(page.getByTestId("ai-no-harness")).toContainText("วาง key ของ Hana Harness");
+  await page.screenshot({ path: "e2e/screens/21-ai-no-key-1280-dark.png" });
+  await page.getByTestId("ai-open-settings").click();
+  await expect(page.getByTestId("empty-no-harness")).toBeVisible();
+  await page.getByTestId("harness-key-input").fill("not-a-key");
+  await page.getByTestId("harness-key-save").click();
+  await expect(page.getByTestId("harness-key-error")).toContainText("ขึ้นต้นด้วย hhk_");
+  await page.getByTestId("harness-key-input").fill("hhk_0123456789abcdef0123456789abcdef");
+  await page.getByTestId("harness-key-save").click();
+  await expect(page.getByTestId("harness-running")).toContainText("Claude Haiku");
+  await expect(page.getByTestId("harness-key-saved")).toBeVisible();
+  await expect(page.getByTestId("status-harness")).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/22-harness-settings-1280-dark.png" });
+  await page.getByTestId("harness-key-forget").click();
+  await expect(page.getByTestId("empty-no-harness")).toBeVisible();
+});
+
+test("English words follow and the panel has no accessibility violations", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=en");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.click('[data-testid="rail-ai"]');
+  await expect(page.getByTestId("ai-empty")).toContainText("Ask about the open code");
+  await expect(page.getByText("Claude Sonnet 5.5 through Hana Harness")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include('[data-testid="right-panel"]').analyze();
+  expect(axe.violations).toEqual([]);
+});
