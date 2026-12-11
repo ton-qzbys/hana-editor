@@ -1,0 +1,713 @@
+// The command contract between the UI and the core. Mirrors crates/editor-core/src/contract.rs (+ error.rs): a vitest checks the
+// command list, the event list, the settings fields and the error kinds. Change both in the same PR.
+
+export const COMMANDS = [
+  "app_info",
+  "get_settings",
+  "save_settings",
+  "open_folder",
+  "close_folder",
+  "recent_projects",
+  "forget_recent",
+  "list_dir",
+  "read_file",
+  "save_file",
+  "create_entry",
+  "rename_entry",
+  "delete_entry",
+  "undo_delete",
+  "search_files",
+  "search_text",
+  "cancel_search",
+  "replace_preview",
+  "replace_apply",
+  "undo_replace",
+  "search_symbols",
+  "list_commands",
+  "lsp_status",
+  "lsp_start",
+  "lsp_stop",
+  "lsp_complete",
+  "lsp_hover",
+  "lsp_definition",
+  "lsp_references",
+  "lsp_rename",
+  "lsp_format",
+  "list_problems",
+  "java_overview",
+  "set_project_java",
+  "list_services",
+  "run_service",
+  "stop_service",
+  "run_log",
+  "run_tests",
+  "test_results",
+  "rerun_failed",
+  "git_status",
+  "git_diff",
+  "git_stage",
+  "git_unstage",
+  "git_commit",
+  "git_push",
+  "git_pull",
+  "git_branches",
+  "git_switch",
+  "git_blame",
+  "git_log",
+  "terminal_open",
+  "terminal_write",
+  "terminal_resize",
+  "terminal_close",
+  "harness_status",
+  "ai_chat_send",
+  "ai_chat_cancel",
+  "ai_complete",
+  "hand_off_to_harness",
+  "harness_changes",
+  "decide_hunk",
+  "take_open_links",
+  "mcp_status",
+  "mcp_set_enabled",
+  "mcp_new_key",
+  "mcp_read_log",
+  "import_vscode",
+  "list_themes",
+  "check_update",
+  "install_update",
+] as const;
+export type Command = (typeof COMMANDS)[number];
+
+export const EVENTS = [
+  "file_changed",
+  "index_progress",
+  "lsp_state",
+  "run_output",
+  "test_result",
+  "terminal",
+  "harness_changes",
+  "link_open",
+  "ai_chat_chunk",
+] as const;
+export type EventName = (typeof EVENTS)[number];
+
+export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"] as const;
+export type ErrorKind = (typeof ERROR_KINDS)[number];
+/** What a rejected command carries: `{ kind, detail }`. A `not_built` or `internal` detail may be a `words` key (`engine.*`). */
+export interface EditorError { kind: ErrorKind; detail?: string }
+
+/** The argument names of every command, in the order the `Api` method takes them. */
+export const ARGS: Record<Command, readonly string[]> = {
+  app_info: [],
+  get_settings: [],
+  save_settings: ["settings"],
+  open_folder: ["path"],
+  close_folder: [],
+  recent_projects: [],
+  forget_recent: ["path"],
+  list_dir: ["path"],
+  read_file: ["path"],
+  save_file: ["path", "text", "encoding", "lineEnding"],
+  create_entry: ["path", "isDir"],
+  rename_entry: ["from", "to"],
+  delete_entry: ["path"],
+  undo_delete: ["token"],
+  search_files: ["query", "limit"],
+  search_text: ["request"],
+  cancel_search: ["searchId"],
+  replace_preview: ["request"],
+  replace_apply: ["request"],
+  undo_replace: ["token"],
+  search_symbols: ["query", "limit"],
+  list_commands: [],
+  lsp_status: [],
+  lsp_start: ["language"],
+  lsp_stop: ["language"],
+  lsp_complete: ["path", "line", "col"],
+  lsp_hover: ["path", "line", "col"],
+  lsp_definition: ["path", "line", "col"],
+  lsp_references: ["path", "line", "col"],
+  lsp_rename: ["path", "line", "col", "newName"],
+  lsp_format: ["path"],
+  list_problems: [],
+  java_overview: [],
+  set_project_java: ["jdkPath"],
+  list_services: [],
+  run_service: ["serviceId", "profiles"],
+  stop_service: ["runId"],
+  run_log: ["runId", "from"],
+  run_tests: ["request"],
+  test_results: ["runId"],
+  rerun_failed: ["runId"],
+  git_status: [],
+  git_diff: ["path", "staged"],
+  git_stage: ["paths"],
+  git_unstage: ["paths"],
+  git_commit: ["message"],
+  git_push: [],
+  git_pull: [],
+  git_branches: [],
+  git_switch: ["branch"],
+  git_blame: ["path", "line"],
+  git_log: ["limit"],
+  terminal_open: ["profile", "cwd"],
+  terminal_write: ["terminalId", "data"],
+  terminal_resize: ["terminalId", "cols", "rows"],
+  terminal_close: ["terminalId"],
+  harness_status: [],
+  ai_chat_send: ["request"],
+  ai_chat_cancel: ["sessionId"],
+  ai_complete: ["request"],
+  hand_off_to_harness: ["request"],
+  harness_changes: ["threadId"],
+  decide_hunk: ["threadId", "hunkId", "accept"],
+  take_open_links: [],
+  mcp_status: [],
+  mcp_set_enabled: ["enabled"],
+  mcp_new_key: [],
+  mcp_read_log: ["days"],
+  import_vscode: ["what"],
+  list_themes: [],
+  check_update: [],
+  install_update: [],
+};
+
+export interface AppInfo {
+  name: string;
+  version: string;
+  data_dir: string;
+}
+
+/** `settings.json`. Every field has a default; unknown fields are kept on save (`extra`). */
+/** `ui/src/lib/contract.ts` `DEFAULT_SETTINGS` has the same field names (a vitest checks). */
+export interface Settings {
+  language: string;
+  theme: string;
+  editor_theme: string;
+  keymap: string;
+  font_size: number;
+  tab_size: number;
+  format_on_save: boolean;
+  ai_completion: boolean;
+  ai_completion_off_languages: string[];
+  language_helper_mode: string;
+  mcp_enabled: boolean;
+  mcp_port: number;
+  mcp_allow_actions: boolean;
+  onboarded: boolean;
+}
+
+export interface ProjectInfo {
+  path: string;
+  name: string;
+  branch: string | null;
+  java: string | null;
+}
+
+export interface RecentProject {
+  path: string;
+  name: string;
+  opened_at: string;
+}
+
+/** `git` is the one-letter mark: "M" changed, "A" added, "?" untracked, "D" deleted. */
+export interface FileNode {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  git: string | null;
+}
+
+export interface FileContent {
+  path: string;
+  text: string;
+  encoding: string;
+  line_ending: string;
+  read_only: boolean;
+  size: number;
+}
+
+export type UndoToken = string;
+
+export interface FileHit {
+  path: string;
+  score: number;
+}
+
+export interface TextSearchRequest {
+  search_id: string;
+  query: string;
+  match_case: boolean;
+  whole_word: boolean;
+  regex: boolean;
+  include: string | null;
+  exclude: string | null;
+  limit: number;
+}
+
+export interface TextHit {
+  path: string;
+  line: number;
+  col: number;
+  text: string;
+}
+
+export interface ReplaceRequest {
+  search: TextSearchRequest;
+  replacement: string;
+  paths: string[] | null;
+}
+
+export interface ReplaceChange {
+  line: number;
+  before: string;
+  after: string;
+}
+
+export interface ReplaceFile {
+  path: string;
+  changes: ReplaceChange[];
+}
+
+export interface ReplacePreview {
+  files: ReplaceFile[];
+}
+
+export interface SymbolHit {
+  name: string;
+  kind: string;
+  path: string;
+  line: number;
+}
+
+export interface CommandInfo {
+  id: string;
+  label: string;
+  keys: string[];
+}
+
+/** `state`: "off" | "starting" | "ready" | "failed" | "missing" (the reason is a `words` key in `detail`). */
+export interface LspServerState {
+  language: string;
+  state: string;
+  detail: string | null;
+  ram_mb: number | null;
+  idle_seconds: number | null;
+}
+
+export interface CompletionItem {
+  label: string;
+  kind: string;
+  detail: string | null;
+  doc: string | null;
+  insert: string;
+}
+
+export interface HoverInfo {
+  text: string;
+}
+
+export interface Location {
+  path: string;
+  line: number;
+  col: number;
+}
+
+export interface TextEdit {
+  line: number;
+  col: number;
+  end_line: number;
+  end_col: number;
+  new_text: string;
+}
+
+export interface FileEdit {
+  path: string;
+  edits: TextEdit[];
+}
+
+export interface TextEdits {
+  files: FileEdit[];
+}
+
+/** `severity`: "error" | "warning" | "info". */
+export interface Problem {
+  path: string;
+  line: number;
+  col: number;
+  severity: string;
+  message: string;
+  source: string | null;
+}
+
+export interface Jdk {
+  path: string;
+  version: string;
+  vendor: string;
+}
+
+/** One place that uses a Java: `what` = "helper" | "run" | "gradle" | "terminal" | "outside_terminal". */
+export interface JavaUse {
+  what: string;
+  java: string;
+  ok: boolean;
+}
+
+export interface JavaOverview {
+  jdks: Jdk[];
+  project_java: string | null;
+  wants: string | null;
+  uses: JavaUse[];
+}
+
+export interface Service {
+  id: string;
+  name: string;
+  path: string;
+  port: number | null;
+  profiles: string[];
+  chosen: string[];
+}
+
+export interface RunInfo {
+  run_id: string;
+}
+
+/** `level`: "error" | "warn" | "info" | "debug" | "plain". */
+export interface RunLine {
+  level: string;
+  text: string;
+}
+
+export interface RunLogChunk {
+  lines: RunLine[];
+  next: number;
+}
+
+export interface TestRequest {
+  service_id: string;
+  filter: string | null;
+}
+
+export interface TestRunInfo {
+  run_id: string;
+}
+
+/** `status`: "passed" | "failed" | "skipped". */
+export interface TestResult {
+  class: string;
+  name: string;
+  status: string;
+  millis: number;
+  expected: string | null;
+  actual: string | null;
+  path: string | null;
+  line: number | null;
+}
+
+/** `status`: "M" | "A" | "D" | "?" | "R". */
+export interface ChangedFile {
+  path: string;
+  status: string;
+  staged: boolean;
+}
+
+export interface GitStatus {
+  branch: string;
+  ahead: number;
+  behind: number;
+  files: ChangedFile[];
+}
+
+/** `kind`: "add" | "remove" | "context". Removed lines are drawn with a red background, never struck through. */
+export interface DiffLine {
+  kind: string;
+  text: string;
+}
+
+export interface DiffHunk {
+  old_start: number;
+  new_start: number;
+  lines: DiffLine[];
+}
+
+export interface FileDiff {
+  path: string;
+  hunks: DiffHunk[];
+}
+
+export interface BranchInfo {
+  name: string;
+  current: boolean;
+  remote: boolean;
+}
+
+export interface BlameLine {
+  author: string;
+  when: string;
+  summary: string;
+}
+
+export interface CommitInfo {
+  id: string;
+  author: string;
+  when: string;
+  summary: string;
+}
+
+export interface TerminalInfo {
+  terminal_id: string;
+}
+
+export interface HarnessStatus {
+  running: boolean;
+  chat_model: string | null;
+  completion_model: string | null;
+  used_today: string | null;
+}
+
+/** `kind`: "file" | "selection". */
+export interface ContextChip {
+  kind: string;
+  path: string;
+  from_line: number | null;
+  to_line: number | null;
+}
+
+export interface AiChatRequest {
+  session_id: string;
+  text: string;
+  context: ContextChip[];
+}
+
+export interface AiCompleteRequest {
+  request_id: string;
+  path: string;
+  prefix: string;
+  suffix: string;
+}
+
+export interface AiCompletion {
+  text: string;
+}
+
+export interface HandOffRequest {
+  file: string;
+  from_line: number | null;
+  to_line: number | null;
+  text: string;
+  problems: Problem[];
+}
+
+export interface HandOffResult {
+  thread_link: string | null;
+}
+
+export interface HarnessHunk {
+  id: string;
+  path: string;
+  hunk: DiffHunk;
+  decided: boolean;
+}
+
+export interface HarnessChanges {
+  thread_id: string;
+  thread_title: string;
+  worktree: string;
+  files: ChangedFile[];
+  hunks: HarnessHunk[];
+}
+
+export interface OpenLink {
+  path: string | null;
+  line: number | null;
+  col: number | null;
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  port: number;
+  listening: boolean;
+  key_set: boolean;
+}
+
+export interface McpLogLine {
+  when: string;
+  tool: string;
+  ok: boolean;
+}
+
+export interface ImportResult {
+  keymap: string | null;
+  font_size: number | null;
+  tab_size: number | null;
+  recent: string[];
+  editor_theme: string | null;
+}
+
+export interface ThemeInfo {
+  id: string;
+  name: string;
+  dark: boolean;
+}
+
+/** `kind`: "none" | "offer" | "installing" | "failed". */
+export interface UpdateState {
+  kind: string;
+  version: string | null;
+}
+
+export interface FileChanged {
+  path: string;
+  kind: string;
+}
+
+export interface IndexProgress {
+  search_id: string | null;
+  done: number;
+  total: number;
+  finished: boolean;
+}
+
+export interface RunOutput {
+  run_id: string;
+  lines: RunLine[];
+  exited: number | null;
+}
+
+export interface TestResultEvent {
+  run_id: string;
+  result: TestResult;
+  finished: boolean;
+}
+
+export interface TerminalOutput {
+  terminal_id: string;
+  data: string;
+}
+
+export interface HarnessChangesEvent {
+  thread_id: string;
+}
+
+export interface AiChatChunk {
+  session_id: string;
+  text: string;
+  done: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  language: "th",
+  theme: "dark",
+  editor_theme: "hana-dark",
+  keymap: "vscode",
+  font_size: 14,
+  tab_size: 4,
+  format_on_save: false,
+  ai_completion: true,
+  ai_completion_off_languages: [],
+  language_helper_mode: "on_open",
+  mcp_enabled: false,
+  mcp_port: 0,
+  mcp_allow_actions: false,
+  onboarded: false,
+};
+
+export const DEFAULT_MCP_PORT = 47645;
+
+/** The events the core sends and what they carry. */
+export interface EventPayloads {
+  file_changed: FileChanged;
+  index_progress: IndexProgress;
+  lsp_state: LspServerState;
+  run_output: RunOutput;
+  test_result: TestResultEvent;
+  terminal: TerminalOutput;
+  harness_changes: HarnessChangesEvent;
+  link_open: OpenLink;
+  ai_chat_chunk: AiChatChunk;
+}
+
+/** Every command as a method (`lib/api.ts` `methodOf`: `save_settings` is `saveSettings`) and every event as a listener. */
+export interface Api {
+  appInfo(): Promise<AppInfo>;
+  getSettings(): Promise<Settings>;
+  saveSettings(settings: Settings): Promise<Settings>;
+  openFolder(path: string): Promise<ProjectInfo>;
+  closeFolder(): Promise<void>;
+  recentProjects(): Promise<RecentProject[]>;
+  forgetRecent(path: string): Promise<void>;
+  listDir(path: string): Promise<FileNode[]>;
+  readFile(path: string): Promise<FileContent>;
+  saveFile(path: string, text: string, encoding: string, lineEnding: string): Promise<void>;
+  createEntry(path: string, isDir: boolean): Promise<void>;
+  renameEntry(from: string, to: string): Promise<void>;
+  deleteEntry(path: string): Promise<UndoToken>;
+  undoDelete(token: UndoToken): Promise<void>;
+  searchFiles(query: string, limit: number): Promise<FileHit[]>;
+  searchText(request: TextSearchRequest): Promise<TextHit[]>;
+  cancelSearch(searchId: string): Promise<void>;
+  replacePreview(request: ReplaceRequest): Promise<ReplacePreview>;
+  replaceApply(request: ReplaceRequest): Promise<UndoToken>;
+  undoReplace(token: UndoToken): Promise<void>;
+  searchSymbols(query: string, limit: number): Promise<SymbolHit[]>;
+  listCommands(): Promise<CommandInfo[]>;
+  lspStatus(): Promise<LspServerState[]>;
+  lspStart(language: string): Promise<void>;
+  lspStop(language: string): Promise<void>;
+  lspComplete(path: string, line: number, col: number): Promise<CompletionItem[]>;
+  lspHover(path: string, line: number, col: number): Promise<HoverInfo | null>;
+  lspDefinition(path: string, line: number, col: number): Promise<Location[]>;
+  lspReferences(path: string, line: number, col: number): Promise<Location[]>;
+  lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
+  lspFormat(path: string): Promise<TextEdits>;
+  listProblems(): Promise<Problem[]>;
+  javaOverview(): Promise<JavaOverview>;
+  setProjectJava(jdkPath: string): Promise<JavaOverview>;
+  listServices(): Promise<Service[]>;
+  runService(serviceId: string, profiles: string[]): Promise<RunInfo>;
+  stopService(runId: string): Promise<void>;
+  runLog(runId: string, from: number): Promise<RunLogChunk>;
+  runTests(request: TestRequest): Promise<TestRunInfo>;
+  testResults(runId: string): Promise<TestResult[]>;
+  rerunFailed(runId: string): Promise<TestRunInfo>;
+  gitStatus(): Promise<GitStatus>;
+  gitDiff(path: string, staged: boolean): Promise<FileDiff>;
+  gitStage(paths: string[]): Promise<void>;
+  gitUnstage(paths: string[]): Promise<void>;
+  gitCommit(message: string): Promise<void>;
+  gitPush(): Promise<void>;
+  gitPull(): Promise<void>;
+  gitBranches(): Promise<BranchInfo[]>;
+  gitSwitch(branch: string): Promise<void>;
+  gitBlame(path: string, line: number): Promise<BlameLine>;
+  gitLog(limit: number): Promise<CommitInfo[]>;
+  terminalOpen(profile: string, cwd: string|null): Promise<TerminalInfo>;
+  terminalWrite(terminalId: string, data: string): Promise<void>;
+  terminalResize(terminalId: string, cols: number, rows: number): Promise<void>;
+  terminalClose(terminalId: string): Promise<void>;
+  harnessStatus(): Promise<HarnessStatus>;
+  aiChatSend(request: AiChatRequest): Promise<void>;
+  aiChatCancel(sessionId: string): Promise<void>;
+  aiComplete(request: AiCompleteRequest): Promise<AiCompletion | null>;
+  handOffToHarness(request: HandOffRequest): Promise<HandOffResult>;
+  harnessChanges(threadId: string): Promise<HarnessChanges>;
+  decideHunk(threadId: string, hunkId: string, accept: boolean): Promise<void>;
+  takeOpenLinks(): Promise<OpenLink[]>;
+  mcpStatus(): Promise<McpStatus>;
+  mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
+  mcpNewKey(): Promise<string>;
+  mcpReadLog(days: number): Promise<McpLogLine[]>;
+  importVscode(what: string): Promise<ImportResult>;
+  listThemes(): Promise<ThemeInfo[]>;
+  checkUpdate(): Promise<UpdateState>;
+  installUpdate(): Promise<void>;
+  onFileChanged(handler: (payload: EventPayloads['file_changed']) => void): Promise<() => void>;
+  onIndexProgress(handler: (payload: EventPayloads['index_progress']) => void): Promise<() => void>;
+  onLspState(handler: (payload: EventPayloads['lsp_state']) => void): Promise<() => void>;
+  onRunOutput(handler: (payload: EventPayloads['run_output']) => void): Promise<() => void>;
+  onTestResult(handler: (payload: EventPayloads['test_result']) => void): Promise<() => void>;
+  onTerminal(handler: (payload: EventPayloads['terminal']) => void): Promise<() => void>;
+  onHarnessChanges(handler: (payload: EventPayloads['harness_changes']) => void): Promise<() => void>;
+  onLinkOpen(handler: (payload: EventPayloads['link_open']) => void): Promise<() => void>;
+  onAiChatChunk(handler: (payload: EventPayloads['ai_chat_chunk']) => void): Promise<() => void>;
+}

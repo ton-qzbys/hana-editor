@@ -1,0 +1,718 @@
+//! The command contract between the UI and the core.
+//! Mirrored by `ui/src/lib/contract.ts`; a vitest checks the command list, the event list, the settings fields and the error
+//! kinds. Change both in the same PR. `docs/contract.md` has one line per command.
+//!
+//! T0 (scaffold): every command, event and type the lanes L1-L8 need is here, so UI and core lanes run in parallel. Until a lane
+//! lands its handler (`handlers.rs`), the command answers `EditorError::NotBuilt` and only the browser mock answers it.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub use crate::error::EditorError;
+
+/// Every command the UI may call, grouped by the lane that implements it.
+pub const COMMANDS: &[&str] = &[
+    // app
+    "app_info",
+    "get_settings",
+    "save_settings",
+    // L1
+    "open_folder",
+    "close_folder",
+    "recent_projects",
+    "forget_recent",
+    "list_dir",
+    "read_file",
+    "save_file",
+    "create_entry",
+    "rename_entry",
+    "delete_entry",
+    "undo_delete",
+    // L2
+    "search_files",
+    "search_text",
+    "cancel_search",
+    "replace_preview",
+    "replace_apply",
+    "undo_replace",
+    "search_symbols",
+    "list_commands",
+    // L3
+    "lsp_status",
+    "lsp_start",
+    "lsp_stop",
+    "lsp_complete",
+    "lsp_hover",
+    "lsp_definition",
+    "lsp_references",
+    "lsp_rename",
+    "lsp_format",
+    "list_problems",
+    // L4
+    "java_overview",
+    "set_project_java",
+    "list_services",
+    "run_service",
+    "stop_service",
+    "run_log",
+    "run_tests",
+    "test_results",
+    "rerun_failed",
+    // L5
+    "git_status",
+    "git_diff",
+    "git_stage",
+    "git_unstage",
+    "git_commit",
+    "git_push",
+    "git_pull",
+    "git_branches",
+    "git_switch",
+    "git_blame",
+    "git_log",
+    "terminal_open",
+    "terminal_write",
+    "terminal_resize",
+    "terminal_close",
+    // L6
+    "harness_status",
+    "ai_chat_send",
+    "ai_chat_cancel",
+    "ai_complete",
+    "hand_off_to_harness",
+    "harness_changes",
+    "decide_hunk",
+    "take_open_links",
+    // L7
+    "mcp_status",
+    "mcp_set_enabled",
+    "mcp_new_key",
+    "mcp_read_log",
+    // L8
+    "import_vscode",
+    "list_themes",
+    "check_update",
+    "install_update",
+];
+
+/// Every event the core may send to the UI.
+pub const EVENTS: &[&str] = &[
+    "file_changed",
+    "index_progress",
+    "lsp_state",
+    "run_output",
+    "test_result",
+    "terminal",
+    "harness_changes",
+    "link_open",
+    "ai_chat_chunk",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    pub data_dir: String,
+}
+
+/// `settings.json`. Every field has a default; unknown fields are kept on save (`extra`).
+/// `ui/src/lib/contract.ts` `DEFAULT_SETTINGS` has the same field names (a vitest checks).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// "th" | "en" | "system"
+    pub language: String,
+    /// "dark" | "light" | "system"
+    pub theme: String,
+    /// Editor theme id (colours only the code area); default "hana-dark".
+    pub editor_theme: String,
+    /// "vscode" | "intellij" | "custom"
+    pub keymap: String,
+    pub font_size: u32,
+    pub tab_size: u32,
+    pub format_on_save: bool,
+    /// AI ghost text through Hana Harness.
+    pub ai_completion: bool,
+    /// Languages where ghost text is off.
+    pub ai_completion_off_languages: Vec<String>,
+    /// "on_open" (default) | "always" | "light"
+    pub language_helper_mode: String,
+    pub mcp_enabled: bool,
+    /// 0 = the default 47645.
+    pub mcp_port: u16,
+    /// Lets MCP `editor_run` / `editor_test` act (off by default).
+    pub mcp_allow_actions: bool,
+    pub onboarded: bool,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            language: "th".into(),
+            theme: "dark".into(),
+            editor_theme: "hana-dark".into(),
+            keymap: "vscode".into(),
+            font_size: 14,
+            tab_size: 4,
+            format_on_save: false,
+            ai_completion: true,
+            ai_completion_off_languages: vec![],
+            language_helper_mode: "on_open".into(),
+            mcp_enabled: false,
+            mcp_port: 0,
+            mcp_allow_actions: false,
+            onboarded: false,
+            extra: BTreeMap::new(),
+        }
+    }
+}
+
+// ---- L1 editor core
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ProjectInfo {
+    pub path: String,
+    pub name: String,
+    pub branch: Option<String>,
+    pub java: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecentProject {
+    pub path: String,
+    pub name: String,
+    pub opened_at: String,
+}
+/// `git` is the one-letter mark: "M" changed, "A" added, "?" untracked, "D" deleted.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileNode {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub git: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileContent {
+    pub path: String,
+    pub text: String,
+    pub encoding: String,
+    pub line_ending: String,
+    pub read_only: bool,
+    pub size: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UndoToken(pub String);
+
+// ---- L2 search
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileHit {
+    pub path: String,
+    pub score: f64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct TextSearchRequest {
+    pub search_id: String,
+    pub query: String,
+    pub match_case: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+    pub include: Option<String>,
+    pub exclude: Option<String>,
+    pub limit: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TextHit {
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+    pub text: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ReplaceRequest {
+    pub search: TextSearchRequest,
+    pub replacement: String,
+    pub paths: Option<Vec<String>>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReplaceChange {
+    pub line: u32,
+    pub before: String,
+    pub after: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReplaceFile {
+    pub path: String,
+    pub changes: Vec<ReplaceChange>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReplacePreview {
+    pub files: Vec<ReplaceFile>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SymbolHit {
+    pub name: String,
+    pub kind: String,
+    pub path: String,
+    pub line: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CommandInfo {
+    pub id: String,
+    pub label: String,
+    pub keys: Vec<String>,
+}
+
+// ---- L3 language helpers
+/// `state`: "off" | "starting" | "ready" | "failed" | "missing" (the reason is a `words` key in `detail`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LspServerState {
+    pub language: String,
+    pub state: String,
+    pub detail: Option<String>,
+    pub ram_mb: Option<f64>,
+    pub idle_seconds: Option<u64>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CompletionItem {
+    pub label: String,
+    pub kind: String,
+    pub detail: Option<String>,
+    pub doc: Option<String>,
+    pub insert: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HoverInfo {
+    pub text: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Location {
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TextEdit {
+    pub line: u32,
+    pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+    pub new_text: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileEdit {
+    pub path: String,
+    pub edits: Vec<TextEdit>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TextEdits {
+    pub files: Vec<FileEdit>,
+}
+/// `severity`: "error" | "warning" | "info".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Problem {
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+    pub severity: String,
+    pub message: String,
+    pub source: Option<String>,
+}
+
+// ---- L4 Java, Run, Test
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Jdk {
+    pub path: String,
+    pub version: String,
+    pub vendor: String,
+}
+/// One place that uses a Java: `what` = "helper" | "run" | "gradle" | "terminal" | "outside_terminal".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct JavaUse {
+    pub what: String,
+    pub java: String,
+    pub ok: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct JavaOverview {
+    pub jdks: Vec<Jdk>,
+    pub project_java: Option<String>,
+    pub wants: Option<String>,
+    pub uses: Vec<JavaUse>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Service {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub port: Option<u16>,
+    pub profiles: Vec<String>,
+    pub chosen: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RunInfo {
+    pub run_id: String,
+}
+/// `level`: "error" | "warn" | "info" | "debug" | "plain".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RunLine {
+    pub level: String,
+    pub text: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RunLogChunk {
+    pub lines: Vec<RunLine>,
+    pub next: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TestRequest {
+    pub service_id: String,
+    pub filter: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TestRunInfo {
+    pub run_id: String,
+}
+/// `status`: "passed" | "failed" | "skipped".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TestResult {
+    pub class: String,
+    pub name: String,
+    pub status: String,
+    pub millis: u64,
+    pub expected: Option<String>,
+    pub actual: Option<String>,
+    pub path: Option<String>,
+    pub line: Option<u32>,
+}
+
+// ---- L5 git + terminal
+/// `status`: "M" | "A" | "D" | "?" | "R".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ChangedFile {
+    pub path: String,
+    pub status: String,
+    pub staged: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GitStatus {
+    pub branch: String,
+    pub ahead: u32,
+    pub behind: u32,
+    pub files: Vec<ChangedFile>,
+}
+/// `kind`: "add" | "remove" | "context". Removed lines are drawn with a red background, never struck through.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DiffLine {
+    pub kind: String,
+    pub text: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DiffHunk {
+    pub old_start: u32,
+    pub new_start: u32,
+    pub lines: Vec<DiffLine>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileDiff {
+    pub path: String,
+    pub hunks: Vec<DiffHunk>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BranchInfo {
+    pub name: String,
+    pub current: bool,
+    pub remote: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BlameLine {
+    pub author: String,
+    pub when: String,
+    pub summary: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CommitInfo {
+    pub id: String,
+    pub author: String,
+    pub when: String,
+    pub summary: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TerminalInfo {
+    pub terminal_id: String,
+}
+
+// ---- L6 AI + Harness link
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessStatus {
+    pub running: bool,
+    pub chat_model: Option<String>,
+    pub completion_model: Option<String>,
+    pub used_today: Option<String>,
+}
+/// `kind`: "file" | "selection".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ContextChip {
+    pub kind: String,
+    pub path: String,
+    pub from_line: Option<u32>,
+    pub to_line: Option<u32>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiChatRequest {
+    pub session_id: String,
+    pub text: String,
+    pub context: Vec<ContextChip>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiCompleteRequest {
+    pub request_id: String,
+    pub path: String,
+    pub prefix: String,
+    pub suffix: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiCompletion {
+    pub text: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HandOffRequest {
+    pub file: String,
+    pub from_line: Option<u32>,
+    pub to_line: Option<u32>,
+    pub text: String,
+    pub problems: Vec<Problem>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HandOffResult {
+    pub thread_link: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessHunk {
+    pub id: String,
+    pub path: String,
+    pub hunk: DiffHunk,
+    pub decided: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessChanges {
+    pub thread_id: String,
+    pub thread_title: String,
+    pub worktree: String,
+    pub files: Vec<ChangedFile>,
+    pub hunks: Vec<HarnessHunk>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct OpenLink {
+    pub path: Option<String>,
+    pub line: Option<u32>,
+    pub col: Option<u32>,
+}
+
+// ---- L7 MCP
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct McpStatus {
+    pub enabled: bool,
+    pub port: u16,
+    pub listening: bool,
+    pub key_set: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct McpLogLine {
+    pub when: String,
+    pub tool: String,
+    pub ok: bool,
+}
+
+// ---- L8 first run, themes, update
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ImportResult {
+    pub keymap: Option<String>,
+    pub font_size: Option<u32>,
+    pub tab_size: Option<u32>,
+    pub recent: Vec<String>,
+    pub editor_theme: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ThemeInfo {
+    pub id: String,
+    pub name: String,
+    pub dark: bool,
+}
+/// `kind`: "none" | "offer" | "installing" | "failed".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UpdateState {
+    pub kind: String,
+    pub version: Option<String>,
+}
+
+// ---- events (payloads)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FileChanged {
+    pub path: String,
+    pub kind: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct IndexProgress {
+    pub search_id: Option<String>,
+    pub done: u64,
+    pub total: u64,
+    pub finished: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RunOutput {
+    pub run_id: String,
+    pub lines: Vec<RunLine>,
+    pub exited: Option<i32>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TestResultEvent {
+    pub run_id: String,
+    pub result: TestResult,
+    pub finished: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TerminalOutput {
+    pub terminal_id: String,
+    pub data: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessChangesEvent {
+    pub thread_id: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiChatChunk {
+    pub session_id: String,
+    pub text: String,
+    pub done: bool,
+}
+
+/// The one command that answers without a lane: the app's own name and version.
+pub fn app_info(data_dir: &str) -> AppInfo {
+    AppInfo { name: "Hana Editor".into(), version: env!("CARGO_PKG_VERSION").into(), data_dir: data_dir.into() }
+}
+
+/// The lane a command belongs to (for the `not_built` words and the docs).
+pub fn lane_of(command: &str) -> Option<&'static str> {
+    const LANES: &[(&str, &[&str])] = &[
+        ("app", &["app_info", "get_settings", "save_settings"]),
+        (
+            "L1",
+            &[
+                "open_folder",
+                "close_folder",
+                "recent_projects",
+                "forget_recent",
+                "list_dir",
+                "read_file",
+                "save_file",
+                "create_entry",
+                "rename_entry",
+                "delete_entry",
+                "undo_delete",
+            ],
+        ),
+        (
+            "L2",
+            &[
+                "search_files",
+                "search_text",
+                "cancel_search",
+                "replace_preview",
+                "replace_apply",
+                "undo_replace",
+                "search_symbols",
+                "list_commands",
+            ],
+        ),
+        (
+            "L3",
+            &[
+                "lsp_status",
+                "lsp_start",
+                "lsp_stop",
+                "lsp_complete",
+                "lsp_hover",
+                "lsp_definition",
+                "lsp_references",
+                "lsp_rename",
+                "lsp_format",
+                "list_problems",
+            ],
+        ),
+        (
+            "L4",
+            &[
+                "java_overview",
+                "set_project_java",
+                "list_services",
+                "run_service",
+                "stop_service",
+                "run_log",
+                "run_tests",
+                "test_results",
+                "rerun_failed",
+            ],
+        ),
+        (
+            "L5",
+            &[
+                "git_status",
+                "git_diff",
+                "git_stage",
+                "git_unstage",
+                "git_commit",
+                "git_push",
+                "git_pull",
+                "git_branches",
+                "git_switch",
+                "git_blame",
+                "git_log",
+                "terminal_open",
+                "terminal_write",
+                "terminal_resize",
+                "terminal_close",
+            ],
+        ),
+        (
+            "L6",
+            &[
+                "harness_status",
+                "ai_chat_send",
+                "ai_chat_cancel",
+                "ai_complete",
+                "hand_off_to_harness",
+                "harness_changes",
+                "decide_hunk",
+                "take_open_links",
+            ],
+        ),
+        ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log"]),
+        ("L8", &["import_vscode", "list_themes", "check_update", "install_update"]),
+    ];
+    LANES.iter().find(|(_, names)| names.contains(&command)).map(|(l, _)| *l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_has_a_lane_and_none_repeats() {
+        let mut seen = std::collections::BTreeSet::new();
+        for c in COMMANDS {
+            assert!(lane_of(c).is_some(), "{c} has no lane");
+            assert!(seen.insert(*c), "{c} twice");
+        }
+    }
+
+    #[test]
+    fn settings_keep_unknown_fields() {
+        let s: Settings = serde_json::from_str(r#"{"language":"en","from_vscode":{"x":1}}"#).unwrap();
+        assert_eq!(s.language, "en");
+        assert_eq!(s.tab_size, 4);
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["from_vscode"]["x"], 1);
+    }
+}

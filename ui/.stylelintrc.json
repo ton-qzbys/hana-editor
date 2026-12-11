@@ -1,0 +1,1 @@
+{ "extends": ["./src/hana-ui/lint/stylelint.json"] }

@@ -1,0 +1,320 @@
+/* Design tokens: the ONLY place raw colours, sizes and spacing live (stylelint enforces it everywhere else). */
+@import "@fontsource/ibm-plex-sans-thai/thai-400.css";
+@import "@fontsource/ibm-plex-sans-thai/thai-500.css";
+@import "@fontsource/ibm-plex-sans-thai/thai-600.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
+
+:root,
+[data-theme="light"] {
+  /* the window: text size no longer zooms the page, so these are plain vh/vw (kept until the screens use vh/vw directly) */
+  --vh: 1vh;
+  --vw: 1vw;
+  color-scheme: light;
+  /* ── colour: "sakura graphite" (light): warm-grey surfaces, rose only on the primary button, status dots, focus and active marks */
+  --c-bg: #f8f7f6;
+  --c-sidebar: #f1efed;
+  --c-surface: #ffffff;
+  --c-surface-sunken: #f3f1ef;
+  --c-border: #e6e3e0;
+  /* the edge of every control (text field, drop-down, switch track, outlined button): 3:1 or more on bg, sidebar and surface (WCAG 1.4.11) */
+  --c-border-strong: #8e8883;
+  --c-text: #1e1c1b;
+  /* muted: 4.5:1 or more on every light background (bg, sidebar, surface, sunken, soft pills) — #135 */
+  --c-text-muted: #66615c;
+  /* faint: marks only (dashed rings, grey dots, chart guides): 3:1 or more; never for words */
+  --c-text-faint: #8e8883;
+  /* darker than muted, for small text on cards */
+  --c-text-subtle: #57524e;
+  --c-accent: #d64f7d;
+  --c-accent-hover: #c3416d;
+  --c-accent-soft: #fcebf1;
+  /* 4.5:1 or more on the soft accent pill and the sunken tile */
+  --c-accent-text: #a92f5c;
+  --c-on-accent: #ffffff;
+  /* the accent as a button fill that keeps 4.5:1 with its text (the plain accent is only 3.4:1 with white) */
+  --c-accent-strong: #c03d6a;
+  --c-accent-strong-hover: #a93258;
+  --c-on-accent-strong: #ffffff;
+  /* the avatar's eyes and cheeks (the eyes stay dark in dark mode too); the body dims a little in dark mode */
+  --c-avatar-ink: #3b2a31;
+  --c-avatar-blush: #ef7f9d;
+  --avatar-dim: 1;
+  /* seasonal avatar (lib/season.svelte.ts, off by default): the body tint and the small mark per season */
+  --c-season-spring: #f4b3c6;
+  --c-season-spring-mark: #f28fb0;
+  --c-season-rain: #a8bfdf;
+  --c-season-rain-mark: #6d9ad6;
+  --c-season-autumn: #eaa56f;
+  --c-season-autumn-mark: #d8722f;
+  --c-season-winter: #d9e6f2;
+  --c-season-winter-mark: #f5f9fd;
+  --c-info: #3b63c4;
+  --c-info-soft: #e7eefb;
+  --c-success: #2e8a5c;
+  --c-success-soft: #e3f3ea;
+  --c-success-text: #1a6f45;
+  --c-warning: #a85f0e;
+  --c-warning-text: #8a4b05;
+  --c-warning-soft: #fbeedd;
+  --c-danger: #b03333;
+  --c-danger-soft: #fbe3e3;
+  /* the user's own message box and the title bar */
+  --c-user-bubble: #f1efed;
+  --c-titlebar: #f1efed;
+  --c-dot-pink: #d64f7d;
+  --c-dot-blue: #5a7fd0;
+  --c-dot-green: #4aa17a;
+  --c-dot-orange: #d9993a;
+  --c-focus: #d64f7d;
+
+  /* ── typography: one scale, Thai-safe line height */
+  --font-ui: "Inter", "IBM Plex Sans Thai", system-ui, sans-serif;
+  /* the terminal: bundled mono, Thai falls back to the UI Thai font */
+  --font-term: "JetBrains Mono", "IBM Plex Sans Thai", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "IBM Plex Sans Thai", monospace;
+  /* text size = the root font size (textSize.svelte.ts): type is in rem and follows it; the frame and the spacing stay in px */
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh-ui: 1.6;
+  --lh-prose: 1.7;
+
+  /* ── spacing: 4-pt scale */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ── spacing by relation: one rhythm for the whole app (ux-reports/2026-12-08-spacing-review.md).
+     Components pick the relation, never a bare --space-N, for these jobs. */
+  --gap-turn: var(--space-6);         /* the speaker changes (user ↔ agent), or a big card in the feed */
+  --gap-same: var(--space-3);         /* the same agent speaks again: no face or name repeated */
+  --gap-same-user: var(--space-2);    /* the user sends two messages in a row */
+  --gap-attached: var(--space-3);     /* a message and what hangs under it (card, buttons, files, question) */
+  --gap-system: var(--space-4);       /* around a run of system lines (day, stage, card, sign-in, steps) */
+  --gap-system-run: var(--space-2);   /* system lines next to each other; steps leading into their message */
+  --inset-pane: var(--space-6);       /* left/right room of a chat pane: feed, questions and composer share one edge */
+  --inset-pane-narrow: var(--space-4);/* the same in the thread panel beside the main chat */
+  --pad-card: var(--space-4);         /* inside a card */
+  --gap-card: var(--space-3);         /* rows inside a card, and before its footer */
+  --gap-field: var(--space-2);        /* label → field, field → its hint */
+  --gap-field-group: var(--space-4);  /* one field (with its hint) → the next */
+  --gap-section: var(--space-6);      /* settings: one section card → the next */
+
+  /* ── shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  /* the small corner of a message box, on the side the sender is on */
+  --radius-tail: 4px;
+  --radius-full: 999px;
+  --border-w: 1px;
+  /* a hairline border carries a card now; one soft shadow is kept for things that float (popovers, menus) */
+  --shadow-card: none;
+  --shadow-raised: 0 1px 2px rgb(30 20 20 / 6%), 0 12px 32px -8px rgb(30 20 20 / 18%);
+  --ring-open: 0 0 0 3px var(--c-accent-soft);
+  /* the line on top of the chat side the keyboard is in */
+  --border-w-focus: 3px;
+  --ring-inset: inset 0 0 0 2px var(--c-accent);
+  --c-scrim: rgb(30 20 20 / 35%);
+  /* behind a picture opened large: dark in both themes so the picture stands out */
+  --c-scrim-strong: rgb(0 0 0 / 88%);
+
+  /* ── layout */
+  --w-sidebar: 240px;
+  --w-sidebar-collapsed: 60px;
+  --w-palette: 560px;
+  --w-menu-wide: 340px;
+  --w-handle: 8px;
+  --w-rail: 320px;
+  --w-content: 760px;
+  --w-home: 860px;
+  --w-pic: 200px;
+  /* attached pictures: the square in the composer, one sent picture, each of several */
+  --w-thumb: 72px;
+  --w-pic-one: 240px;
+  --w-pic-many: 140px;
+  --h-header: 64px;
+  --h-titlebar: 40px;
+  /* the status bar along the bottom of the window */
+  --h-statusbar: 28px;
+  /* controls hold text, so they grow with the text size, never below the 28 px / 32 px target */
+  --h-control-sm: max(28px, 1.75rem);
+  --h-control: max(32px, 2rem);
+  /* the layout rule (layout.svelte.ts): the main chat never narrower than --main-min, a thread panel shrinks to --panel-min first */
+  --main-min: 30rem;
+  --panel-min: max(400px, 25rem);
+  /* container query steps (var() is not allowed in @container, so stylelint keeps these three): narrow 30rem, medium 45rem, wide 60rem */
+  --pad-traffic: 78px;
+
+  /* ── motion: calm; short and small, only at the moment of an action */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-enter: 200ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* kept for later; the calm look does not use it */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* loops and one-off pops: named here so no screen writes a duration of its own */
+  --dur-pop: 560ms;
+  --dur-spin: 1s;
+  --dur-loop: 1.2s;
+  --dur-shimmer: 1.8s;
+  --dur-blink: 6s;
+  --dur-ring: 1.4s;
+  --dur-tick: 320ms;
+  --dur-stagger: 150ms;
+  /* the avatar: one short move when a state starts */
+  --dur-eye: 260ms;
+  --dur-glance: 320ms;
+  --dur-tilt: 420ms;
+  --dur-settle: 600ms;
+  --dur-zz: 900ms;
+  --dur-hop: 720ms;
+  --ease-linear: linear;
+  --ease-blink: steps(2, start);
+  /* motion level (ตั้งค่าแอป › แอป › ภาพเคลื่อนไหว, lib/motion.svelte.ts): only used by motion.css, only under [data-motion="medium|full"] */
+  --dur-breathe: 4s;
+  --dur-sway: 6s;
+  --dur-bob: 1.6s;
+  --dur-wave: 1.1s;
+  --dur-petal: 3.6s;
+  --dur-poke: 560ms;
+  --dur-petal-fall: 1.8s;
+  --dur-celebrate: 900ms;
+  --dur-press: 90ms;
+  --dur-stagger-step: 40ms;
+  /* seasonal avatar: one fall of a petal / drop / leaf / flake (motion.css) */
+  --dur-season-fall: 5.2s;
+  --dur-season-rain: 1.6s;
+  --ease-bounce: cubic-bezier(0.28, 1.6, 0.5, 1);
+
+  /* ── layers */
+  --z-base: 0;
+  /* behind its parent's other children, inside an isolated box (the seasonal avatar's falling things) */
+  --z-behind: -1;
+  --z-sticky: 10;
+  --z-overlay: 100;
+  /* a picture opened large sits above everything */
+  --z-lightbox: 200;
+
+  /* ── storage chart (settings › app): attachments, chats, browser, other */
+  --c-storage-1: var(--c-accent);
+  --c-storage-2: color-mix(in srgb, var(--c-accent) 45%, transparent);
+  --c-storage-3: var(--c-text-muted);
+  --c-storage-4: var(--c-border-strong);
+
+  /* ── pictures the agent shows (option previews): full brightness in light */
+  --img-dim: 1;
+  /* ── terminal (in-app shell): follows the theme; `data-term="dark"` below keeps it dark in a light app */
+  --t-bg: #fbfaf9;
+  --t-fg: #1e1c1b;
+  --t-dim: #66615c;
+  --t-sel: #fcebf1;
+  --t-green: #1a6f45;
+  --t-blue: #3b63c4;
+  --t-yellow: #8a4b05;
+  --t-red: #b03333;
+  --t-purple: #8a3f9e;
+  --t-cyan: #1b6b78;
+  --t-cursor: #c03d6a;
+}
+
+/* Dark set: chosen in the sidebar (ThemeSwitch), or follows the system. */
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-bg: #1c1c1d;
+  --c-sidebar: #171718;
+  --c-surface: #232325;
+  --c-surface-sunken: #2a2a2d;
+  --c-border: #313134;
+  --c-border-strong: #6f6f73;
+  --c-text: #ececeb;
+  --c-text-muted: #a6a5a2;
+  --c-text-faint: #75747a;
+  --c-text-subtle: #b2b1ae;
+  --c-accent: #ee8db0;
+  --c-accent-hover: #f3a2c0;
+  --c-accent-soft: #3b2630;
+  --c-accent-text: #f4a9c4;
+  --c-accent-strong: #ee8db0;
+  --c-accent-strong-hover: #f3a2c0;
+  --c-on-accent-strong: #1c1c1d;
+  --avatar-dim: 0.9;
+  --c-season-spring: #e2a2b6;
+  --c-season-spring-mark: #ee8db0;
+  --c-season-rain: #8ea8c8;
+  --c-season-rain-mark: #7ea8e0;
+  --c-season-autumn: #d39868;
+  --c-season-autumn-mark: #e0844a;
+  --c-season-winter: #c6d4e2;
+  --c-season-winter-mark: #eef3f9;
+  --c-info: #9db7ee;
+  --c-info-soft: #232b3b;
+  --c-success: #7ccf9f;
+  --c-success-soft: #1f3328;
+  --c-success-text: #7ccf9f;
+  --c-warning: #e5b26a;
+  --c-warning-text: #e5b26a;
+  --c-warning-soft: #3a3022;
+  --c-danger: #ee8c8c;
+  --c-danger-soft: #3f2b2b;
+  --shadow-card: none;
+  --shadow-raised: 0 12px 32px -8px rgb(0 0 0 / 60%);
+  --c-scrim: rgb(0 0 0 / 55%);
+  --c-user-bubble: #2a2a2d;
+  --c-titlebar: #171718;
+  /* a light picture would be the brightest block on a dark screen: dim it a little */
+  --img-dim: 0.8;
+  /* ── terminal */
+  --t-bg: #131314;
+  --t-fg: #ececeb;
+  --t-dim: #a6a5a2;
+  --t-sel: #3b2630;
+  --t-green: #7ccf9f;
+  --t-blue: #9db7ee;
+  --t-yellow: #e5b26a;
+  --t-red: #ee8c8c;
+  --t-purple: #d3a0e6;
+  --t-cyan: #7cc6d4;
+  --t-cursor: #ee8db0;
+}
+/* the season in force (data-season on <html>, set by lib/season.svelte.ts): the avatar reads only these two */
+:root[data-season="spring"] { --c-season-tint: var(--c-season-spring); --c-season-mark: var(--c-season-spring-mark); }
+:root[data-season="rain"] { --c-season-tint: var(--c-season-rain); --c-season-mark: var(--c-season-rain-mark); }
+:root[data-season="autumn"] { --c-season-tint: var(--c-season-autumn); --c-season-mark: var(--c-season-autumn-mark); }
+:root[data-season="winter"] { --c-season-tint: var(--c-season-winter); --c-season-mark: var(--c-season-winter-mark); }
+/* the terminal's own choice "always dark" (ตั้งค่า › เทอร์มินัล): the panel sets data-term="dark" on itself */
+[data-term="dark"] {
+  --t-bg: #1c1c1d;
+  --t-fg: #ececeb;
+  --t-dim: #a6a5a2;
+  --t-sel: #3b2630;
+  --t-green: #7ccf9f;
+  --t-blue: #9db7ee;
+  --t-yellow: #e5b26a;
+  --t-red: #ee8c8c;
+  --t-purple: #d3a0e6;
+  --t-cyan: #7cc6d4;
+  --t-cursor: #ee8db0;
+}
+

@@ -1,0 +1,78 @@
+<script lang="ts">
+  import TitleBar from "./hana-ui/organisms/TitleBar.svelte";
+  import Sidebar from "./hana-ui/organisms/Sidebar.svelte";
+  import StatusBar from "./hana-ui/organisms/StatusBar.svelte";
+  import StatusItem from "./hana-ui/molecules/StatusItem.svelte";
+  import ZoomChip from "./hana-ui/molecules/ZoomChip.svelte";
+  import ContextMenu from "./hana-ui/molecules/ContextMenu.svelte";
+  import Tooltip from "./hana-ui/atoms/Tooltip.svelte";
+  import { handleZoomKey } from "./hana-ui/lib/pageZoom.svelte";
+  import { isSidebarKey } from "./hana-ui/lib/layout.svelte";
+  import EditorMark from "./atoms/EditorMark.svelte";
+  import ActivityRail from "./organisms/ActivityRail.svelte";
+  import SideView from "./organisms/SideView.svelte";
+  import EditorPage from "./pages/EditorPage.svelte";
+  import SettingsPage from "./pages/SettingsPage.svelte";
+  import { app } from "./lib/state.svelte";
+  import { layout } from "./lib/layout";
+  import { t } from "./lib/i18n";
+  import { matches } from "./hana-ui/lib/keys";
+
+  $effect(() => layout.init());
+
+  /** App-wide keys. Ctrl B folds the sidebar (also by the physical key, for a Thai layout), Ctrl J the bottom panel, Ctrl , Settings.
+   *  The keymaps (VS Code / IntelliJ / own, lane L8) will replace this list. */
+  function onkeydown(e: KeyboardEvent) {
+    if (handleZoomKey(e)) { e.preventDefault(); return; }
+    if (isSidebarKey(e)) { e.preventDefault(); layout.toggleSidebar(); return; }
+    if (matches(e, "Mod+J")) { e.preventDefault(); app.bottom = app.bottom ? null : "problems"; }
+    else if (matches(e, "Mod+,")) { e.preventDefault(); app.page = "settings"; }
+    else if (matches(e, "Mod+W") && app.active) { e.preventDefault(); app.closeFile(app.active); }
+  }
+  const project = $derived(app.project);
+</script>
+
+<svelte:window {onkeydown} />
+<Tooltip />
+<ContextMenu />
+
+<div class="frame">
+  <TitleBar {layout} appName={t("app.name")} brandHref="">
+    {#snippet mark()}<EditorMark />{/snippet}
+    {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
+  </TitleBar>
+  <div class="shell">
+    <ActivityRail />
+    {#if app.page === "editor"}
+      <Sidebar {layout} label={t("frame.sidebar")}><SideView /></Sidebar>
+    {/if}
+    <main data-testid="page" data-page={app.page}>
+      <h1 class="sr">{t("app.name")}</h1>
+      {#if app.page === "settings"}<SettingsPage />{:else}<EditorPage />{/if}
+    </main>
+  </div>
+  <StatusBar>
+    {#snippet left()}
+      {#if project?.branch}<StatusItem icon="branch" words={t("status.branch", { name: project.branch })} testid="status-branch" />{/if}
+      {#if project?.java}<StatusItem dot="ok" words={t("status.java", { version: project.java })} tipText={t("status.javaTip")} testid="status-java" />{/if}
+    {/snippet}
+    {#snippet right()}
+      <ZoomChip />
+      {#if app.harnessRunning}<StatusItem dot="ok" words={t("status.harness")} tipText={t("status.harnessTip")} testid="status-harness" />{/if}
+      {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
+      {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />
+        <StatusItem words={app.current.content.encoding} testid="status-encoding" />
+        <StatusItem words={app.current.content.line_ending} testid="status-eol" />{/if}
+      {#if app.mock}<StatusItem icon="info" words={t("status.mock")} tipText={t("app.mock")} testid="status-mock" />{/if}
+    {/snippet}
+  </StatusBar>
+</div>
+
+<style>
+  /* the window never scrolls as a whole: the frame is exactly the window, and every box between it and a part that scrolls on its own has min-height 0 */
+  :global(html), :global(body) { overflow: clip; }
+  .frame { display: flex; flex-direction: column; height: 100%; max-height: 100%; overflow: clip; }
+  .shell { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; overflow: clip; }
+  .sr { position: absolute; width: var(--border-w); height: var(--border-w); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--c-bg); }
+</style>

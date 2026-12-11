@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { TH } from "../i18n/th";
+import { EN } from "../i18n/en";
+
+const names = (s: string) => [...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]).sort();
+
+describe("catalogs", () => {
+  it("have the same keys", () => expect(Object.keys(EN).sort()).toEqual(Object.keys(TH).sort()));
+  it("use the same {names} in every line", () => {
+    for (const k of Object.keys(TH) as (keyof typeof TH)[]) expect(names(EN[k]), k).toEqual(names(TH[k]));
+  });
+  it("hold every word the core sends (words.rs) and every error kind", () => {
+    const rs = readFileSync(new URL("../../../crates/editor-core/src/words.rs", import.meta.url), "utf8");
+    for (const m of rs.matchAll(/\("(engine\.[A-Za-z.]+)", "([^"]*)"\)/g)) {
+      expect(Object.keys(TH), m[1]).toContain(m[1]);
+      expect(EN[m[1] as keyof typeof EN], m[1]).toBe(m[2]);
+    }
+    for (const kind of ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"]) expect(Object.keys(TH)).toContain(`error.${kind}`);
+  });
+});

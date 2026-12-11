@@ -1,0 +1,107 @@
+# Commands and events
+
+One line per command, grouped by lane (the contract vitest checks that every command of `contract.rs` is listed). Shapes are in `crates/editor-core/src/contract.rs`; the TypeScript mirror is `ui/src/lib/contract.ts`. Until a lane lands its handler, the command answers `not_built`.
+
+## app
+- `app_info()` → `AppInfo`: Name, version, data folder.
+- `get_settings()` → `Settings`: The saved settings (defaults when no file).
+- `save_settings(settings)` → `Settings`: Replace the settings; unknown fields are kept.
+
+## L1
+- `open_folder(path)` → `ProjectInfo`: Open a folder as the project (adds it to recent); builds the tree root and starts the watcher.
+- `close_folder()` → `void`: Close the project and stop its watcher.
+- `recent_projects()` → `RecentProject[]`: Recent folders, newest first.
+- `forget_recent(path)` → `void`: Remove one folder from the recent list.
+- `list_dir(path)` → `FileNode[]`: One level of the tree, .gitignore aware, folders first.
+- `read_file(path)` → `FileContent`: Text with encoding and line ending; 5 MB or more comes back read-only.
+- `save_file(path, text, encoding, line_ending)` → `void`: Write a file in its own encoding and line ending.
+- `create_entry(path, is_dir)` → `void`: New file or folder.
+- `rename_entry(from, to)` → `void`: Rename or move inside the project.
+- `delete_entry(path)` → `UndoToken`: Move to the recycle bin; the token undoes it.
+- `undo_delete(token)` → `void`: Bring a deleted entry back.
+
+## L2
+- `search_files(query, limit)` → `FileHit[]`: Fuzzy file names from the in-memory index (Ctrl P).
+- `search_text(request)` → `TextHit[]`: Text in project with Match case / Whole word / Regex; streams `index_progress`.
+- `cancel_search(searchId)` → `void`: Stop a running text search.
+- `replace_preview(request)` → `ReplacePreview`: Every change per file, before anything is written.
+- `replace_apply(request)` → `UndoToken`: Write the replacements; one token undoes the whole project replace.
+- `undo_replace(token)` → `void`: Undo a project replace.
+- `search_symbols(query, limit)` → `SymbolHit[]`: Class and method names (language helper, or the light index).
+- `list_commands()` → `CommandInfo[]`: Every command for the palette (Ctrl Shift P).
+
+## L3
+- `lsp_status()` → `LspServerState[]`: Each language helper: running or not, RAM, idle time.
+- `lsp_start(language)` → `void`: Start a language helper now.
+- `lsp_stop(language)` → `void`: Stop one (frees its RAM).
+- `lsp_complete(path, line, col)` → `CompletionItem[]`: Completion list with kind, type and doc line.
+- `lsp_hover(path, line, col)` → `HoverInfo | null`: Hover text.
+- `lsp_definition(path, line, col)` → `Location[]`: Go to definition (F12).
+- `lsp_references(path, line, col)` → `Location[]`: Find usages.
+- `lsp_rename(path, line, col, newName)` → `TextEdits`: Rename symbol across files.
+- `lsp_format(path)` → `TextEdits`: Format the file.
+- `list_problems()` → `Problem[]`: Diagnostics of every open file (Problems tab).
+
+## L4
+- `java_overview()` → `JavaOverview`: JDKs found, the project's Java, helper/Run/Gradle/terminal agreement, outside terminal check.
+- `set_project_java(jdkPath)` → `JavaOverview`: Choose the one Java for this project.
+- `list_services()` → `Service[]`: Spring Boot services found from Gradle and opened folders, with profiles.
+- `run_service(serviceId, profiles)` → `RunInfo`: gradlew bootRun with the chosen profiles; streams `run_output`.
+- `stop_service(runId)` → `void`: Stop a run.
+- `run_log(runId, from)` → `RunLogChunk`: Log lines from an offset, with levels.
+- `run_tests(request)` → `TestRunInfo`: gradlew test --tests; streams `test_result`.
+- `test_results(runId)` → `TestResult[]`: Results read from the JUnit XML.
+- `rerun_failed(runId)` → `TestRunInfo`: Run only the tests that failed.
+
+## L5
+- `git_status()` → `GitStatus`: Branch, ahead/behind and changed files.
+- `git_diff(path, staged)` → `FileDiff`: Diff against HEAD (or the index).
+- `git_stage(paths)` → `void`: Stage files.
+- `git_unstage(paths)` → `void`: Unstage files.
+- `git_commit(message)` → `void`: Commit the staged files.
+- `git_push()` → `void`: Push with the machine's own git sign-in.
+- `git_pull()` → `void`: Pull.
+- `git_branches()` → `BranchInfo[]`: Local and remote branches.
+- `git_switch(branch)` → `void`: Switch branch.
+- `git_blame(path, line)` → `BlameLine`: Who changed this line.
+- `git_log(limit)` → `CommitInfo[]`: Recent commits.
+- `terminal_open(profile, cwd)` → `TerminalInfo`: A shell with the project's JAVA_HOME; streams `terminal`.
+- `terminal_write(terminalId, data)` → `void`: Keys to the shell.
+- `terminal_resize(terminalId, cols, rows)` → `void`: Resize the pty.
+- `terminal_close(terminalId)` → `void`: Close the shell.
+
+## L6
+- `harness_status()` → `HarnessStatus`: Is Hana Harness running, chat model, completion model, use today.
+- `ai_chat_send(request)` → `void`: Send a chat turn through Harness (`ai_chat`); the answer arrives as `ai_chat_chunk` events.
+- `ai_chat_cancel(sessionId)` → `void`: Stop a chat answer.
+- `ai_complete(request)` → `AiCompletion | null`: Ghost text for the cursor (`ai_complete`), cancellable.
+- `hand_off_to_harness(request)` → `HandOffResult`: Editor hand-off v1 to Harness (`create_task`).
+- `harness_changes(threadId)` → `HarnessChanges`: A thread's worktree path, files and hunks.
+- `decide_hunk(threadId, hunkId, accept)` → `void`: Accept = mark seen; reject = revert that hunk in the thread's worktree.
+- `take_open_links()` → `OpenLink[]`: Links received while the app was starting (`hanaeditor://`).
+
+## L7
+- `mcp_status()` → `McpStatus`: Switch, port, address, whether it listens.
+- `mcp_set_enabled(enabled)` → `McpStatus`: Switch the local MCP server.
+- `mcp_new_key()` → `string`: A new `hek_` key, shown once.
+- `mcp_read_log(days)` → `McpLogLine[]`: The newest 50 reads, Bangkok time.
+
+## L8
+- `import_vscode(what)` → `ImportResult`: Read VS Code settings.json, keybindings.json, recent folders.
+- `list_themes()` → `ThemeInfo[]`: Editor themes (12 dark, 3 light).
+- `check_update()` → `UpdateState`: Look at the download site once.
+- `install_update()` → `void`: Install the offered version.
+
+## Events
+- `file_changed`: A file or folder changed on disk (watcher).
+- `index_progress`: File index or text search progress.
+- `lsp_state`: A language helper started, stopped or failed.
+- `run_output`: New log lines of a run.
+- `test_result`: A test finished.
+- `terminal`: Output of a terminal.
+- `harness_changes`: Hana Harness changed files in a worktree that belongs to this project.
+- `link_open`: A `hanaeditor://` link was opened.
+- `ai_chat_chunk`: A piece of a chat answer from Hana Harness.
+
+## Error kinds
+`not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `cancelled`, `internal` (`error.rs`).

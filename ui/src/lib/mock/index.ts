@@ -1,0 +1,73 @@
+import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ProjectInfo, Settings } from "../contract";
+import { DEFAULT_SETTINGS } from "../contract";
+import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
+
+const SETTINGS_KEY = "editor.mock.settings";
+
+const fail = (kind: EditorError["kind"], detail?: string): Promise<never> => Promise.reject({ kind, detail } satisfies EditorError);
+const notBuilt = (): Promise<never> => fail("not_built", "engine.notBuilt");
+
+/** One level of the demo tree under `dir` (a path relative to the root), folders first. */
+function listDir(dir: string): FileNode[] {
+  const prefix = dir ? dir + "/" : "";
+  const seen = new Map<string, FileNode>();
+  for (const p of Object.keys(FILES)) {
+    if (!p.startsWith(prefix)) continue;
+    const rest = p.slice(prefix.length);
+    const first = rest.split("/")[0];
+    const isDir = rest.includes("/");
+    const path = prefix + first;
+    if (!seen.has(path)) seen.set(path, { name: first, path, is_dir: isDir, git: isDir ? null : GIT_MARKS[path] ?? null });
+  }
+  return [...seen.values()].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || a.name.localeCompare(b.name));
+}
+
+/** The browser mock: the same `Api` the Tauri shell gives, answered from the demo project. Commands of lanes that have not landed
+ *  answer `not_built`, exactly like the real core. */
+export function createMockApi(): Api {
+  const listeners = new Map<EventName, Set<(p: never) => void>>();
+  const on = <E extends EventName>(name: E) => (handler: (p: EventPayloads[E]) => void) => {
+    const set = listeners.get(name) ?? new Set();
+    set.add(handler as (p: never) => void);
+    listeners.set(name, set);
+    return Promise.resolve(() => set.delete(handler as (p: never) => void));
+  };
+  const saved = (): Settings => {
+    try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
+  };
+  const base: Partial<Api> = {
+    appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),
+    getSettings: async () => saved(),
+    saveSettings: async (s) => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); return s; },
+    openFolder: async (path): Promise<ProjectInfo> => ({ path: path || ROOT, name: (path || ROOT).split("/").pop()!, branch: "feature/ORD-412-create-order", java: "17" }),
+    closeFolder: async () => {},
+    recentProjects: async () => RECENT,
+    forgetRecent: async () => {},
+    listDir: async (path) => listDir(path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path),
+    readFile: async (path): Promise<FileContent> => {
+      const text = FILES[path.startsWith(ROOT) ? path.slice(ROOT.length + 1) : path];
+      if (text === undefined) return fail("not_found", path);
+      return { path, text, encoding: "UTF-8", line_ending: "LF", read_only: false, size: text.length };
+    },
+    saveFile: async () => {},
+    listProblems: async () => [],
+    harnessStatus: async () => ({ running: true, chat_model: "Claude Sonnet", completion_model: "Claude Haiku", used_today: "12,400" }),
+    gitStatus: async () => ({ branch: "feature/ORD-412-create-order", ahead: 1, behind: 0, files: [
+      { path: "src/main/java/com/acme/order/api/OrderController.java", status: "M", staged: false },
+      { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
+      { path: "src/main/resources/application.properties", status: "M", staged: false },
+    ] }),
+    javaOverview: async () => ({ jdks: [{ path: "~/.jdks/temurin-17", version: "17", vendor: "Temurin" }, { path: "C:/Program Files/Java/jdk-11", version: "11", vendor: "Oracle" }], project_java: "17", wants: "17", uses: [
+      { what: "helper", java: "17", ok: true }, { what: "run", java: "17", ok: true }, { what: "gradle", java: "17", ok: true }, { what: "terminal", java: "17", ok: true }, { what: "outside_terminal", java: "11", ok: false },
+    ] }),
+    checkUpdate: async () => ({ kind: "none", version: null }),
+    takeOpenLinks: async () => [],
+  };
+  return new Proxy(base as Api, {
+    get(target, prop: string) {
+      if (prop in target) return (target as unknown as Record<string, unknown>)[prop];
+      if (/^on[A-Z]/.test(prop)) return on(prop.slice(2).replace(/^./, (c) => c.toLowerCase()).replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()) as EventName);
+      return notBuilt;
+    },
+  });
+}

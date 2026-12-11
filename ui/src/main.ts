@@ -1,0 +1,29 @@
+import "./hana-ui/base.css";
+import "./app-tokens.css";
+import { mount } from "svelte";
+import App from "./App.svelte";
+import { app } from "./lib/state.svelte";
+import { createTauriApi, inTauri } from "./lib/api";
+import { registerIcons } from "./hana-ui/atoms/Icon.svelte";
+import { EDITOR_ICONS } from "./lib/icons";
+import { textSize } from "./hana-ui/lib/textSize.svelte";
+import { pageZoom } from "./hana-ui/lib/pageZoom.svelte";
+import { theme } from "./hana-ui/lib/theme.svelte";
+import "./lib/i18n";
+
+async function boot() {
+  registerIcons(EDITOR_ICONS);
+  // dark is the default theme (taste), the other Hana apps' rule
+  theme.storageKey = "editor.theme";
+  theme.fallback = "dark";
+  theme.init(new URLSearchParams(location.search));
+  // text size and page zoom before anything is measured: both change what fits (hana-ui)
+  textSize.storageKey = "editor.textSize";
+  textSize.init(new URLSearchParams(location.search));
+  await pageZoom.initApp("editor.zoom");
+  const real = inTauri();
+  // the mock is its own chunk: the real app never loads it
+  await app.init(real ? await createTauriApi() : (await import("./lib/mock")).createMockApi(), !real);
+  mount(App, { target: document.getElementById("app")! });
+}
+void boot();
