@@ -289,7 +289,6 @@ export function createMockApi(): Api {
       recent: ["c:/work/order-service", "c:/work/payment-service", "c:/work/gateway", "c:/work/web-shop", "c:/work/notify", "c:/work/docs"],
       keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
     }),
-    checkUpdate: async () => ({ kind: "none", version: null }),
     ...harnessMock((name, payload) => emit(name as EventName, payload as never), scene),
     takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
     mcpStatus: async () => mcpStatus(),
@@ -297,6 +296,17 @@ export function createMockApi(): Api {
     mcpNewKey: async () => { mcpKey = "hek_" + Math.random().toString(16).slice(2).padEnd(64, "0").slice(0, 64); return mcpKey; },
     mcpReadLog: async () => mcpLog,
     publishState: async () => {},
+    // ?update=offer: a newer build on the site; ?update=failed: the last quiet install did not take
+    checkUpdate: async () => {
+      await new Promise((r) => setTimeout(r, 200));
+      return new URLSearchParams(location.search).get("update") === "offer"
+        ? { available: true, version: "0.1.1", notes: "- เปิดโปรเจกต์ใหญ่ได้เร็วขึ้น\n- แก้ปุ่มลัดที่ชนกันตอนย้ายมาจาก IntelliJ" }
+        : { available: false, version: null, notes: null };
+    },
+    installUpdate: async () => {
+      for (let d = 0; d <= 4; d++) { await new Promise((r) => setTimeout(r, 60)); emit("update_progress", { downloaded: d * 2_500_000, total: 10_000_000 }); }
+    },
+    updateLastFailure: async () => (new URLSearchParams(location.search).get("update") === "failed" ? "0.1.1" : null),
   };
   if (typeof window !== "undefined") {
     (window as unknown as { __editorMock: unknown }).__editorMock = {

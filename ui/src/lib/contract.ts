@@ -86,6 +86,7 @@ export const COMMANDS = [
   "list_themes",
   "check_update",
   "install_update",
+  "update_last_failure",
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -99,6 +100,7 @@ export const EVENTS = [
   "harness_changes",
   "link_open",
   "ai_chat_chunk",
+  "update_progress",
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
@@ -191,6 +193,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   list_themes: [],
   check_update: [],
   install_update: [],
+  update_last_failure: [],
 };
 
 export interface AppInfo {
@@ -615,10 +618,15 @@ export interface ThemeInfo {
   dark: boolean;
 }
 
-/** `kind`: "none" | "offer" | "installing" | "failed". */
-export interface UpdateState {
-  kind: string;
+export interface UpdateInfo {
+  available: boolean;
   version: string | null;
+  notes: string | null;
+}
+/** Payload of `update_progress`. */
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
 }
 
 export interface FileChanged {
@@ -690,6 +698,7 @@ export interface EventPayloads {
   harness_changes: HarnessChangesEvent;
   link_open: OpenLink;
   ai_chat_chunk: AiChatChunk;
+  update_progress: UpdateProgress;
 }
 
 /** Every command as a method (`lib/api.ts` `methodOf`: `save_settings` is `saveSettings`) and every event as a listener. */
@@ -774,8 +783,9 @@ export interface Api {
   publishState(state: Record<string, unknown>): Promise<void>;
   importVscode(what: string): Promise<ImportResult>;
   listThemes(): Promise<ThemeInfo[]>;
-  checkUpdate(): Promise<UpdateState>;
+  checkUpdate(): Promise<UpdateInfo>;
   installUpdate(): Promise<void>;
+  updateLastFailure(): Promise<string | null>;
   onFileChanged(handler: (payload: EventPayloads['file_changed']) => void): Promise<() => void>;
   onIndexProgress(handler: (payload: EventPayloads['index_progress']) => void): Promise<() => void>;
   onLspState(handler: (payload: EventPayloads['lsp_state']) => void): Promise<() => void>;
@@ -785,4 +795,5 @@ export interface Api {
   onHarnessChanges(handler: (payload: EventPayloads['harness_changes']) => void): Promise<() => void>;
   onLinkOpen(handler: (payload: EventPayloads['link_open']) => void): Promise<() => void>;
   onAiChatChunk(handler: (payload: EventPayloads['ai_chat_chunk']) => void): Promise<() => void>;
+  onUpdateProgress(handler: (payload: EventPayloads['update_progress']) => void): Promise<() => void>;
 }

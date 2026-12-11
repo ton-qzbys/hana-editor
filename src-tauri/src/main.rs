@@ -11,12 +11,17 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 mod mcp_shell;
+mod update;
 
 struct State(Arc<Core>);
 
 /// Off the main thread: a command may wait (the AI server switching off waits for open calls).
 #[tauri::command]
-async fn call(state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
+async fn call(app: tauri::AppHandle, state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
+    // the updater is the shell's (the core has no Tauri): `check_update`, `install_update`, `update_last_failure`
+    if let Some(answer) = update::handle(&app, &command).await {
+        return answer;
+    }
     let core = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || core.handle(&command, &args.unwrap_or(Value::Null)))
         .await
@@ -74,7 +79,9 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State(core.clone()))
+        .manage(update::Pending::default())
         .setup(move |app| {
             use tauri_plugin_deep_link::DeepLinkExt;
             // events go to the window under the contract's names (`lsp_state`, `ai_chat_chunk`, `link_open`, ...); the AI server starts if it is on
@@ -83,6 +90,9 @@ fn main() {
                 let _ = handle.emit(name, payload);
             }));
             core.attach();
+            // a quiet install that did not take: still the old version -> say so once (the update chip)
+            app.state::<update::Pending>()
+                .set_failed(editor_core::update_marker::resolve(&update::marker_path(), &app.package_info().version.to_string()));
             if let Some(status) = mcp_shell::status_file(core.clone()) {
                 app.manage(status);
             }

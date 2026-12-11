@@ -30,5 +30,6 @@ pub mod settings;
 pub mod status_file;
 pub mod terminal;
 pub mod textio;
+pub mod update_marker;
 pub mod watch;
 pub mod words;

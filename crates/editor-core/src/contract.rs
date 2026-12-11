@@ -103,6 +103,7 @@ pub const COMMANDS: &[&str] = &[
     "list_themes",
     "check_update",
     "install_update",
+    "update_last_failure",
 ];
 
 /// Every event the core may send to the UI.
@@ -116,6 +117,7 @@ pub const EVENTS: &[&str] = &[
     "harness_changes",
     "link_open",
     "ai_chat_chunk",
+    "update_progress",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -611,9 +613,16 @@ pub struct ThemeInfo {
 }
 /// `kind`: "none" | "offer" | "installing" | "failed".
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct UpdateState {
-    pub kind: String,
+pub struct UpdateInfo {
+    pub available: bool,
     pub version: Option<String>,
+    pub notes: Option<String>,
+}
+/// Payload of `update_progress`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UpdateProgress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
 }
 
 // ---- events (payloads)
@@ -764,7 +773,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
             ],
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),
-        ("L8", &["import_vscode", "list_themes", "check_update", "install_update"]),
+        ("L8", &["import_vscode", "list_themes", "check_update", "install_update", "update_last_failure"]),
     ];
     LANES.iter().find(|(_, names)| names.contains(&command)).map(|(l, _)| *l)
 }

@@ -99,8 +99,9 @@ One line per command, grouped by lane (the contract vitest checks that every com
 ## L8
 - `import_vscode(what)` → `ImportResult`: Read (never write) the VS Code user folder: settings, own keys that map to our commands, recent folders, theme match, extension count; `found: false` when VS Code is not there.
 - `list_themes()` → `ThemeInfo[]`: Editor themes (12 dark, 3 light).
-- `check_update()` → `UpdateState`: Look at the download site once.
-- `install_update()` → `void`: Install the offered version.
+- `check_update()` → `UpdateInfo`: Look at the download site once (answered by the shell, `src-tauri/src/update.rs`; the core says `not_built`).
+- `install_update()` → `void`: Download, check the signature, install quietly and restart (shell; progress as `update_progress`).
+- `update_last_failure()` → `string | null`: The version whose quiet install did not take, once (shell).
 
 ## Events
 - `file_changed`: A file or folder changed on disk (watcher).
@@ -112,6 +113,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `harness_changes`: Hana Harness changed files in a worktree that belongs to this project.
 - `link_open`: A `hanaeditor://` link was opened.
 - `ai_chat_chunk`: A piece of a chat answer from Hana Harness.
+- `update_progress`: Bytes downloaded of the update (`downloaded`, `total`).
 
 ## Error kinds
 `not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `bad_pattern`, `cancelled`, `internal` (`error.rs`).

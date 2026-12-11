@@ -12,6 +12,8 @@ editor-core = { path = "../crates/editor-core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-window-state = "2"
 tauri-plugin-dialog = "2"
+# T9: in-app update (the shared Hana apps key, feed `editor/` on the download site)
+tauri-plugin-updater = "2"
 # hanaeditor:// links (contract v1, hana-ui docs/integration.md section 5)
 tauri-plugin-deep-link = "2"
 serde = { version = "1", features = ["derive"] }
