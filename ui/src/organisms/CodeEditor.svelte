@@ -20,6 +20,8 @@
   import { testGutter, testsChanged, isTestFile } from "../lib/testGutter";
   import { aiKeys } from "../lib/aiEditor";
   import { ghostText } from "../lib/ghostText";
+  import { harnessHunks, setHunks } from "../lib/harnessHunks";
+  import { edits } from "../lib/harnessEdits.svelte";
   import { ai } from "../lib/ai.svelte";
   import { lspExtensions } from "../lib/lspExtensions";
   import { hasHelper } from "../lib/lsp.svelte";
@@ -48,13 +50,21 @@
     });
   }
 
+  /** The Harness hunks of the file in front are drawn in it (re-sent when they change or another file comes forward). */
+  $effect(() => {
+    const path = app.current?.path;
+    const hs = path ? edits.hunksOf(path) : [];
+    void app.active;
+    queueMicrotask(() => { if (view && path === currentPath && !app.current?.diff) view.dispatch({ effects: setHunks.of(hs) }); });
+  });
+
   function extensions(file: OpenFile): Extension[] {
     const slot = new Compartment();
     langSlots.set(file.path, slot);
     return [
       ...(file.diff ? [diffExtensions(file.diff.kinds, file.diff.numbers)] : [lineNumbers(), highlightActiveLineGutter(), gitGutter({ add: t("git.gutter.add"), mod: t("git.gutter.mod"), del: t("git.gutter.del") })]),
       highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
-      ...(file.diff ? [] : [ghostText(file.path)]), // before the list popup so Esc dismisses the faint text first
+      ...(file.diff ? [] : [ghostText(file.path), harnessHunks()]), // before the list popup so Esc dismisses the faint text first
       hasHelper(file.path) && !file.diff ? lspExtensions(file.path) : autocompletion(),
       // the find bar is our own (FindBar.svelte); CodeMirror only keeps the query and paints the matches, in a panel that has no size
       cmSearch({ createPanel: () => ({ dom: document.createElement("div") }) }),
@@ -153,6 +163,13 @@
   .code :global(.cm-editor) { height: 100%; }
   .code :global(.cm-test-gutter) { width: var(--space-6); }
   .code :global(.cm-ghost) { color: var(--c-text-faint); white-space: pre; pointer-events: none; }
+  .code :global(.cm-hunk-add) { background: var(--c-success-soft); border-inline-start: var(--space-1) solid var(--c-success-text); }
+  .code :global(.cm-hunk-block) { background: var(--c-danger-soft); }
+  .code :global(.cm-hunk-removed) { padding: 0 var(--space-4); white-space: pre; font: inherit; }
+  .code :global(.cm-hunk-actions) { display: flex; gap: var(--space-1); justify-content: flex-end; padding: var(--space-1) var(--space-3); font-size: var(--fs-12); }
+  .code :global(.cm-hunk-actions button) { font: inherit; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); padding: var(--space-1) var(--space-2); cursor: pointer; }
+  .code :global(.cm-hunk-actions button:hover) { background: var(--c-surface-sunken); }
+  .code :global(.cm-hunk-actions kbd) { margin-inline-start: var(--space-1); font-family: var(--font-mono); color: var(--c-text-muted); }
   .ai-float { position: fixed; transform: translateY(-100%); z-index: var(--z-sticky); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); }
   .ai-float button { font: inherit; font-size: var(--fs-12); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); cursor: pointer; }
   .ai-float button:hover { background: var(--c-surface-sunken); }
