@@ -8,7 +8,9 @@ export type Page = "editor" | "settings";
 export type SideView = "explorer" | "search" | "git" | "run";
 export type BottomTab = "problems" | "run" | "tests" | "terminal";
 
-export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string }
+/** A diff opened as a tab (L5): the file it is about, which side, and per document line what it is and which number to show. */
+export interface OpenDiff { source: string; staged: boolean; kinds: ("add" | "remove" | "context" | "gap")[]; numbers: (number | null)[] }
+export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; diff?: OpenDiff }
 
 /** The app's one state: the api, the settings, the open project, the open files. Lanes add their own state files beside this one. */
 class AppState {

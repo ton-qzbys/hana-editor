@@ -7,6 +7,8 @@
 //   node scripts/hana-ui-sync.mjs 05ac9bc                    # one commit (7-40 hex), from GitHub
 //   node scripts/hana-ui-sync.mjs 05ac9bc --from ../hana-ui  # from a local clone
 //   node scripts/hana-ui-sync.mjs --check                    # only compare the folder with the lock
+//   node scripts/hana-ui-sync.mjs 05ac9bc --term crates      # also copy crates/hana-term into ./crates/hana-term + crates/hana-term.lock
+//                                                            # (the shared terminal engine; --check --term crates compares it)
 //
 // Run it from the app's root (the folder that holds ui/); --ui <dir> for another place. No npm package and no token at build
 // time: the copy is committed, so every machine builds offline the same way.
@@ -30,14 +32,15 @@ export function hashFolder(dir) {
 }
 
 export function parseArgs(argv) {
-  const a = { ref: null, from: DEFAULT_SOURCE, ui: "ui", check: false };
+  const a = { ref: null, from: DEFAULT_SOURCE, ui: "ui", check: false, term: null };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === "--from") a.from = argv[++i];
     else if (v === "--ui") a.ui = argv[++i];
+    else if (v === "--term") a.term = argv[++i];
     else if (v === "--check") a.check = true;
     else if (!v.startsWith("-") && !a.ref && /^[\w./-]+$/.test(v)) a.ref = v;
-    else throw new Error(`unknown argument: ${v} (expected a commit or a branch like release/v0.1.0, --from <git source>, --ui <dir>, --check)`);
+    else throw new Error(`unknown argument: ${v} (expected a commit or a branch like release/v0.1.0, --from <git source>, --ui <dir>, --term <crates dir>, --check)`);
   }
   if (!a.check && !a.ref) throw new Error("say which commit or branch to copy, e.g. release/v0.1.0");
   return a;
@@ -53,7 +56,7 @@ export function compare(dir, lock) {
 }
 
 /** Fetches `ref` (a commit or a branch) from `from` and writes `<ui>/src/hana-ui/` + `<ui>/hana-ui.lock`. Returns the lock. */
-export function sync({ ref, from, ui }) {
+export function sync({ ref, from, ui, term = null }) {
   const uiDir = resolve(ui);
   if (!existsSync(join(uiDir, "src"))) throw new Error(`${uiDir}/src not found: run from the app's root or pass --ui`);
   const tmp = mkdtempSync(join(tmpdir(), "hana-ui-"));
@@ -69,10 +72,31 @@ export function sync({ ref, from, ui }) {
     cpSync(join(tmp, "src"), target, { recursive: true });
     const lock = { version, commit, files: hashFolder(target) };
     writeFileSync(join(uiDir, "hana-ui.lock"), JSON.stringify(lock, null, 2) + "\n");
+    if (term) lock.term = syncTerm(tmp, commit, resolve(term));
     return lock;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** Copies `crates/hana-term` of the checked-out clone `tmp` into `<crates>/hana-term` and writes `<crates>/hana-term.lock`
+ *  (version from its Cargo.toml, the commit, sha256 of every file). A Rust test or node test in the app fails on any edit. */
+function syncTerm(tmp, commit, crates) {
+  const from = join(tmp, "crates", "hana-term");
+  if (!existsSync(from)) throw new Error("this hana-ui commit has no crates/hana-term");
+  const target = join(crates, "hana-term");
+  rmSync(target, { recursive: true, force: true });
+  cpSync(from, target, { recursive: true });
+  const version = /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(join(target, "Cargo.toml"), "utf8"))?.[1] ?? "0.0.0";
+  const lock = { version, commit, files: hashFolder(target) };
+  writeFileSync(join(crates, "hana-term.lock"), JSON.stringify(lock, null, 2) + "\n");
+  return lock;
+}
+
+/** Problems between `<crates>/hana-term` and `<crates>/hana-term.lock` (empty = same). */
+export function compareTerm(crates) {
+  const lock = JSON.parse(readFileSync(join(crates, "hana-term.lock"), "utf8"));
+  return compare(join(crates, "hana-term"), lock);
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname);
@@ -84,9 +108,15 @@ if (isMain) {
       const p = compare(join(resolve(a.ui), "src", "hana-ui"), lock);
       if (p.length) { console.error(`ui/src/hana-ui differs from hana-ui ${lock.version} (${lock.commit.slice(0, 7)}):\n  ${p.join("\n  ")}`); process.exit(1); }
       console.log(`ui/src/hana-ui matches hana-ui ${lock.version} (${lock.commit.slice(0, 7)})`);
+      if (a.term) {
+        const tp = compareTerm(resolve(a.term));
+        if (tp.length) { console.error(`${a.term}/hana-term differs from its lock:\n  ${tp.join("\n  ")}`); process.exit(1); }
+        console.log(`${a.term}/hana-term matches its lock`);
+      }
     } else {
       const lock = sync(a);
       console.log(`hana-ui ${lock.version} (${lock.commit.slice(0, 7)}): ${Object.keys(lock.files).length} files in ${a.ui}/src/hana-ui, lock written`);
+      if (lock.term) console.log(`hana-term ${lock.term.version}: ${Object.keys(lock.term.files).length} files in ${a.term}/hana-term, lock written`);
     }
   } catch (e) {
     console.error(String(e instanceof Error ? e.message : e));

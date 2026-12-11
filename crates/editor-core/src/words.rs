@@ -7,6 +7,15 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.notBuilt", "This part of Hana Editor is not ready yet"),
     ("engine.noProject", "Open a folder first"),
     ("engine.outsideProject", "This path is outside the open folder, so Hana Editor does not touch it"),
+    ("engine.gitMissing", "Git is not installed on this computer, or it is not on the PATH"),
+    ("engine.gitNoRepo", "This folder is not a Git repository"),
+    ("engine.gitEmptyMessage", "Write a commit message first"),
+    ("engine.gitBadName", "That is not a branch name Git can switch to"),
+    ("engine.gitNoRemote", "This repository has no remote called origin to push to"),
+    ("engine.gitTimeout", "Git did not answer in time (the network may be blocked)"),
+    ("engine.gitUncommitted", "Not committed yet"),
+    ("engine.terminalNoSession", "That terminal is closed"),
+    ("engine.terminalNoShell", "No shell was found for the terminal, or the chosen one is not installed"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).

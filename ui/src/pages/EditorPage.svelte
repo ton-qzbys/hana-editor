@@ -14,7 +14,7 @@
     {#if app.openFiles.length}<EditorTabs />{/if}
     {#if app.current}
       <nav class="crumb" aria-label={app.current.name} data-testid="breadcrumb-file">
-        {#each [...dirName(app.current.path).split("/").filter(Boolean), app.current.name] as part, i (i)}
+        {#each [...dirName(app.current.diff?.source ?? app.current.path).split("/").filter(Boolean), app.current.name] as part, i (i)}
           {#if i}<Icon name="chevron-right" size="sm" />{/if}<span>{part}</span>
         {/each}
         {#if app.current.content.read_only}<span class="ro">{t("editor.readOnly")}</span>{/if}

@@ -11,6 +11,9 @@
   import { languageExtension } from "../lib/editorLang";
   import { hanaTheme } from "../lib/editorTheme";
   import { t } from "../lib/i18n";
+  import { git } from "../lib/git.svelte";
+  import { gitGutter, setGitMarks } from "../lib/gitGutter";
+  import { diffExtensions } from "../lib/diffView";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -21,10 +24,11 @@
 
   function extensions(file: OpenFile): Extension[] {
     return [
-      lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
+      ...(file.diff ? [diffExtensions(file.diff.kinds, file.diff.numbers)] : [lineNumbers(), highlightActiveLineGutter(), gitGutter({ add: t("git.gutter.add"), mod: t("git.gutter.mod"), del: t("git.gutter.del") })]),
+      highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
       autocompletion(), indentUnit.of(" ".repeat(app.settings.tab_size)), EditorState.readOnly.of(file.content.read_only),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-      languageExtension(langOf(file.name)), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
+      languageExtension(langOf(file.diff?.source ?? file.name)), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {
         const f = app.openFiles.find((x) => x.path === file.path);
         if (u.docChanged && f) f.text = u.state.doc.toString();
@@ -48,6 +52,12 @@
     if (!view) view = new EditorView({ state, parent: host });
     else view.setState(state);
     currentPath = file.path;
+  });
+  // the git marks of the file in front (changed lines against HEAD), after the file or the status changed
+  $effect(() => {
+    const path = app.active;
+    const marks = path ? git.marks[path] : undefined;
+    if (view && path && path === currentPath) view.dispatch({ effects: setGitMarks.of(marks ?? new Map()) });
   });
   onDestroy(() => view?.destroy());
 </script>

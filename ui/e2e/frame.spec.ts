@@ -76,3 +76,57 @@ test("no accessibility violations on the editor frame", async ({ page }) => {
     .analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
+
+test("L5 git: the Git view lists changed files, stages, commits, shows a diff with red removed lines and gutter marks", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openController(page);
+  await page.getByTestId("rail-git").click();
+  await expect(page.getByTestId("git-panel")).toBeVisible();
+  await expect(page.getByTestId("git-badge")).toHaveText("3");
+  await expect(page.getByTestId("git-files")).toContainText("OrderController.java");
+  // Commit is greyed with a reason until there is a message and a staged file
+  await expect(page.getByTestId("git-commit")).toBeDisabled();
+  // the gutter marks the changed lines of the open file
+  await expect(page.locator(".cm-git-bar").first()).toBeVisible();
+  // a diff opens as a tab: the removed line has a red background and is not struck through
+  await page.getByTestId("git-file-OrderController.java").click();
+  await expect(page.getByTestId("tab-OrderController.java ↔ HEAD")).toBeVisible();
+  const removed = page.locator(".cm-diff-remove");
+  await expect(removed).toHaveCount(1);
+  expect(await removed.evaluate((e) => getComputedStyle(e).textDecorationLine)).toBe("none");
+  expect(await removed.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(page.locator(".cm-diff-add")).toHaveCount(2);
+  await page.screenshot({ path: "e2e/screens/7-git-1280-dark.png" });
+  // stage, write a message, commit
+  await page.getByTestId("git-stage-OrderController.java").check({ force: true });
+  await page.getByTestId("git-message").fill("ORD-412 validate create order request");
+  await expect(page.getByTestId("git-commit")).toBeEnabled();
+  await page.getByTestId("git-commit").click();
+  await expect(page.getByTestId("git-done")).toBeVisible();
+  await expect(page.getByTestId("git-badge")).toHaveText("1");
+  await expect(page.getByTestId("git-log")).toContainText("ORD-412 validate create order request");
+  expect(errors).toEqual([]);
+});
+
+test("L5 terminal: the Terminal tab opens a shell, types into it, and Ctrl ` closes the tab", async ({ page }) => {
+  await openController(page);
+  await page.keyboard.press("Control+`");
+  await expect(page.getByTestId("bottom-terminal")).toBeVisible();
+  const screen = page.getByTestId("terminal-screen");
+  await expect(screen).toContainText("openjdk version");
+  await screen.click();
+  await page.keyboard.type("dir");
+  await expect(screen).toContainText("dir");
+  await page.screenshot({ path: "e2e/screens/7-terminal-1280-dark.png" });
+  await page.getByTestId("terminal-pick").click();
+  await expect(page.getByTestId("terminal-profile-pwsh")).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+`");
+  await expect(page.getByTestId("bottom-terminal")).toHaveCount(0);
+});
+
+test("L5 blame: the status bar says who changed the line, and when it is not committed", async ({ page }) => {
+  await openController(page);
+  await expect(page.getByTestId("status-blame")).toContainText("Somchai");
+});

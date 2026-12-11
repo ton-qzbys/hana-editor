@@ -8,6 +8,7 @@ use editor_core::handlers::Core;
 use editor_core::{selftest, settings};
 use serde_json::Value;
 use std::sync::Arc;
+use tauri::{Emitter, RunEvent};
 
 struct State(Arc<Core>);
 
@@ -23,10 +24,26 @@ fn main() {
         println!("{report}");
         std::process::exit(if report["ok"] == true { 0 } else { 1 });
     }
+    let for_exit = core.clone();
+    let for_events = core.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(State(core))
         .invoke_handler(tauri::generate_handler![call])
-        .run(tauri::generate_context!())
-        .expect("Hana Editor could not start");
+        .setup(move |app| {
+            // events the core produces (the terminal's output) go to the window under the contract's names
+            let handle = app.handle().clone();
+            for_events.set_event_sink(Arc::new(move |name, payload| {
+                let _ = handle.emit(name, payload);
+            }));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Hana Editor could not start")
+        .run(move |_, event| {
+            // every shell ends with the app
+            if let RunEvent::Exit = event {
+                for_exit.shutdown();
+            }
+        });
 }

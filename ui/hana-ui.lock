@@ -1,6 +1,6 @@
 {
-  "version": "0.1.6",
-  "commit": "132683357728da6405120db8392b3824d36de9f0",
+  "version": "0.1.8",
+  "commit": "1ad3caaa0cd24e34e95b5ecc5b0c7cbcc27cf5cf",
   "files": {
     "atoms/Button.svelte": "a958d2a83545573456a1db52a81d32c6464e4f517c62a5019d3d7833f59df38f",
     "atoms/Checkbox.svelte": "666c75c406879f271a5ce9e6638d9afd02a38435129f4a3467fe9fa15f0f7bf3",
@@ -35,6 +35,10 @@
     "lib/pageZoom.svelte.ts": "2d524392a1fa6fe85780e7b4cd3868beb91c681e853da8d3e9f7deb9a3cacb2e",
     "lib/portal.ts": "33f40050d30c5920c0cf4ab62aac2e1f3a13dfce017fb401ba3237705e9ca4d3",
     "lib/spotlight.ts": "42f34b40f2d70dda55300dcc53aecb422c95299f9d8824a88fef3fdaa3231dea",
+    "lib/terminal.svelte.ts": "2a3c437617f073bb079e268285a50801a51c57a22996600944d37f7113853206",
+    "lib/terminalMarks.ts": "0a7f500652546fa451e52c8f84b753c44ee9bf1a2b97ef0206c3488206b7313a",
+    "lib/terminalSel.ts": "6385ec5481e91b8b7a357ab8f31a1cd5d19147d4daeda4dea2ca9f4e71f12ebb",
+    "lib/terminalTypes.ts": "028a84f95f94e0f0a234571bff4db18c267226c1b7cc1d3ce00cd05d38ce3e44",
     "lib/textSize.svelte.ts": "ff4ac2d036744c0fd60c51a33efd96c79cc68c9dab86e280f77de386a9e2a47d",
     "lib/theme.svelte.ts": "ecbca642d04dae9abb147f5777a72c9f18895ef0b6a2a363f210337479a98f77",
     "lib/tooltip.ts": "18bc0ec727528c5c5d7a4426893c4fd733b5d949cfacf03b0e58c73e9b6f1246",
@@ -56,6 +60,7 @@
     "molecules/StatusSep.svelte": "12dfaeb4a9e7d7c188f57c04a4e5557c7ac388ebaf0505e47538228ed710bea7",
     "molecules/SwatchPicker.svelte": "c566e68c211983db7b5cf80048461770d9250c9f7fcd37e92404471792dbfea3",
     "molecules/Tabs.svelte": "4a2159400dcd0c6c9b8adf562ce7a3a9a14a6f0a6f2fef6a96dbeb6d168a989e",
+    "molecules/TerminalMenu.svelte": "b8be6ef2c518f7520cd38cb8705f5f937e8129a6d3108438e8523401efd392df",
     "molecules/TextSizeSwitch.svelte": "08a3689f607e3fc3075efc5f6a85a4b4d2148b07836a158ea26f17644ee43a4f",
     "molecules/ThemeSwitch.svelte": "c8f22b6fae2f1ffab1a182bd6f975532a06dfa2ee2a71a615a1a962f9c85db79",
     "molecules/UnitField.svelte": "51bc25c70c3bfebaa69332aa054077d1d5ef5ebeacc5aec9533b49eacd3391f5",
@@ -63,6 +68,7 @@
     "organisms/CommandPalette.svelte": "b6434ec96f950ac50e6fbfd33074af909d8982507f6f8b0e0c8ebaa5ec25abdc",
     "organisms/Sidebar.svelte": "efc4fca4cbe243e4d992fa6a63e5afbe73be44720333b49647e7efaa9a116b85",
     "organisms/StatusBar.svelte": "980fd058b2fd627a9bb8dc54dbfe51cbdca41ed914928218b0f421a01ea19344",
+    "organisms/TerminalPanel.svelte": "73c6a583b3bfb7a8335b60836e12ec94081527778713696e6a382012bbdbfb8c",
     "organisms/TitleBar.svelte": "889de8a4775940f90c40007c0d43a11d0cc49f6892068a533660e691fd31bfaf",
     "tokens.css": "f024f03735c8609edc2981563a3923d6b2111bd34cacfa598a10810ede284948"
   }
