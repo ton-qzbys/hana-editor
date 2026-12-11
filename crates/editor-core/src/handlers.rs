@@ -3,6 +3,7 @@
 //! the UI says it in the chosen language. Each lane replaces its arms with real code and removes them from the stub list.
 use crate::contract::{self, Settings};
 use crate::error::EditorError;
+use crate::l4::L4;
 use crate::project::{self, Project};
 use crate::settings;
 use crate::textio;
@@ -18,6 +19,7 @@ pub struct Core {
     project: Mutex<Option<Project>>,
     watch: Mutex<Option<Watch>>,
     emitter: Mutex<Option<Emitter>>,
+    pub l4: L4,
 }
 
 fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, EditorError> {
@@ -26,11 +28,13 @@ fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, EditorError> {
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
-        Core { data_dir, project: Mutex::new(None), watch: Mutex::new(None), emitter: Mutex::new(None) }
+        let l4 = L4::new(data_dir.clone());
+        Core { data_dir, project: Mutex::new(None), watch: Mutex::new(None), emitter: Mutex::new(None), l4 }
     }
 
-    /// The shell gives the core a way to send events (`file_changed` ...); without one the core sends none.
+    /// The shell gives the core a way to send events (`file_changed`, run output ...); without one the core sends none.
     pub fn set_emitter(&self, emitter: Emitter) {
+        *self.l4.sink.lock().unwrap() = Some(emitter.clone());
         *self.emitter.lock().unwrap() = Some(emitter);
     }
 
@@ -42,6 +46,11 @@ impl Core {
         }
     }
 
+    /// Java, Run and Test work inside the open folder.
+    pub fn set_project_root(&self, root: Option<PathBuf>) {
+        *self.l4.root.lock().unwrap() = root;
+    }
+
     fn open_folder(&self, path: &str) -> Result<Value, EditorError> {
         let p = Project::open(path)?;
         let info = p.info();
@@ -51,6 +60,7 @@ impl Core {
         if let Some(emit) = self.emitter.lock().unwrap().clone() {
             *self.watch.lock().unwrap() = Watch::start(&p.root, emit).ok();
         }
+        self.set_project_root(Some(p.root.clone()));
         *self.project.lock().unwrap() = Some(p);
         Ok(json!(info))
     }
@@ -68,6 +78,7 @@ impl Core {
             // L1 editor core
             "open_folder" => self.open_folder(arg_str(args, "path")?),
             "close_folder" => {
+                self.set_project_root(None);
                 *self.watch.lock().unwrap() = None;
                 *self.project.lock().unwrap() = None;
                 Ok(Value::Null)
@@ -93,6 +104,8 @@ impl Core {
             "rename_entry" => self.with_project(|p| p.rename_entry(arg_str(args, "from")?, arg_str(args, "to")?)).map(|_| Value::Null),
             "delete_entry" => self.with_project(|p| p.delete_entry(&self.data_dir, arg_str(args, "path")?)).map(|t| json!(t)),
             "undo_delete" => self.with_project(|p| p.undo_delete(&self.data_dir, arg_str(args, "token")?)).map(|_| Value::Null),
+            "java_overview" => Ok(json!(self.l4.java_overview()?)),
+            "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -123,7 +136,9 @@ mod tests {
     #[test]
     fn every_other_command_says_not_built() {
         let c = core("b");
-        for cmd in contract::COMMANDS.iter().filter(|c| contract::lane_of(c) != Some("app") && contract::lane_of(c) != Some("L1")) {
+        for cmd in contract::COMMANDS.iter().filter(|c| {
+            contract::lane_of(c) != Some("app") && contract::lane_of(c) != Some("L1") && !["java_overview", "set_project_java"].contains(c)
+        }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
         assert!(matches!(c.handle("nope", &json!({})), Err(EditorError::Internal(_))));

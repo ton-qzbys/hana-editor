@@ -13,6 +13,8 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.binaryFile", "This is not a text file, so Hana Editor does not open it"),
     ("engine.noRight", "Hana Editor has no right to change this file"),
     ("engine.fileFailed", "The file could not be read or written"),
+    ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
+    ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).
