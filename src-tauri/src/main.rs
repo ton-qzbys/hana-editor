@@ -24,16 +24,18 @@ fn main() {
         println!("{report}");
         std::process::exit(if report["ok"] == true { 0 } else { 1 });
     }
-    let for_events = core.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .setup(move |app| {
-            // events the core streams (L2: `index_progress`) go to the window as Tauri events with the contract's names
-            let handle = app.handle().clone();
-            for_events.set_event_sink(Arc::new(move |name, payload| {
-                let _ = handle.emit(name, payload);
-            }));
-            Ok(())
+        .setup({
+            let core = core.clone();
+            move |app| {
+                // events go to the window under the contract's names (`lsp_state`, ...)
+                let handle = app.handle().clone();
+                core.set_event_sink(Arc::new(move |name, payload| {
+                    let _ = handle.emit(name, payload);
+                }));
+                Ok(())
+            }
         })
         .manage(State(core))
         .invoke_handler(tauri::generate_handler![call])

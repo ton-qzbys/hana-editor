@@ -4,6 +4,7 @@
 use crate::contract::{self, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
 use crate::error::EditorError;
 use crate::l4::{EventSink, L4};
+use crate::lsp::{self, Lsp};
 use crate::search::{self, Search};
 use crate::settings;
 use serde_json::{json, Value};
@@ -18,12 +19,14 @@ pub struct Core {
     /// L2: file index, text search, replace.
     pub search: Search,
     pub l4: L4,
+    pub lsp: Lsp,
 }
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
         let l4 = L4::new(data_dir.clone());
-        Core { data_dir, root: Mutex::new(None), search: Search::default(), l4 }
+        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()));
+        Core { data_dir, root: Mutex::new(None), search: Search::default(), l4, lsp }
     }
 
     /// The open folder changed (`None` = closed): lane L1's `open_folder` / `close_folder` call this. Search drops everything built
@@ -87,8 +90,9 @@ impl Core {
 
     /// Where the core sends events (`index_progress`, `run_output` ...): the shell emits them to the window.
     pub fn set_event_sink(&self, sink: EventSink) {
-        *self.l4.sink.lock().unwrap() = Some(sink.clone());
-        self.search.set_emitter(sink);
+        self.lsp.set_event_sink(sink.clone());
+        self.search.set_emitter(sink.clone());
+        *self.l4.sink.lock().unwrap() = Some(sink);
     }
 
     pub fn handle(&self, command: &str, args: &Value) -> Result<Value, EditorError> {
@@ -107,6 +111,10 @@ impl Core {
             }
             "java_overview" => Ok(json!(self.l4.java_overview()?)),
             "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
+            c if lsp::command_names().contains(&c) => {
+                let root = self.l4.root.lock().unwrap().clone();
+                lsp::handle(&self.lsp, root.as_deref(), c, args)
+            }
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),
             c => Err(EditorError::Internal(format!("unknown command: {c}"))),
         }
@@ -161,6 +169,7 @@ mod tests {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
             !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c)
+                && !lsp::command_names().contains(c)
                 && contract::lane_of(c) != Some("L2")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
