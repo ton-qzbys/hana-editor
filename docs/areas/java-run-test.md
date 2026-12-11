@@ -11,6 +11,12 @@
 - **Tests** (done): `run_tests` runs `gradlew :module:test --console=plain [--tests X]...` (same Java and profiles as Run, run kind Test); when it ends `junit.rs` reads the `build/test-results/test/*.xml` written since the start (class, name, passed/failed/skipped, time, expected vs actual from the assertion message, the failing line of the test class, the test file under `src/test/java`) and sends one `test_result` event per result (`finished` on the last). `test_results(runId)` returns them; `rerun_failed(runId)` runs only `Class.method` of the failed ones (a parameterized name falls back to the class); none failed answers `engine.noFailedTests`. Test output also streams as `run_output` for that run id.
 - UI: bottom Test tab (`TestPanel`: counts + time, class/method tree, failure detail with expected/actual, "run failed again", "go to the line"), run gutter in Java test files (`testGutter.ts`: ▷ on the class and each `@Test` method runs it, ✓/✕ after a run). State `ui/src/lib/tests.svelte.ts`; `app.goto` puts the cursor on a line.
 
+- **Practice project and real tests** (done): `tests/fixtures/spring-sample/` is a tiny Spring Boot 3.3 + Gradle 8.10 (wrapper checked in) service: port 18081, profiles `sit` and `uat`, one passing and one deliberately failing JUnit test (`expected 201 but was 200`). `crates/editor-core/tests/real_gradle.rs` has two `#[ignore]`d tests that copy it to a temp folder and run the real thing: a real `gradlew test` read through `junit.rs` (statuses, expected/actual, file, line, then `rerun_failed` runs only the failed one) and a real `bootRun` with profile `sit` (port 18081 seen in the log, the profile active, `GET /hello` answers, stop ends the run and nothing listens afterwards, i.e. the java child died with gradle). Run on a machine with JDK 17+ and network for Gradle/Maven Central (first run downloads a few minutes):
+
+      cargo test -p editor-core --test real_gradle -- --ignored --nocapture --test-threads=1
+
+  Cloud result 2026-12-11: both pass (JDK 21, Linux, ~8 s with a warm Gradle cache).
+
 ## Where
 `crates/editor-core/src/{jdk,l4,services,run,junit}.rs`, `ui/src/organisms/JavaCard.svelte`, `ui/src/lib/{java,run,tests}.svelte.ts`, `ui/src/lib/testGutter.ts`, `ui/src/organisms/{ServiceList,RunLog,TestPanel}.svelte`, mock in `ui/src/lib/mock/index.ts`.
 
@@ -18,6 +24,6 @@
 Rust unit tests: services/profiles/ports/env on fake projects, log levels and ports, and (Unix) a fake `gradlew` script run end to end (and a fake `gradlew` writing JUnit XML: results, events, rerun only the failed): lines, profiles env, JAVA_HOME, port, stop, exit event. Java: unit tests with fake JDK folders (discovery without duplicates, every Gradle wish style, overview and mismatch, choice remembered per project). Playwright on the mock (Run: list, profile pick, run, log, status chip, stop; screenshot `4-run-1280-dark.png`). Java: chip, card, outside warning, change Java, Esc closes (screenshot `e2e/screens/3-java-card-1280-dark.png`).
 
 ## NOT tried
-A real Gradle/Spring Boot run and a real JUnit XML from Gradle (no sample project with an ignored real-run test yet: the plan's `tests/fixtures` sample is NOT built; the fake wrapper tests stand in), gutter marks only in files under `src/test` or named `*Test(s).java`, nested/inner test classes, tests of a multi-module root run as one module, Windows process-tree kill and `gradlew.bat`, the shell event sink (compiled only where the Tauri libraries exist), ports in `.yml` with profiles.
+The real runs pass in the cloud on Linux only: NOT run on Windows (Queenziiez should run the command above, the tree kill uses `taskkill /T /F` there), gutter marks only in files under `src/test` or named `*Test(s).java`, nested/inner test classes, tests of a multi-module root run as one module, Windows process-tree kill and `gradlew.bat`, the shell event sink (compiled only where the Tauri libraries exist), ports in `.yml` with profiles.
 Windows (Program Files vendor folders, scoop, `java.exe`), a real Gradle toolchain download, a JDK without a `release` file (skipped), the in-app terminal's JAVA_HOME (lane L5 reads `L4::project_java`).
 
