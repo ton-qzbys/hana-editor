@@ -4,7 +4,9 @@
 use crate::contract::{self, ReplaceRequest, Settings, TextSearchRequest, UndoToken};
 use crate::error::EditorError;
 use crate::l4::{EventSink, L4};
+use crate::l7::{self, L7};
 use crate::lsp::{self, Lsp};
+use crate::mcp::KeyStore;
 use crate::project::{self, Project};
 use crate::search::{self, Search};
 use crate::settings;
@@ -30,6 +32,8 @@ pub struct Core {
     tree_dirty: Arc<AtomicBool>,
     pub l4: L4,
     pub lsp: Lsp,
+    /// L7: the AI server and the state the window publishes.
+    pub l7: L7,
 }
 
 fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, EditorError> {
@@ -38,6 +42,12 @@ fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, EditorError> {
 
 impl Core {
     pub fn new(data_dir: PathBuf) -> Core {
+        Core::with_key_store(data_dir, None)
+    }
+
+    /// The shell passes the OS credential store for the MCP key; tests and `--selftest` use memory.
+    pub fn with_key_store(data_dir: PathBuf, store: Option<Arc<dyn KeyStore>>) -> Core {
+        let l7 = L7::new(data_dir.clone(), store);
         let l4 = L4::new(data_dir.clone());
         let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()));
         Core {
@@ -50,7 +60,14 @@ impl Core {
             tree_dirty: Arc::new(AtomicBool::new(false)),
             l4,
             lsp,
+            l7,
         }
+    }
+
+    /// Call once the core is in an `Arc`, after `set_event_sink`: lets the MCP tools call the core's own commands and starts
+    /// the server when the settings say it is on.
+    pub fn attach(self: &Arc<Core>) {
+        self.l7.attach(Arc::downgrade(self));
     }
 
     /// The open folder changed (`None` = closed): lane L1's `open_folder` / `close_folder` call this. Search drops everything built
@@ -61,7 +78,6 @@ impl Core {
         self.search.invalidate();
     }
 
-    /// A file or folder was created, deleted or renamed (the watcher of lane L1 calls this): the file index is walked again.
     /// Run `f` on the open project, or answer `engine.noProject`.
     fn with_project<T>(&self, f: impl FnOnce(&Project) -> Result<T, EditorError>) -> Result<T, EditorError> {
         match self.project.lock().unwrap().as_ref() {
@@ -144,6 +160,7 @@ impl Core {
         }
     }
 
+    /// A file or folder was created, deleted or renamed (the watcher of lane L1 calls this): the file index is walked again.
     pub fn files_changed(&self) {
         self.search.invalidate();
     }
@@ -197,6 +214,7 @@ impl Core {
     /// Where the core sends events (`index_progress`, `run_output` ...): the shell emits them to the window.
     pub fn set_event_sink(&self, sink: EventSink) {
         *self.emitter.lock().unwrap() = Some(sink.clone());
+        self.l7.set_emit(sink.clone());
         self.lsp.set_event_sink(sink.clone());
         self.search.set_emitter(sink.clone());
         *self.l4.sink.lock().unwrap() = Some(sink);
@@ -224,6 +242,7 @@ impl Core {
             }
             "java_overview" => Ok(json!(self.l4.java_overview()?)),
             "set_project_java" => Ok(json!(self.l4.set_project_java(args["jdkPath"].as_str().unwrap_or_default())?)),
+            c if l7::COMMANDS.contains(&c) => self.l7.handle(c, args),
             c if lsp::command_names().contains(&c) => {
                 let root = self.l4.root.lock().unwrap().clone();
                 lsp::handle(&self.lsp, root.as_deref(), c, args)
@@ -282,6 +301,7 @@ mod tests {
         let c = core("b");
         for cmd in contract::COMMANDS.iter().filter(|c| {
             !["app_info", "get_settings", "save_settings", "java_overview", "set_project_java"].contains(c)
+                && !l7::COMMANDS.contains(c)
                 && !lsp::command_names().contains(c)
                 && contract::lane_of(c) != Some("L2")
                 && contract::lane_of(c) != Some("L1")
