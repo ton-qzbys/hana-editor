@@ -33,6 +33,7 @@ export const COMMANDS = [
   "lsp_references",
   "lsp_rename",
   "lsp_format",
+  "lsp_sync",
   "list_problems",
   "java_overview",
   "set_project_java",
@@ -70,6 +71,7 @@ export const COMMANDS = [
   "mcp_set_enabled",
   "mcp_new_key",
   "mcp_read_log",
+  "publish_state",
   "import_vscode",
   "list_themes",
   "check_update",
@@ -90,7 +92,7 @@ export const EVENTS = [
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
-export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"] as const;
+export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 /** What a rejected command carries: `{ kind, detail }`. A `not_built` or `internal` detail may be a `words` key (`engine.*`). */
 export interface EditorError { kind: ErrorKind; detail?: string }
@@ -128,6 +130,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_references: ["path", "line", "col"],
   lsp_rename: ["path", "line", "col", "newName"],
   lsp_format: ["path"],
+  lsp_sync: ["path", "text"],
   list_problems: [],
   java_overview: [],
   set_project_java: ["jdkPath"],
@@ -165,6 +168,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   mcp_set_enabled: ["enabled"],
   mcp_new_key: [],
   mcp_read_log: ["days"],
+  publish_state: ["state"],
   import_vscode: ["what"],
   list_themes: [],
   check_update: [],
@@ -237,6 +241,8 @@ export type UndoToken = string;
 export interface FileHit {
   path: string;
   score: number;
+  /** Character positions in `path` that matched the query (for the highlight). */
+  matched: number[];
 }
 
 export interface TextSearchRequest {
@@ -534,6 +540,9 @@ export interface McpStatus {
   port: number;
   listening: boolean;
   key_set: boolean;
+  address: string | null;
+  key: string | null;
+  problem: string | null;
 }
 
 export interface McpLogLine {
@@ -681,6 +690,7 @@ export interface Api {
   lspReferences(path: string, line: number, col: number): Promise<Location[]>;
   lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
   lspFormat(path: string): Promise<TextEdits>;
+  lspSync(path: string, text: string): Promise<void>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;
@@ -718,6 +728,7 @@ export interface Api {
   mcpSetEnabled(enabled: boolean): Promise<McpStatus>;
   mcpNewKey(): Promise<string>;
   mcpReadLog(days: number): Promise<McpLogLine[]>;
+  publishState(state: Record<string, unknown>): Promise<void>;
   importVscode(what: string): Promise<ImportResult>;
   listThemes(): Promise<ThemeInfo[]>;
   checkUpdate(): Promise<UpdateState>;

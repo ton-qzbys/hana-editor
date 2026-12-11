@@ -5,6 +5,8 @@
   /* the activity rail on the far left, the right panel (AI chat, Harness edits) and the bottom panel */
   --w-activity: 48px;
   --w-right-panel: 380px;
+  /* the Java card above the status bar */
+  --w-java-card: 480px;
   --h-bottom-panel: 240px;
   --h-bottom-panel-min: 120px;
   --h-editor-tab: 40px;
