@@ -38,6 +38,7 @@ pub const COMMANDS: &[&str] = &[
     "search_symbols",
     "list_commands",
     // L3
+    "lsp_install",
     "lsp_status",
     "lsp_start",
     "lsp_stop",
@@ -670,6 +671,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
         (
             "L3",
             &[
+                "lsp_install",
                 "lsp_status",
                 "lsp_start",
                 "lsp_stop",
