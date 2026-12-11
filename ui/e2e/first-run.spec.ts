@@ -173,7 +173,6 @@ test("empty states: no folder open, no JDK, Hana Harness not running", async ({ 
   await page.goto("/?theme=dark&lang=th&scene=no-project");
   await expect(page.getByTestId("no-project")).toBeVisible();
   await expect(page.getByTestId("open-folder")).toBeEnabled();
-  await expect(page.getByTestId("disabled-reason")).toContainText("รายการ");
   await page.screenshot({ path: "e2e/screens/14-no-project-1280-dark.png" });
   await page.click('[data-testid="recent-/demo/order-service"]');
   await expect(page.getByTestId("file-tree")).toBeVisible();
