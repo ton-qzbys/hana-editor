@@ -91,7 +91,7 @@ export const EVENTS = [
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
-export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "cancelled", "internal"] as const;
+export const ERROR_KINDS = ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"] as const;
 export type ErrorKind = (typeof ERROR_KINDS)[number];
 /** What a rejected command carries: `{ kind, detail }`. A `not_built` or `internal` detail may be a `words` key (`engine.*`). */
 export interface EditorError { kind: ErrorKind; detail?: string }
@@ -233,6 +233,8 @@ export type UndoToken = string;
 export interface FileHit {
   path: string;
   score: number;
+  /** Character positions in `path` that matched the query (for the highlight). */
+  matched: number[];
 }
 
 export interface TextSearchRequest {

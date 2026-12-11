@@ -209,6 +209,8 @@ pub struct UndoToken(pub String);
 pub struct FileHit {
     pub path: String,
     pub score: f64,
+    /// Character positions in `path` that matched the query (for the highlight).
+    pub matched: Vec<u32>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]

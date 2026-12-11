@@ -26,7 +26,7 @@ In the cloud: `apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-de
 - [Contract and browser mock](docs/areas/contract.md): commands/events per lane, `docs/contract.md`, `ui/src/lib/mock/` demo project (order-service), generated lists
 - [Integration with the Hana apps](docs/areas/integration.md): ports, keys, status file, link, hand-off, Harness apps API (Editor's side)
 - [L1 Editor core](docs/areas/editor-core.md): STUB: folder tree + watcher, tabs/split, languages, 15 themes, encodings, big files
-- [L2 Search and replace](docs/areas/search.md): STUB: file index, Ctrl P, text search with toggles, replace with preview, symbols, palette
+- [L2 Search and replace](docs/areas/search.md): file index, Ctrl P fuzzy, text search with toggles, replace with preview + undo, light symbols, palette commands
 - [L3 Language helpers](docs/areas/language-helpers.md): LSP client + manager (`lsp/`), TypeScript/HTML/CSS servers, idle stop, fake-server tests; jdtls + Problems UI follow
 - [L4 Java, Gradle, Run, Test](docs/areas/java-run-test.md): JDK discovery, one Java chip + card (done); services, Run, tests (in progress)
 - [L5 Git and terminal](docs/areas/git-terminal.md): STUB: git status/diff/commit, shared hana-ui terminal
