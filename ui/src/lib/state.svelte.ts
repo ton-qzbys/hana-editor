@@ -29,6 +29,8 @@ class AppState {
   side = $state<SideView>("explorer");
   bottom = $state<BottomTab | null>(null);
   rightOpen = $state(false);
+  /** The right panel shows the AI chat or the Harness edits list (lane L6). */
+  rightTab = $state<"chat" | "edits">("chat");
   cursor = $state({ line: 1, col: 1 });
   /** The search-everywhere box (Ctrl P, Ctrl T, Ctrl Shift P, Shift Shift): which tab it opens on, or null when closed. */
   palette = $state<PaletteMode | null>(null);

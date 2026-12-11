@@ -34,6 +34,8 @@
   import { startPublishingState } from "./lib/publishState.svelte";
   import { harness } from "./lib/harness.svelte";
   import { ai } from "./lib/ai.svelte";
+  import { edits } from "./lib/harnessEdits.svelte";
+  import { openLinks } from "./lib/openLinks";
   import { layout } from "./lib/layout";
   import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
@@ -43,6 +45,9 @@
   /** Lane L6: Hana Harness status (every 30 s while visible) and the answers of the AI chat. */
   $effect(() => harness.start());
   $effect(() => ai.start());
+  $effect(() => edits.start());
+  $effect(() => openLinks());
+  $effect(() => { void app.project?.path; void app.harnessRunning; void edits.refresh(); });
   $effect(() => { void ops.listen(); });
   /** The Java overview is read again whenever a project opens (lane L4). */
   $effect(() => { if (app.project) void java.refresh(); void run.load(); void tests.init(); void lsp.init(); });
@@ -127,7 +132,7 @@
     {/snippet}
     {#snippet right()}
       <ZoomChip />
-      {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
+      {#if harness.status?.key_set}<StatusItem dot={app.harnessRunning ? "ok" : "warn"} words={edits.working ? t("status.harnessEditing", { title: edits.working.title }) : t("status.harness")} tipText={app.harnessRunning ? t("status.harnessTip") : t("status.harnessDown")} onclick={() => { app.settingsSection = "harness"; app.page = "settings"; }} testid="status-harness" />{/if}
       {#if app.settings.ai_completion}<StatusItem icon="spark" words={t("status.ai")} testid="status-ai" />{/if}
       {#if blame}<StatusItem words={blame.summary.startsWith("engine.") ? t(blame.summary as MsgKey) : t("git.blame", { author: blame.author, when: blame.when, summary: blame.summary })} tipText={t("git.blameTip")} testid="status-blame" />{/if}
       {#if app.current}<StatusItem words={t("status.cursor", { line: app.cursor.line, col: app.cursor.col })} testid="status-cursor" />

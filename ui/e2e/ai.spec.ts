@@ -151,3 +151,30 @@ test("Settings › AI: a language switched off asks the AI nothing", async ({ pa
   await page.waitForTimeout(700);
   await expect(page.getByTestId("ghost-text")).toHaveCount(0);
 });
+
+test("Harness edits live: banner, status chip, hunks to take or refuse, review in Harness; a link opens a file at its line", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openController(page);
+  await expect(page.getByTestId("harness-banner")).toContainText("ORD-412");
+  await expect(page.getByTestId("harness-banner")).toContainText("1 ก้อน");
+  await expect(page.getByTestId("status-harness")).toContainText("กำลังแก้");
+  await page.getByTestId("banner-show").click();
+  await expect(page.getByTestId("harness-edits")).toBeVisible();
+  await expect(page.getByTestId("edits-hunk")).toHaveCount(1);
+  await page.screenshot({ path: "e2e/screens/25-harness-edits-1280-dark.png" });
+  await page.getByTestId("hunk-why").click();
+  await expect(page.getByTestId("ai-input")).toHaveValue(/OrderController\.java/);
+  await page.getByTestId("right-tab-edits").click();
+  await page.getByTestId("edits-open-harness").click();
+  expect(await page.evaluate(() => (globalThis as unknown as Record<string, string>).__lastHarnessLink)).toMatch(/^hanaharness:\/\/open\?v=1&thread=/);
+  await page.getByTestId("hunk-accept").click();
+  await expect(page.getByTestId("edits-hunk")).toHaveCount(0);
+  await expect(page.getByTestId("edits-done")).toBeVisible();
+  // a hanaeditor:// link
+  await page.evaluate(() => (window as unknown as { __mockOpenLink: (l: unknown) => void }).__mockOpenLink({ path: "build.gradle", line: 2, col: 1, error: null }));
+  await expect(page.getByTestId("tab-build.gradle")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { __mockOpenLink: (l: unknown) => void }).__mockOpenLink({ path: null, line: null, col: null, error: "engine.linkNewer" }));
+  await expect(page.getByTestId("notice")).toBeVisible();
+  expect(errors).toEqual([]);
+});

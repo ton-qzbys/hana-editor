@@ -2,6 +2,7 @@
   import EditorTabs from "../organisms/EditorTabs.svelte";
   import BottomPanel from "../organisms/BottomPanel.svelte";
   import RightPanel from "../organisms/RightPanel.svelte";
+  import HarnessBanner from "../organisms/HarnessBanner.svelte";
   import NoticeBar from "../organisms/NoticeBar.svelte";
   import { ops } from "../lib/fileOps.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
@@ -30,6 +31,7 @@
 <div class="page" data-testid="editor-page">
   <div class="main">
     {#if app.openFiles.length}<EditorTabs />{/if}
+    <HarnessBanner />
     {#if app.current}
       <nav class="crumb" aria-label={app.current.name} data-testid="breadcrumb-file">
         {#each [...dirName(app.current.diff?.source ?? app.current.path).split("/").filter(Boolean), app.current.name] as part, i (i)}

@@ -71,7 +71,7 @@ class Ai {
     this.open();
   }
 
-  open() { app.rightOpen = true; this.focusN++; }
+  open() { app.rightOpen = true; app.rightTab = "chat"; this.focusN++; }
 
   /** The selection of the code area as a chip (null when nothing is selected or no file is in front). */
   readSelection(): Chip | null {
