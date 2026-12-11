@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from "../hana-ui/atoms/Button.svelte";
   import FileTree from "./FileTree.svelte";
+  import ServiceList from "./ServiceList.svelte";
   import { app } from "../lib/state.svelte";
   import { t, type MsgKey } from "../lib/i18n";
 
@@ -14,6 +15,8 @@
     {#if app.project}<FileTree />{:else}
       <div class="empty"><p>{t("side.empty")}</p><Button variant="primary" onclick={() => app.openProject("")}>{t("side.openFolder")}</Button></div>
     {/if}
+  {:else if app.side === "run"}
+    <div class="svc"><ServiceList /></div>
   {:else}
     <p class="note">{t("bottom.notBuilt")}</p>
   {/if}
@@ -23,6 +26,7 @@
   .side { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
   .head { padding: var(--space-3) var(--space-4) var(--space-2); }
   h2 { margin: 0; font-size: var(--fs-13); font-weight: var(--fw-medium); color: var(--c-text-muted); }
+  .svc { padding: 0 var(--space-3) var(--space-3); }
   .note, .empty p { margin: 0; padding: var(--space-3) var(--space-4); color: var(--c-text-muted); font-size: var(--fs-14); line-height: var(--lh-ui); }
   .empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding-right: var(--space-4); }
 </style>

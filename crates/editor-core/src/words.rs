@@ -29,6 +29,8 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.lsp.failedRequest", "The language helper could not answer"),
     ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
     ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
+    ("engine.alreadyRunning", "This service is already running"),
+    ("engine.gradleStart", "Gradle could not be started"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).
