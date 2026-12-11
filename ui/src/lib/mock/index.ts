@@ -1,5 +1,6 @@
-import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, OpenLink, ProjectInfo, Settings } from "../contract";
+import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, OpenLink, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
+import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
 import { harnessMock } from "./harness";
 
@@ -33,6 +34,8 @@ export function createMockApi(): Api {
     listeners.set(name, set);
     return Promise.resolve(() => set.delete(handler as (p: never) => void));
   };
+  // `?scene=no-jdk` / `no-harness` / `no-key` (the mock only): look at those empty states
+  const scene = typeof location !== "undefined" ? new URLSearchParams(location.search).get("scene") : null;
   const emit = (name: string, payload: unknown) => listeners.get(name as EventName)?.forEach((h) => (h as (p: unknown) => void)(payload));
   const pendingLinks: OpenLink[] = [];
   // the browser mock has a test hook for `hanaeditor://` links: window.__mockOpenLink({ path, line, col, error }). Like the core: a
@@ -42,8 +45,9 @@ export function createMockApi(): Api {
     const link = { path: null, line: null, col: null, error: null, ...l };
     if (linkUiReady) emit("link_open", link); else pendingLinks.push(link);
   };
+  // the mock starts past the first run, so every other screen is one click away; `?scene=first-run` starts it
   const saved = (): Settings => {
-    try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
+    try { return { ...DEFAULT_SETTINGS, onboarded: scene !== "first-run", ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return { ...DEFAULT_SETTINGS }; }
   };
   // L7: the AI server is a switch + a key in the mock; nothing listens
   let mcpOn = false;
@@ -95,10 +99,16 @@ export function createMockApi(): Api {
       { path: "src/main/java/com/acme/order/api/CreateOrderRequest.java", status: "A", staged: true },
       { path: "src/main/resources/application.properties", status: "M", staged: false },
     ] }),
-    javaOverview: async () => javaOverview(),
+    javaOverview: async () => scene === "no-jdk" ? { jdks: [], project_java: null, wants: "17", uses: [] } : javaOverview(),
     setProjectJava: async (path) => { javaChoice = path; return javaOverview(); },
+    listThemes: async () => THEME_LIST.map(({ id, name, dark }) => ({ id, name, dark })),
+    importVscode: async (): Promise<ImportResult> => ({
+      found: true, keymap: "vscode", font_size: 14, font_family: "JetBrains Mono", tab_size: 4, theme_name: "One Dark Pro", editor_theme: "one-dark",
+      recent: ["c:/work/order-service", "c:/work/payment-service", "c:/work/gateway", "c:/work/web-shop", "c:/work/notify", "c:/work/docs"],
+      keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
+    }),
     checkUpdate: async () => ({ kind: "none", version: null }),
-    ...harnessMock(emit),
+    ...harnessMock(emit, scene),
     takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
     mcpStatus: async () => mcpStatus(),
     mcpSetEnabled: async (enabled) => { mcpOn = enabled; localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...saved(), mcp_enabled: enabled })); return mcpStatus(); },

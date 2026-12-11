@@ -2,6 +2,7 @@ import type { AiChatChunk, Api, HarnessChanges, HarnessStatus, HarnessThread } f
 import { FILES, ROOT } from "./demo";
 
 const KEY = "editor.mock.harnessKey";
+const KEY_DEMO = "hhk_demo_key_for_the_mock";
 const SEEN = "editor.mock.harnessSeen";
 const ORDER = "src/main/java/com/acme/order/api/OrderController.java";
 const THREAD = "t-ord-412";
@@ -11,16 +12,23 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The L6 part of the browser mock: Hana Harness as the proposal's pictures 5, 6 and 10 show it. The mock "Harness" is running
  *  once a key is pasted (any `hhk_...` text of 12+ characters), answers chat in Thai or English with a canned reply streamed in
  *  pieces, and has one thread (ORD-412) editing OrderController.java. */
-export function harnessMock(emit: (name: string, payload: unknown) => void): Partial<Api> {
+export function harnessMock(emit: (name: string, payload: unknown) => void, scene: string | null = null): Partial<Api> {
   const cancelled = new Set<string>();
   const seen = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN) ?? "[]"); } catch { return []; } };
+  // the mock starts with a key saved (so every screen shows Harness running); `?scene=no-key` starts without one, `?scene=no-harness`
+  // has a key but Harness is not running
+  const keyOf = () => (localStorage.getItem(KEY) ?? (scene === "no-key" ? null : KEY_DEMO)) || null;
   const status = (): HarnessStatus => {
-    const key = localStorage.getItem(KEY);
+    const key = keyOf();
+    if (key && scene === "no-harness") return { running: false, chat_model: null, completion_model: null, used_today: null, key_set: true, reason: "engine.harnessNotRunning", version: null };
     return key
       ? { running: true, chat_model: "Claude Sonnet 5.5", completion_model: "Claude Haiku 5.5", used_today: "182", key_set: true, reason: null, version: "0.1.0-dev.202612111439" }
       : { running: false, chat_model: null, completion_model: null, used_today: null, key_set: false, reason: "engine.harnessNoKey", version: null };
   };
-  const needKey = () => (localStorage.getItem(KEY) ? null : Promise.reject({ kind: "harness", detail: "engine.harnessNoKey" }));
+  const needKey = () => {
+    if (!keyOf()) return Promise.reject({ kind: "harness", detail: "engine.harnessNoKey" });
+    return scene === "no-harness" ? Promise.reject({ kind: "harness", detail: "engine.harnessNotRunning" }) : null;
+  };
   const orderLine = () => Math.max(1, (FILES[ORDER] ?? "").split("\n").findIndex((l) => l.includes("var order = ")) + 1);
   const changes = (): HarnessChanges => {
     const n = orderLine();
@@ -43,7 +51,7 @@ export function harnessMock(emit: (name: string, payload: unknown) => void): Par
       localStorage.setItem(KEY, key.trim());
       return status();
     },
-    harnessForgetKey: async () => { localStorage.removeItem(KEY); },
+    harnessForgetKey: async () => { localStorage.setItem(KEY, ""); },
     harnessThreads: async (): Promise<HarnessThread[]> => (await needKey()) ?? [{ id: THREAD, title: "ORD-412 สร้างคำสั่งซื้อ", status: "working", project: "order-service", worktree: `${ROOT}/.hana-worktrees/ord-412/order-service`, updated: "2026-12-11T18:20:00Z" }],
     aiChatSend: async (req) => {
       await needKey();
