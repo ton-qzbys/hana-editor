@@ -16,6 +16,10 @@ export function errorWords(e: unknown): string {
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
+function focusedPath(): string | null {
+  return app.split && document.activeElement?.closest('[data-testid="split-pane"]') ? app.split : app.active;
+}
+
 class FileOps {
   notice = $state<Notice | null>(null);
   entry = $state<EntryAsk | null>(null);
@@ -32,7 +36,8 @@ class FileOps {
   fail(e: unknown) { this.say({ text: errorWords(e) }); }
 
   // ---- save
-  async save(path: string | null = app.active): Promise<boolean> {
+  /** Ctrl S saves the file the cursor is in: the second code area's file when focus is there, else the one in front. */
+  async save(path: string | null = focusedPath()): Promise<boolean> {
     const f = app.openFiles.find((x) => x.path === path);
     if (!f || !app.isDirty(f)) return true;
     if (f.content.read_only) { this.say({ text: t("file.readOnlyNoSave", { name: f.name }) }); return false; }
