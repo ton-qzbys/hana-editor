@@ -1,0 +1,51 @@
+/* Hana Editor's own sizes and colours, on top of hana-ui's tokens.css (Harness's, unchanged). Raw values live only in token files. */
+:root {
+  /* the sidebar's usual width (lib/layout.ts SIDEBAR_W mirrors it) */
+  --w-side-editor: 280px;
+  /* the activity rail on the far left, the right panel (AI chat, Harness edits) and the bottom panel */
+  --w-activity: 48px;
+  --w-right-panel: 380px;
+  --h-bottom-panel: 240px;
+  --h-bottom-panel-min: 120px;
+  --h-editor-tab: 40px;
+  --h-crumb: 32px;
+  --w-tab-max: 240px;
+  --w-line-gutter: 56px;
+  /* the active editor tab: a line under it */
+  --ring-tab: inset 0 -2px 0 var(--c-accent);
+  /* the file tree: indent per level */
+  --w-tree-indent: 16px;
+  /* the app mark: sakura + a code bracket (placeholder until the icon pack) */
+  --c-brand-bracket: #fffaf3;
+  /* editor code colours (Hana Light); the code area only, the app frame keeps Hana's tokens */
+  --c-syn-keyword: #a92f5c;
+  --c-syn-string: #1a6f45;
+  --c-syn-number: #8a4b05;
+  --c-syn-comment: #8e8883;
+  --c-syn-type: #2f5fb0;
+  --c-syn-function: #6b3fa0;
+  --c-syn-annotation: #a85f0e;
+  --c-syn-property: #1e1c1b;
+  /* the active line, a selection, a matching bracket, and the gutter marks of git (added / changed / removed) */
+  --c-code-line: color-mix(in srgb, var(--c-text) 5%, transparent);
+  --c-code-selection: color-mix(in srgb, var(--c-accent) 22%, transparent);
+  --c-code-match: color-mix(in srgb, var(--c-accent) 30%, transparent);
+  --c-code-ghost: var(--c-text-faint);
+  --c-gutter-add: var(--c-success);
+  --c-gutter-change: var(--c-dot-blue);
+  --c-gutter-remove: var(--c-danger);
+  /* a removed line in a diff: red background only, never struck through */
+  --c-diff-remove: var(--c-danger-soft);
+  --c-diff-add: var(--c-success-soft);
+}
+
+[data-theme="dark"] {
+  --c-syn-keyword: #ee8db0;
+  --c-syn-string: #7ccf9f;
+  --c-syn-number: #e5b26a;
+  --c-syn-comment: #75747a;
+  --c-syn-type: #7fa2e6;
+  --c-syn-function: #b79be0;
+  --c-syn-annotation: #e5b26a;
+  --c-syn-property: #ececeb;
+}

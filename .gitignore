@@ -1,0 +1,11 @@
+target/
+node_modules/
+ui/dist/
+ui/test-results/
+ui/playwright-report/
+src-tauri/gen/
+dist-release/
+*.key
+*.pem
+.env
+ui/e2e/screens/

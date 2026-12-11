@@ -1,0 +1,131 @@
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* the browser default is 700, which is not in the type scale */
+strong,
+b {
+  font-weight: var(--fw-semibold);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+/* Our own thin scrollbar, the same on Windows and Mac: a rounded thumb, no arrows, no track, faint until you point at it (#248) */
+::-webkit-scrollbar { width: var(--space-2); height: var(--space-2); background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--c-text-faint) 55%, transparent); background-clip: padding-box;
+  border: var(--border-w) solid transparent; border-radius: var(--radius-full);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--c-text-faint); background-clip: padding-box; }
+
+/* Edge draws its own eye in a password field; ours (atoms/Input.svelte) replaces it */
+::-ms-reveal, ::-ms-clear { display: none; }
+
+/* a possible typo in a plain text field: a quiet grey wavy line, not the red one */
+::spelling-error { text-decoration: underline wavy var(--c-text-faint); }
+
+::selection {
+  background: var(--c-accent-soft);
+}
+
+/* the words Ctrl K searched for, inside the message it opened (lib/foundMark.ts) */
+::highlight(hana-found) {
+  color: var(--c-accent-strong);
+  text-decoration: underline var(--c-accent);
+  text-underline-offset: var(--space-1);
+}
+
+/* Thai marks above/below must never clip: no overflow:hidden on single-line text without line-height room */
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: var(--space-1);
+  margin-block: calc(var(--space-1) * -1);
+}
+
+/* Popovers that may be taller than the window (lib/fit.ts): they scroll inside, and while more is below
+   a fade at the bottom edge says so (the shape never changes, so the cue cannot make the list jump). */
+.fit-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fit-scroll::after {
+  content: "";
+  display: block;
+  flex: none;
+  position: sticky;
+  bottom: 0;
+  height: var(--space-8);
+  margin-top: calc(var(--space-8) * -1);
+  pointer-events: none;
+}
+
+.fit-scroll[data-more]::after {
+  background: linear-gradient(transparent, var(--c-surface));
+}
+
+/* calm entrance: fade + 6px rise (lib/live.ts adds .enter to live arrivals only) */
+.enter { animation: enter var(--dur-enter) var(--ease) both; }
+@keyframes enter { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
+/* the tick of a finished step draws itself */
+.tick-draw path { stroke-dasharray: 24; animation: tick-draw var(--dur-tick) var(--ease) both; }
+@keyframes tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* the one place a raw duration is right: "no motion" is not a speed on the scale */
+  /* stylelint-disable declaration-property-value-disallowed-list */
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* stylelint-enable declaration-property-value-disallowed-list */
+}

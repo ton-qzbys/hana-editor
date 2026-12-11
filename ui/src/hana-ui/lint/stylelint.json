@@ -1,0 +1,84 @@
+{
+  "plugins": [
+    "stylelint-declaration-strict-value",
+    "./container-steps.js"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "**/*.svelte"
+      ],
+      "customSyntax": "postcss-html"
+    }
+  ],
+  "rules": {
+    "color-no-hex": true,
+    "function-disallowed-list": [
+      "rgb",
+      "rgba",
+      "hsl",
+      "hsla"
+    ],
+    "declaration-property-unit-disallowed-list": {
+      "/^(margin|padding)/": [
+        "px",
+        "rem",
+        "em"
+      ],
+      "/^(gap|row-gap|column-gap)$/": [
+        "px",
+        "rem",
+        "em"
+      ],
+      "font-size": [
+        "px",
+        "rem",
+        "em",
+        "pt"
+      ],
+      "line-height": [
+        "px",
+        "rem",
+        "em"
+      ]
+    },
+    "scale-unlimited/declaration-strict-value": [
+      [
+        "/color$/",
+        "fill",
+        "stroke",
+        "font-family",
+        "font-size",
+        "font-weight",
+        "line-height",
+        "border-radius",
+        "box-shadow",
+        "z-index"
+      ],
+      {
+        "ignoreValues": [
+          "currentColor",
+          "transparent",
+          "inherit",
+          "none",
+          "unset",
+          "initial",
+          "0",
+          "normal",
+          "/^calc\\(/"
+        ],
+        "disableFix": true,
+        "message": "Use a design token (var(--\u2026)) for ${property}, not ${value}."
+      }
+    ],
+    "declaration-property-value-disallowed-list": {
+      "/^(transition|animation)(-duration|-delay)?$/": [
+        "/(^|[^\\w-])\\d*\\.?\\d+m?s\\b/"
+      ],
+      "/^(transition|animation)(-timing-function)?$/": [
+        "/(^|[^\\w-])(ease|ease-in|ease-out|ease-in-out|linear|steps|cubic-bezier)\\b/"
+      ]
+    },
+    "hana/container-steps": true
+  }
+}
