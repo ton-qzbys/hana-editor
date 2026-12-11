@@ -9,6 +9,8 @@ class RunState {
   runs = $state<Record<string, RunView>>({});
   selected = $state<string | null>(null);
   profileFor = $state<string | null>(null);
+  /** The newest run id (published for the AI's `editor_run_log`). */
+  lastRunId = $state<string | null>(null);
   error = $state<string | null>(null);
   private listening = false;
 
@@ -42,6 +44,7 @@ class RunState {
     try {
       const info = await app.api.runService(id, chosen);
       this.runs[id] = { runId: info.run_id, lines: [], exited: null, next: 0 };
+      this.lastRunId = info.run_id;
       this.selected = id;
       app.bottom = "run";
       this.services = this.services.map((x) => (x.id === id ? { ...x, chosen } : x));

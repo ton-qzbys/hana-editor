@@ -44,6 +44,8 @@ pub type Sink = Arc<Mutex<Option<EventSink>>>;
 pub struct Runs {
     map: Arc<Mutex<HashMap<String, Shared>>>,
     counter: Arc<AtomicU64>,
+    /// The newest run id of each kind: `[run, test]` (what the MCP tools use when the AI gives no id).
+    last: Arc<Mutex<[Option<String>; 2]>>,
 }
 
 /// What to start.
@@ -199,6 +201,7 @@ impl Runs {
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console window on the user's screen
         }
         let mut child = cmd.spawn().map_err(|e| EditorError::Java(format!("engine.gradleStart:{e}")))?;
+        let spec_kind = spec.kind;
         let run_id = format!("run-{}", self.counter.fetch_add(1, Ordering::SeqCst) + 1);
         let state: Shared = Arc::new(Mutex::new(RunState {
             run_id: run_id.clone(),
@@ -213,6 +216,7 @@ impl Runs {
             profiles: spec.profiles,
         }));
         self.map.lock().unwrap().insert(run_id.clone(), state.clone());
+        self.last.lock().unwrap()[usize::from(spec_kind == Kind::Test)] = Some(run_id.clone());
         let out = pump(child.stdout.take().unwrap(), state.clone(), sink.clone(), run_id.clone());
         let err = pump(child.stderr.take().unwrap(), state.clone(), sink.clone(), run_id.clone());
         let (sink2, id2, on_exit) = (sink.clone(), run_id.clone(), spec.on_exit);
@@ -227,6 +231,11 @@ impl Runs {
             emit(&sink2, "run_output", json!(RunOutput { run_id: id2, lines: vec![], exited: Some(code) }));
         });
         Ok(run_id)
+    }
+
+    /// The newest run id of a kind.
+    pub fn last(&self, kind: Kind) -> Option<String> {
+        self.last.lock().unwrap()[usize::from(kind == Kind::Test)].clone()
     }
 
     pub fn stop(&self, run_id: &str) -> Result<(), EditorError> {
