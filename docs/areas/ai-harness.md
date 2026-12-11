@@ -23,6 +23,13 @@ The Editor keeps no AI key (fork B). Chat, ghost text, hand-off and a thread's w
 - Settings and the AI chat load on demand (first-paint script budget).
 - Tests: `e2e/ai.spec.ts` (ghost, Tab, Esc, float, language off). NOT tried: real completion latency/quality, IME/Thai composition with ghost text, long multi-line ghost text.
 
+## What (PR 4: Harness edits live, link receiver UI, status)
+- `harness_status` also calls `GET /v1/status` (chat model, completion model, calls/tokens today) for Settings > Hana Harness; an older Harness without it leaves them empty.
+- `lib/harnessEdits.svelte.ts`: the Harness thread working on the open folder (`harness_threads`) and its changes (`harness_changes`), refreshed on the `harness_changes` event, on opening a folder and when Harness starts answering. **Banner** above the open file (`HarnessBanner.svelte`): files and hunks, "ดูก้อนที่แก้", "เปิดงานใน Harness". **Right panel tab "ที่ Harness แก้"** (`HarnessEdits.svelte`): per file, each hunk as diff lines with รับ (mark seen), ไม่รับ (core reverts the hunk in the thread worktree; a moved hunk says why), ถามว่าทำไม (fills the chat box). "รับทั้งหมด" = open the thread in Harness (`hanaharness://open?v=1&thread=`); the Editor never merges. Status-bar chip says "Hana Harness: กำลังแก้ <title>" while a thread works.
+- Hunks are listed in a panel, not drawn as red/green lines over the code (picture 6 shows those): not built, the list + banner carry the same decisions.
+- `lib/openLinks.ts`: `link_open` events and the links taken once at start open the file at its line; a bad link shows its reason in the notice line.
+- Tests: `e2e/ai.spec.ts` (banner, chip, panel, accept, link), core test for `/v1/status`. NOT tried: real thread worktree, many threads on one folder (shows the working one, else first), refuse on Windows paths, reload of an open file after a refuse (the worktree changes, not the open file).
+
 ## How tested
 `cargo test -p editor-core`: a fake Harness on a loopback port (`http::fake`): key shape and no-key reasons, status (hello / 401 / nothing listening), chat chunks + history over two turns + context relative path + scrub, error event → words key, outside-project context refused, ghost text trimming + cancelled → `None`, hand-off text + folder + secrets hidden, hunks → accept/reject writes the revert into a temp worktree, refuses a moved hunk and a path outside `.hana-worktrees`, change stream → `harness_changes`, threads. `hunks.rs` (CRLF, moved, pure add/remove), `links.rs` (round trip with Thai + spaces, unknown folder, newer, junk), `handoff.rs` (shape, UTC+7, 200-line cut). vitest: contract mirror, catalogs.
 

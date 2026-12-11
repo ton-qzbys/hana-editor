@@ -283,10 +283,26 @@ impl Harness {
                     s.reason = Some("engine.harnessNotRunning".into());
                 } else {
                     self.start_watcher();
+                    self.fill_models(&key, &mut s);
                 }
             }
         }
         s
+    }
+
+    /// `GET /v1/status` (models + calls today for Settings > AI). A Harness without it (older) just leaves the fields empty.
+    fn fill_models(&self, key: &str, s: &mut HarnessStatus) {
+        let Ok(r) = http::send(self.port(), "GET", "/v1/status", key, None, Duration::from_secs(3)) else { return };
+        if r.status != 200 {
+            return;
+        }
+        let Some(v) = r.text().ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
+        s.chat_model = v["chat"]["model"].as_str().map(String::from);
+        s.completion_model = v["completion"]["model"].as_str().map(String::from);
+        s.used_today = v["usage_today"]["tokens"]
+            .as_u64()
+            .map(|n| n.to_string())
+            .or_else(|| v["usage_today"]["calls"].as_u64().map(|n| n.to_string()));
     }
 
     // ---- chat
@@ -713,6 +729,26 @@ mod tests {
         let dead = l.local_addr().unwrap().port();
         drop(l);
         assert_eq!(harness(dead, &[], Some("hhk_good_key_123")).status().reason.as_deref(), Some("engine.harnessNotRunning"));
+    }
+
+    #[test]
+    fn status_adds_models_and_usage_when_harness_has_the_status_call() {
+        let (port, _) = fake::start(|r| {
+            if r.path == "/v1/status" {
+                fake::json(
+                    200,
+                    r#"{"v":1,"harness_version":"x","chat":{"route":"Claude","model":"sonnet"},"completion":{"model":"haiku"},"usage_today":{"calls":3,"tokens":1200}}"#,
+                )
+            } else {
+                fake::sse(&[("hello", r#"{"v":1,"app_version":"0.1.0-dev.1"}"#)])
+            }
+        });
+        let s = harness(port, &[], Some("hhk_good_key_123")).status();
+        assert!(s.running);
+        assert_eq!(
+            (s.chat_model.as_deref(), s.completion_model.as_deref(), s.used_today.as_deref()),
+            (Some("sonnet"), Some("haiku"), Some("1200"))
+        );
     }
 
     #[test]
