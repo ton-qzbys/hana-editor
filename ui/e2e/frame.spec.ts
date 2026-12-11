@@ -118,3 +118,24 @@ test("Run lists the services, picks profiles, runs one with its log and port in 
   await expect(page.getByTestId("run-log")).toContainText("จบแล้ว");
   await expect(page.getByTestId("status-run-order-service")).toHaveCount(0);
 });
+
+test("Tests: the gutter runs a class, the Test tab shows the failure with expected and actual, and reruns only the failed one", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  for (const d of ["src", "src/test", "src/test/java", "src/test/java/com", "src/test/java/com/acme", "src/test/java/com/acme/order", "src/test/java/com/acme/order/api"]) await page.click(`[data-testid="tree-${d}"]`);
+  await page.click('[data-testid="tree-src/test/java/com/acme/order/api/OrderControllerTest.java"]');
+  await page.waitForSelector(".cm-content");
+  await expect(page.getByTestId("test-mark")).toHaveCount(4); // the class and three methods
+  await page.getByTestId("test-mark").first().click();
+  await expect(page.getByTestId("test-summary")).toContainText("2 ผ่าน");
+  await expect(page.getByTestId("test-summary")).toContainText("1 ไม่ผ่าน");
+  await page.getByTestId("test-create_returns201").click();
+  await expect(page.getByTestId("test-detail")).toContainText("201 Created");
+  await expect(page.getByTestId("test-detail")).toContainText("200 OK");
+  await expect(page.locator(".cm-test-mark.failed")).toHaveCount(2);
+  await expect(page.locator(".cm-test-mark.passed")).toHaveCount(2);
+  await page.screenshot({ path: "e2e/screens/4c-tests-1280-dark.png" });
+  await page.getByTestId("test-rerun-detail").click();
+  await expect(page.getByTestId("test-summary")).toContainText("1 ผ่าน");
+  await expect(page.getByTestId("test-summary")).not.toContainText("ไม่ผ่าน");
+});

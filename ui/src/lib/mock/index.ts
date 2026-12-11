@@ -1,4 +1,4 @@
-import type { Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, OpenLink, ProjectInfo, Settings } from "../contract";
+import type { TestResult, Api, EditorError, EventName, EventPayloads, FileContent, FileNode, ImportResult, OpenLink, ProjectInfo, Settings } from "../contract";
 import { DEFAULT_SETTINGS } from "../contract";
 import { THEME_LIST } from "../themes/list";
 import { FILES, GIT_MARKS, RECENT, ROOT } from "./demo";
@@ -78,6 +78,7 @@ export function createMockApi(): Api {
   });
   const live = new Map<string, { id: string; timers: number[] }>();
   let runCount = 0;
+  let lastTests: TestResult[] = [];
   const base: Partial<Api> = {
     listServices: async () => services.map((s) => ({ ...s })),
     runService: async (serviceId, profiles) => {
@@ -100,6 +101,27 @@ export function createMockApi(): Api {
       r.timers.forEach((t) => clearTimeout(t));
       live.delete(runId);
       emit("run_output", { run_id: runId, lines: [], exited: 143 });
+    },
+    runTests: async ({ service_id, filter }) => {
+      const run_id = `run-${++runCount}`;
+      const all = [
+        { class: "com.acme.order.api.OrderControllerTest", name: "create_returns201", status: "failed", millis: 300, expected: "201 Created", actual: "200 OK", path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: 21 },
+        { class: "com.acme.order.api.OrderControllerTest", name: "create_withoutCustomer_returns400", status: "passed", millis: 200, expected: null, actual: null, path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: null },
+        { class: "com.acme.order.api.OrderControllerTest", name: "getOrder_returns200", status: "passed", millis: 400, expected: null, actual: null, path: "src/test/java/com/acme/order/api/OrderControllerTest.java", line: null },
+      ];
+      const picked = filter ? all.filter((r) => `${r.class}.${r.name}`.startsWith(filter) || r.class === filter) : all;
+      lastTests = picked;
+      void service_id;
+      picked.forEach((result, i) => window.setTimeout(() => emit("test_result", { run_id, result, finished: i === picked.length - 1 }), 40 * (i + 1)));
+      return { run_id };
+    },
+    testResults: async () => lastTests,
+    rerunFailed: async () => {
+      const run_id = `run-${++runCount}`;
+      const failed = lastTests.filter((r) => r.status === "failed");
+      window.setTimeout(() => emit("test_result", { run_id, result: { ...failed[0], status: "passed", expected: null, actual: null }, finished: true }), 40);
+      lastTests = [{ ...failed[0], status: "passed", expected: null, actual: null }];
+      return { run_id };
     },
     runLog: async () => ({ lines: [], next: 0 }),
     appInfo: async () => ({ name: "Hana Editor", version: __EDITOR_VERSION__, data_dir: "(browser mock)" }),

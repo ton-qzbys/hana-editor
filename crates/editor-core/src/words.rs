@@ -47,6 +47,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.lsp.failedRequest", "The language helper could not answer"),
     ("engine.javaUnknown", "That Java is not one of the Javas found on this machine"),
     ("engine.javaMissing", "This project needs a Java that is not installed on this machine"),
+    ("engine.noFailedTests", "There are no failed tests to run again"),
     ("engine.lsp.downloading", "Downloading the Java helper (Eclipse JDT LS)"),
     ("engine.lsp.downloadFailed", "The Java helper could not be downloaded. Download it yourself and choose the file"),
     ("engine.lsp.hashMismatch", "The downloaded Java helper did not match its checksum, so it was deleted"),

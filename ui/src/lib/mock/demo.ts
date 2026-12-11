@@ -86,6 +86,34 @@ dependencies {
   "settings.gradle": "rootProject.name = 'order-service'\n",
   ".env": "ORDER_DB_PASSWORD=change-me\nPAYMENT_API_KEY=change-me\n",
   ".gitignore": "build/\n.gradle/\n.env\n",
+  "src/test/java/com/acme/order/api/OrderControllerTest.java": `package com.acme.order.api;
+
+import org.junit.jupiter.api.Test;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class OrderControllerTest {
+
+    @Autowired MockMvc mvc;
+
+    @Test
+    void getOrder_returns200() throws Exception {
+        mvc.perform(get("/api/orders/1")).andExpect(status().isOk());
+    }
+
+    @Test
+    void create_withoutCustomer_returns400() throws Exception {
+        mvc.perform(post("/api/orders").content("{}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void create_returns201() throws Exception {
+        mvc.perform(post("/api/orders").content(json))
+            .andExpect(status().isCreated());
+    }
+}
+`,
   "src/test/java/com/acme/order/OrderServiceTest.java": `package com.acme.order;
 
 import org.junit.jupiter.api.Test;

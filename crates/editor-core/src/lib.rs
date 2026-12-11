@@ -9,6 +9,7 @@ pub mod harness;
 pub mod http;
 pub mod hunks;
 pub mod jdk;
+pub mod junit;
 pub mod known;
 pub mod l4;
 pub mod l7;

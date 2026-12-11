@@ -326,6 +326,13 @@ impl Core {
                 Ok(json!(self.l4.run_service(args["serviceId"].as_str().unwrap_or_default(), profiles)?))
             }
             "stop_service" => self.l4.runs.stop(args["runId"].as_str().unwrap_or_default()).map(|_| Value::Null),
+            "run_tests" => {
+                let r = &args["request"];
+                let filters = r["filter"].as_str().filter(|f| !f.is_empty()).map(|f| vec![f.to_string()]).unwrap_or_default();
+                Ok(json!(self.l4.run_tests(r["service_id"].as_str().unwrap_or_default(), filters)?))
+            }
+            "test_results" => Ok(json!(self.l4.test_results(args["runId"].as_str().unwrap_or_default())?)),
+            "rerun_failed" => Ok(json!(self.l4.rerun_failed(args["runId"].as_str().unwrap_or_default())?)),
             "run_log" => Ok(json!(self.l4.runs.log(args["runId"].as_str().unwrap_or_default(), args["from"].as_u64().unwrap_or(0))?)),
             c if l7::COMMANDS.contains(&c) => self.l7.handle(c, args),
             c if lsp::command_names().contains(&c) => {
@@ -397,6 +404,9 @@ mod tests {
                 "run_service",
                 "stop_service",
                 "run_log",
+                "run_tests",
+                "test_results",
+                "rerun_failed",
             ]
             .contains(c)
                 && !l7::COMMANDS.contains(c)

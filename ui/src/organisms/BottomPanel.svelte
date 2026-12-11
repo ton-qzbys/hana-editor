@@ -3,6 +3,7 @@
   import Button from "../hana-ui/atoms/Button.svelte";
   import { app, type BottomTab } from "../lib/state.svelte";
   import RunLog from "./RunLog.svelte";
+  import TestPanel from "./TestPanel.svelte";
   import { t } from "../lib/i18n";
 
   /** The panel under the editor: Problems (L3), Run (L4), Tests (L4), Terminal (L5). Each lane replaces its body. */
@@ -20,7 +21,7 @@
     <Button variant="ghost" size="sm" icon="x" label={t("bottom.close")} onclick={() => (app.bottom = null)} />
   </div>
   <div class="body">
-    {#if app.bottom === "problems"}<p class="note">{t("bottom.problemsEmpty")}</p>{:else if app.bottom === "run"}<div class="run"><RunLog /></div>{:else}<p class="note">{t("bottom.notBuilt")}</p>{/if}
+    {#if app.bottom === "problems"}<p class="note">{t("bottom.problemsEmpty")}</p>{:else if app.bottom === "run"}<div class="run"><RunLog /></div>{:else if app.bottom === "tests"}<div class="run"><TestPanel /></div>{:else}<p class="note">{t("bottom.notBuilt")}</p>{/if}
   </div>
 </section>
 
