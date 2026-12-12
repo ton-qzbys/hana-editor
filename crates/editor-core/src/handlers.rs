@@ -562,7 +562,8 @@ mod tests {
         c.handle("undo_delete", &json!({ "token": token })).unwrap();
         assert!(root.join("src/A.java").exists());
         // the same folder is the root of search and Java
-        assert_eq!(c.root().unwrap(), std::fs::canonicalize(&root).unwrap());
+        // canonicalize both sides: on Windows the project root is kept without the `\\?\` prefix
+        assert_eq!(std::fs::canonicalize(c.root().unwrap()).unwrap(), std::fs::canonicalize(&root).unwrap());
         c.handle("close_folder", &json!({})).unwrap();
         assert!(c.handle("read_file", &json!({ "path": "src/A.java" })).is_err());
         assert!(c.root().is_err());
