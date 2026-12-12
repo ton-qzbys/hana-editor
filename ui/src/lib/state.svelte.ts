@@ -55,7 +55,16 @@ class AppState {
     this.applySettings();
     this.harnessRunning = (await api.harnessStatus().catch(() => null))?.running ?? false;
     // `?scene=no-project` (the mock only) starts with no folder open, to look at that empty state
-    if (!(mock && new URLSearchParams(location.search).get("scene") === "no-project")) await this.openProject("");
+    if (mock) {
+      if (new URLSearchParams(location.search).get("scene") !== "no-project") await this.openProject("");
+    } else {
+      // the real app reopens the last folder that still exists; with none it starts on the "open a folder" screen.
+      // A failure here must never stop the window from drawing (an empty path is refused by the core: 0.1.0 stayed black).
+      const recent = await api.recentProjects().catch(() => []);
+      for (const r of recent) {
+        try { await this.openProject(r.path); break; } catch { this.project = null; this.tree = {}; }
+      }
+    }
     if (!this.settings.onboarded) this.page = "onboarding";
   }
 
