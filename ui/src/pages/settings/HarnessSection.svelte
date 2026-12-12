@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from "../../hana-ui/atoms/Button.svelte";
   import Input from "../../hana-ui/atoms/Input.svelte";
-  import EmptyState from "../../molecules/EmptyState.svelte";
+  import HarnessLink from "../../molecules/HarnessLink.svelte";
   import SettingRow from "../../molecules/SettingRow.svelte";
   import { harness } from "../../lib/harness.svelte";
   import { errorKind } from "../../lib/api";
@@ -38,9 +38,7 @@
     </dl>
   </div>
 {:else}
-  <EmptyState testid="empty-no-harness" title={t("empty.noHarness.title")} body={t("settings.harness.notConnected", { why: words(status?.reason, "error.harness") })}>
-    <Button testid="harness-recheck" onclick={() => harness.refresh()}>{t("settings.harness.recheck")}</Button>
-  </EmptyState>
+  <HarnessLink testid="empty-no-harness" />
 {/if}
 
 <SettingRow title={t("settings.harness.key")} help={t("settings.harness.keyHelp")} testid="harness-key-row">

@@ -79,7 +79,7 @@ test("send to Harness makes a task and says where it waits; the link opens throu
 test("without a key the chat says why and Settings takes the key; a wrong key is refused in words; Harness down shows the status chip", async ({ page }) => {
   await openController(page, "&scene=no-key");
   await page.click('[data-testid="rail-ai"]');
-  await expect(page.getByTestId("ai-no-harness")).toContainText("วาง key ของ Hana Harness");
+  await expect(page.getByTestId("ai-no-harness")).toContainText("ไม่พบ Hana Harness ที่ทำงานอยู่");
   await page.screenshot({ path: "e2e/screens/21-ai-no-key-1280-dark.png" });
   await page.getByTestId("ai-open-settings").click();
   await expect(page.getByTestId("empty-no-harness")).toBeVisible();

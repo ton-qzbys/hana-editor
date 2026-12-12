@@ -375,6 +375,9 @@ impl Core {
                 Ok(json!(s))
             }
             "harness_status" => Ok(json!(self.harness.status())),
+            "harness_pair_request" => Ok(json!(self.harness.pair_request(args["user"].as_bool().unwrap_or(false), self.l7.pair_info()))),
+            "harness_pair_cancel" => Ok(json!(self.harness.pair_cancel())),
+            "harness_pair_state" => Ok(json!(self.harness.pair_state())),
             "harness_set_key" => {
                 self.harness.set_key(&Self::arg::<String>(args, "key")?)?;
                 Ok(json!(self.harness.status()))

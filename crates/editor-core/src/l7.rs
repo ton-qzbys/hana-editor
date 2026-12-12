@@ -119,6 +119,15 @@ impl L7 {
         rt.block_on(self.mcp.apply(enabled, port));
     }
 
+    /// The Editor's own MCP server for a pair request: its port and key, only while it listens.
+    pub fn pair_info(&self) -> Option<(u16, String)> {
+        let h: HostStatus = self.mcp.status();
+        match (h.listening, h.key) {
+            (true, Some(k)) => Some((h.port, k)),
+            _ => None,
+        }
+    }
+
     /// The port of the running server (for `editor.json`).
     pub fn port(&self) -> Option<u16> {
         self.mcp.port()

@@ -5,7 +5,6 @@ use hana_core::engine::Engine;
 use hana_core::mock::MockProvider;
 use hana_core::secrets::MemorySecrets;
 use serde_json::json;
-use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -47,6 +46,26 @@ async fn main() {
     th.repos = vec![serde_json::from_value(json!({ "rel": ".", "target": target, "branch": "hana/x", "materialized": true })).unwrap()];
     e.0.store.put_thread(&th).unwrap();
     println!("{}", json!({ "port": port, "key": e.apps_api_key(), "folder": folder.path(), "svc": svc, "worktree_thread": th.id }));
-    let mut sink = Vec::new();
-    let _ = tokio::task::spawn_blocking(move || std::io::stdin().read_to_end(&mut sink)).await;
+    // stdin lines `allow` / `deny` answer the oldest open pairing request (waits up to 10 s for one), standing in for the user's click
+    // on the Allow bar; the end of stdin ends the process
+    let eng = e.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        let handle = tokio::runtime::Handle::current();
+        for line in std::io::stdin().lines() {
+            let Ok(line) = line else { break };
+            let allow = match line.trim() {
+                "allow" => true,
+                "deny" => false,
+                _ => continue,
+            };
+            for _ in 0..100 {
+                if let Some(r) = eng.pair_state().requests.first() {
+                    let _ = handle.block_on(eng.pair_answer(&r.id, allow));
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+    })
+    .await;
 }

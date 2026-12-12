@@ -150,3 +150,32 @@ fn a_completion_cancelled_while_it_runs_answers_nothing() {
     h.cancel("c2").unwrap();
     assert!(t.join().unwrap().unwrap().is_none());
 }
+
+/// Pairing v1 against the real server: no key saved, the Editor asks, "the user" answers Allow (stdin of the server), the key
+/// arrives, is saved, and works on a real call; a second server run answers Deny.
+#[test]
+#[ignore = "needs the hana-harness repository: see the file header"]
+fn pairing_gets_the_key_without_pasting_it() {
+    use std::io::Write;
+    let mut sv = Server::start(20);
+    let secrets = Arc::new(MemorySecrets::default());
+    let known = Arc::new(KnownFolders::default());
+    let dir = std::env::temp_dir().join(format!("hana-editor-pair-{}-{}", sv.info["port"], std::process::id()));
+    let h = Harness::new(secrets.clone(), dir, known);
+    h.set_port(sv.info["port"].as_u64().unwrap() as u16);
+    let events: Events = Arc::new(Mutex::new(Vec::new()));
+    let g = events.clone();
+    h.set_emitter(Arc::new(move |n, v| g.lock().unwrap().push((n.to_string(), v))));
+    assert!(!h.status().key_set);
+    assert_eq!(h.pair_request(true, Some((47645, "hek_realtest0123".into()))).state, "waiting");
+    writeln!(sv.child.stdin.as_mut().unwrap(), "allow").unwrap();
+    wait_for(&events, |e| e.iter().any(|(n, v)| n == "harness_pair" && v["state"] == "allowed"));
+    assert_eq!(secrets.get("harness-key").as_deref(), Some(sv.s("key").as_str()), "the shared apps-API key");
+    let st = h.status();
+    assert!(st.running && st.key_set, "{st:?}");
+    // a second ask by itself does not go out; the user's button asks again and is denied
+    assert_eq!(h.pair_request(false, None).state, "allowed");
+    assert_eq!(h.pair_request(true, None).state, "waiting");
+    writeln!(sv.child.stdin.as_mut().unwrap(), "deny").unwrap();
+    wait_for(&events, |e| e.iter().any(|(n, v)| n == "harness_pair" && v["state"] == "denied"));
+}

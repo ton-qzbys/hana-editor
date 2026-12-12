@@ -22,9 +22,9 @@ pub fn send(port: u16, method: &str, path: &str, key: &str, body: Option<&str>, 
     stream.set_read_timeout(Some(read_timeout))?;
     stream.set_write_timeout(Some(Duration::from_secs(10)))?;
     let body = body.unwrap_or("");
-    let mut head = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {key}\r\nX-Hana-App: editor\r\nConnection: close\r\n"
-    );
+    // an empty key sends no Authorization header (the pairing calls need none)
+    let auth = if key.is_empty() { String::new() } else { format!("Authorization: Bearer {key}\r\n") };
+    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}X-Hana-App: editor\r\nConnection: close\r\n");
     if method == "POST" {
         head.push_str(&format!("Content-Type: application/json\r\nContent-Length: {}\r\n", body.len()));
     }

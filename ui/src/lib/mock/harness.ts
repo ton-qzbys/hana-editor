@@ -1,4 +1,4 @@
-import type { AiChatChunk, Api, HarnessChanges, HarnessStatus, HarnessThread } from "../contract";
+import type { AiChatChunk, Api, HarnessChanges, HarnessPairState, HarnessPairing, HarnessStatus, HarnessThread } from "../contract";
 import { FILES, ROOT } from "./demo";
 
 const KEY = "editor.mock.harnessKey";
@@ -17,7 +17,13 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
   const seen = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN) ?? "[]"); } catch { return []; } };
   // the mock starts with a key saved (so every screen shows Harness running); `?scene=no-key` starts without one, `?scene=no-harness`
   // has a key but Harness is not running
-  const keyOf = () => (localStorage.getItem(KEY) ?? (scene === "no-key" ? null : KEY_DEMO)) || null;
+  // `?scene=pair-allow|pair-deny|pair-expire|pair-wait|pair-nofile`: no key saved, and Harness answers the pairing ask that way
+  // (`pair-nofile` = no harness.json, so no Harness to ask)
+  const pairScene = scene?.startsWith("pair-") ? scene.slice(5) : scene === "no-key" ? "nofile" : null;
+  const keyOf = () => (localStorage.getItem(KEY) ?? (scene === "no-key" || pairScene ? null : KEY_DEMO)) || null;
+  let pair: HarnessPairState = "idle";
+  let pairAsked = false;
+  const setPair = (s: HarnessPairState): HarnessPairing => { pair = s; emit("harness_pair", { state: s }); return { state: s }; };
   const status = (): HarnessStatus => {
     const key = keyOf();
     if (key && scene === "no-harness") return { running: false, chat_model: null, completion_model: null, used_today: null, key_set: true, reason: "engine.harnessNotRunning", version: null };
@@ -46,6 +52,18 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
   const chunk = (c: AiChatChunk) => emit("ai_chat_chunk", c);
   return {
     harnessStatus: async () => status(),
+    harnessPairRequest: async (user) => {
+      if (pair === "waiting") return { state: pair };
+      if (!user && pairAsked) return { state: pair };
+      if (pairScene === "nofile") return setPair("no_harness");
+      pairAsked = true;
+      const out = setPair("waiting");
+      const answer = ({ allow: "allowed", deny: "denied", expire: "expired" } as Record<string, HarnessPairState>)[pairScene ?? ""];
+      if (answer) setTimeout(() => { if (pair !== "waiting") return; if (answer === "allowed") localStorage.setItem(KEY, "hhk_demo_paired_key_1234"); setPair(answer); }, 700);
+      return out;
+    },
+    harnessPairCancel: async () => setPair("idle"),
+    harnessPairState: async () => ({ state: pair }),
     harnessSetKey: async (key) => {
       if (!/^hhk_\S{8,}$/.test(key.trim())) return Promise.reject({ kind: "harness", detail: "engine.harnessKeyShape" });
       localStorage.setItem(KEY, key.trim());

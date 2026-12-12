@@ -66,6 +66,9 @@ export const COMMANDS = [
   "terminal_resize",
   "terminal_close",
   "harness_status",
+  "harness_pair_request",
+  "harness_pair_cancel",
+  "harness_pair_state",
   "ai_chat_send",
   "ai_chat_cancel",
   "ai_complete",
@@ -98,6 +101,7 @@ export const EVENTS = [
   "test_result",
   "terminal",
   "harness_changes",
+  "harness_pair",
   "link_open",
   "ai_chat_chunk",
   "update_progress",
@@ -173,6 +177,9 @@ export const ARGS: Record<Command, readonly string[]> = {
   terminal_resize: ["terminalId", "cols", "rows"],
   terminal_close: ["terminalId"],
   harness_status: [],
+  harness_pair_request: ["user"],
+  harness_pair_cancel: [],
+  harness_pair_state: [],
   ai_chat_send: ["request"],
   ai_chat_cancel: ["sessionId"],
   ai_complete: ["request"],
@@ -492,6 +499,9 @@ export interface CommitInfo {
 // The terminal's shapes are the shared engine's (crates/hana-term, camelCase JSON; hana-ui lib/terminalTypes.ts).
 export type { TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile } from "../hana-ui/lib/terminalTypes";
 
+/** Pairing v1: where the Editor's ask to Harness stands (`engine.pairing`). */
+export type HarnessPairState = "idle" | "waiting" | "allowed" | "denied" | "expired" | "unreachable" | "no_harness";
+export interface HarnessPairing { state: HarnessPairState }
 export interface HarnessStatus {
   running: boolean;
   chat_model: string | null;
@@ -698,6 +708,7 @@ export interface EventPayloads {
   test_result: TestResultEvent;
   terminal: import("../hana-ui/lib/terminalTypes").TerminalEvent;
   harness_changes: HarnessChangesEvent;
+  harness_pair: HarnessPairing;
   link_open: OpenLink;
   ai_chat_chunk: AiChatChunk;
   update_progress: UpdateProgress;
@@ -767,6 +778,10 @@ export interface Api {
   terminalResize(terminalId: string, cols: number, rows: number): Promise<void>;
   terminalClose(terminalId: string): Promise<void>;
   harnessStatus(): Promise<HarnessStatus>;
+  /** Pairing v1: ask Hana Harness for its key (the user clicks Allow in Harness). `user: false` asks only the first time in a run. */
+  harnessPairRequest(user: boolean): Promise<HarnessPairing>;
+  harnessPairCancel(): Promise<HarnessPairing>;
+  harnessPairState(): Promise<HarnessPairing>;
   aiChatSend(request: AiChatRequest): Promise<void>;
   aiChatCancel(sessionId: string): Promise<void>;
   aiComplete(request: AiCompleteRequest): Promise<AiCompletion | null>;
@@ -794,6 +809,7 @@ export interface Api {
   onRunOutput(handler: (payload: EventPayloads['run_output']) => void): Promise<() => void>;
   onTestResult(handler: (payload: EventPayloads['test_result']) => void): Promise<() => void>;
   onTerminal(handler: (payload: EventPayloads['terminal']) => void): Promise<() => void>;
+  onHarnessPair(handler: (payload: EventPayloads['harness_pair']) => void): Promise<() => void>;
   onHarnessChanges(handler: (payload: EventPayloads['harness_changes']) => void): Promise<() => void>;
   onLinkOpen(handler: (payload: EventPayloads['link_open']) => void): Promise<() => void>;
   onAiChatChunk(handler: (payload: EventPayloads['ai_chat_chunk']) => void): Promise<() => void>;
