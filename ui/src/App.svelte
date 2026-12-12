@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportOn, reportFacts, reportSend } from "./lib/reportEditor.svelte";
   import { untrack } from "svelte";
   import { lsp, detailText } from "./lib/lsp.svelte";
   import { lspActions } from "./lib/lspActions.svelte";
@@ -102,6 +103,7 @@
   // a file opened later gets its gutter marks too
   $effect(() => { void app.openFiles.length; void git.status; void untrack(() => git.refreshMarks()); });
   $effect(() => { git.watchCursor(app.current?.path ?? null, app.cursor.line); });
+  $effect(() => reportOn.start());
   const branch = $derived(git.branch || project?.branch || "");
   const blame = $derived(git.blame);
 </script>
@@ -114,9 +116,11 @@
 <RenameDialog />
 <OpenFolderDialog />
 {#if app.palette}<SearchEverywhere />{/if}
+<!-- the dialog and its outbox load after the first paint (the editor keeps its script budget) -->
+{#if reportOn.on && reportOn.host}{#await import("./hana-ui/organisms/ReportHost.svelte") then m}<m.default send={reportSend} facts={reportFacts} />{/await}{/if}
 
 <div class="frame">
-  <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")}>
+  <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")} onreport={reportOn.on ? () => reportOn.open() : undefined}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type BuiltInIcon = "services" | "more" | "send" | "paperclip" | "at" | "stop" | "gear" | "check" | "asterisk" | "circle" | "file" | "plus" | "flower" | "x" | "trash" | "arrow-right" | "play" | "sliders" | "sun" | "moon" | "monitor" | "sidebar" | "chevron-down" | "chevron-up" | "chevron-left" | "chevron-right" | "search" | "chat" | "home" | "shield" | "refresh" | "code" | "expand" | "shrink" | "lock" | "copy" | "info" | "clock" | "link" | "book" | "plug" | "key" | "globe" | "download" | "window" | "undo" | "stack" | "pull-request" | "minus" | "square" | "restore" | "eye" | "eye-off" | "terminal" | "bell" | "star" | "pencil" | "braces" | "panel-right" | "route" | "filter" | "fold" | "wrap" | "follow" | "arrow-up" | "arrow-down" | "pin";
+  export type BuiltInIcon = "services" | "more" | "send" | "paperclip" | "at" | "stop" | "gear" | "check" | "asterisk" | "circle" | "file" | "plus" | "flower" | "x" | "trash" | "arrow-right" | "play" | "sliders" | "sun" | "moon" | "monitor" | "sidebar" | "chevron-down" | "chevron-up" | "chevron-left" | "chevron-right" | "search" | "chat" | "home" | "shield" | "refresh" | "code" | "expand" | "shrink" | "lock" | "copy" | "info" | "clock" | "link" | "book" | "plug" | "key" | "globe" | "download" | "window" | "undo" | "stack" | "pull-request" | "minus" | "square" | "restore" | "eye" | "eye-off" | "terminal" | "bell" | "star" | "pencil" | "braces" | "panel-right" | "route" | "filter" | "fold" | "wrap" | "follow" | "arrow-up" | "arrow-down" | "pin" | "flag";
   /** A built-in name, or one an app added with `registerIcons`. */
   export type IconName = BuiltInIcon | (string & {});
   // 24x24 stroke icons
@@ -41,6 +41,7 @@
     x: "M6 6l12 12M18 6L6 18",
     pencil: "M4 20h4L19 9l-4-4L4 16v4M13 7l4 4",
     // a pinned item (Harness's drawing; Lens pins log lines with it)
+    flag: "M5 21V4M5 4h11l-2 4 2 4H5",
     pin: "M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v7",
     trash: "M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3",
     "arrow-right": "M5 12h14M13 6l6 6-6 6",

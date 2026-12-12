@@ -8,6 +8,8 @@
   import { folderOf, highlightParts, trimHit } from "../lib/searchLogic";
   import { runCommand, keyLabel, KEYMAP_ID } from "../lib/commands";
   import { keymap } from "../lib/keymap/keymap.svelte";
+  import { reportRow, isReportRow } from "../hana-ui/lib/reportRow";
+  import { reportOn } from "../lib/reportEditor.svelte";
 
   /** Search everywhere (Shift Shift, the title bar box) with the same box for Ctrl P (files), Ctrl T (classes and methods),
    *  Ctrl Shift P (commands). Files and symbols answer at once; text in the project follows after a short pause in typing.
@@ -57,6 +59,8 @@
           for (const f of files) out.push(fileRow(f.path, f.matched));
           for (const s of syms) out.push({ id: `s:${s.path}:${s.line}:${s.name}`, label: s.name, detail: `${baseName(s.path)}:${s.line}`, hint: s.kind, icon: "braces", group: t("search.group.symbols") });
         }
+        // Report a problem: one row in the "all" and "commands" lists (no shortcut key)
+        if (reportOn.on && (m === "all" || cmds)) { const label = t("palette.report"); if (!q || label.toLowerCase().includes(q.toLowerCase())) out.push({ ...reportRow(), label, group: t("search.group.commands") }); }
         if (mine !== seq) return;
         rows = out;
         if (!cmds && want("text") && q.length >= (m === "text" ? 1 : 2)) {
@@ -76,6 +80,7 @@
   });
 
   function onpick(r: PaletteItem) {
+    if (isReportRow(r)) { reportOn.open(); return; }
     const [kind, a, b, c] = r.id.split(":");
     if (kind === "f") void app.openFile(r.id.slice(2));
     else if (kind === "s") void app.openAt(a, Number(b));

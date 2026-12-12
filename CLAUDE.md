@@ -22,6 +22,7 @@ Hana Editor: a light, fast code editor for ต้นอ่อน's Windows work 
 In the cloud: `apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev`, `mkdir -p ui/dist && touch ui/dist/index.html` before `cargo build`, and `PW_CHROMIUM=/opt/pw-browsers/chromium npm run e2e`. A look change updates the screenshots in the same PR (e2e screenshots: dark 1280).
 
 ## Areas
+- [Report a problem](docs/areas/report-problem.md): title bar flag + Ctrl K row, facts + scrub, Rust `report_send` with the build-time key, outbox in hana-ui
 - [App frame](docs/areas/app-frame.md): title bar, activity rail, sidebar tree, tabs, CodeMirror area, bottom + right panels, status bar, Settings frame, th/en, dark default
 - [Contract and browser mock](docs/areas/contract.md): commands/events per lane, `docs/contract.md`, `ui/src/lib/mock/` demo project (order-service), generated lists
 - [Integration with the Hana apps](docs/areas/integration.md): ports, keys, status file, link, hand-off, Harness apps API (Editor's side)

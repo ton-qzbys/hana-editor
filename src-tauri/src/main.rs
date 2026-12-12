@@ -16,6 +16,21 @@ mod update;
 struct State(Arc<Core>);
 
 /// Off the main thread: a command may wait (the AI server switching off waits for open calls).
+/// Report a problem (not in the contract list: a plain command of the shell, docs/areas/report-problem.md).
+#[tauri::command]
+fn report_ready() -> bool {
+    !editor_core::report::key().is_empty()
+}
+
+#[tauri::command]
+async fn report_send(report: String, picture: Option<String>) -> editor_core::report::SendOutcome {
+    tauri::async_runtime::spawn_blocking(move || {
+        editor_core::report::post(editor_core::report::URL, editor_core::report::key(), &report, picture.as_deref())
+    })
+    .await
+    .unwrap_or_else(|_| editor_core::report::SendOutcome { ok: false, error: Some("network".into()), permanent: false })
+}
+
 #[tauri::command]
 async fn call(app: tauri::AppHandle, state: tauri::State<'_, State>, command: String, args: Option<Value>) -> Result<Value, EditorError> {
     // the updater is the shell's (the core has no Tauri): `check_update`, `install_update`, `update_last_failure`
@@ -117,7 +132,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, pick_folder])
+        .invoke_handler(tauri::generate_handler![call, pick_folder, report_ready, report_send])
         .build(tauri::generate_context!())
         .expect("Hana Editor could not start")
         .run(|app, event| {

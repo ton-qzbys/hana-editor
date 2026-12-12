@@ -137,6 +137,8 @@
   --c-scrim: rgb(30 20 20 / 35%);
   /* behind a picture opened large: dark in both themes so the picture stands out */
   --c-scrim-strong: rgb(0 0 0 / 88%);
+  /* the black boxes the person draws over a picture to hide something: the same black in both themes, as it is in the sent picture */
+  --c-cover: #000000;
 
   /* ── layout */
   --w-sidebar: 240px;

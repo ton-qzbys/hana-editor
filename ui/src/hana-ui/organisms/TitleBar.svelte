@@ -4,6 +4,7 @@
   import { tx } from "../lib/uiText";
   import type { Layout } from "../lib/layout.svelte";
   import { closeWindow, detectOs, minimize, toggleMaximize, watchMaximized } from "../lib/window";
+  import { report } from "../lib/report.svelte";
   import Icon from "../atoms/Icon.svelte";
   import Logo from "../atoms/Logo.svelte";
   import SearchField from "../molecules/SearchField.svelte";
@@ -30,8 +31,10 @@
     onforward?: () => void;
     /** Where the logo leads; "" = the logo is only a picture (an app without routes). */
     brandHref?: string;
+    /** Shows the flag button (Report a problem) left of the caption buttons; the app opens its dialog (`report.open()`). Leave out for no flag. */
+    onreport?: () => void;
   }
-  let { layout, appName, mark, crumb, onsearch, searchHint, searchTip, right, onback, onforward, brandHref = "#/" }: Props = $props();
+  let { layout, appName, mark, crumb, onsearch, searchHint, searchTip, right, onback, onforward, brandHref = "#/", onreport }: Props = $props();
   const os = detectOs();
   let maximized = $state(false);
   onMount(() => {
@@ -64,6 +67,7 @@
 
   <div class="right" data-tauri-drag-region>
     {#if right}{@render right()}{/if}
+    {#if onreport}<button type="button" class="cap" aria-label={tx("ui.report.flag")} use:tip={tx("ui.report.flag")} aria-busy={report.phase === "capturing"} data-testid="report-flag" onclick={onreport}><Icon name="flag" size="sm" /></button>{/if}
     {#if os !== "mac"}
       <div class="caption" data-testid="caption-buttons">
         <button type="button" class="cap" aria-label={tx("ui.titlebar.minimize")} use:tip={tx("ui.titlebar.minimize")} data-testid="win-minimize" onclick={minimize}><Icon name="minus" size="sm" /></button>
