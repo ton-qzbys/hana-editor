@@ -223,7 +223,9 @@ fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_b
         })
     };
     // a blocked network: nothing listens on port 1
-    let lsp = Lsp::new(d.join("settings.json"), launcher).manage_java(d.clone(), "http://127.0.0.1:1/jdtls.tar.gz", java::JDTLS_SHA256);
+    let lsp = Lsp::new(d.join("settings.json"), launcher)
+        .manage_java(d.clone(), "http://127.0.0.1:1/jdtls.tar.gz", java::JDTLS_SHA256)
+        .with_runtime("http://127.0.0.1:1/runtime.zip", &"0".repeat(64));
     let sink = events.clone();
     lsp.set_event_sink(Arc::new(move |n, v| sink.lock().unwrap().push((n.into(), v))));
     let f = d.join("A.java");
@@ -259,20 +261,129 @@ fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_b
         Err(EditorError::LanguageHelper("engine.lsp.hashDiffers".into()))
     );
     handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":good.to_string_lossy(),"acceptDifferent":true})).unwrap();
+    // the helper alone is not enough: the private Java runtime is still missing (its download is blocked too)
+    assert_eq!(lsp.hover(&p, 0, 0).unwrap_err(), EditorError::LanguageHelper("engine.lsp.downloading".into()));
+    for _ in 0..50 {
+        if lsp.status().iter().any(|s| s.language == "java" && s.state == "failed") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // the second archive is the runtime: the kind is read from inside the file
+    let jre = d.join("jre.zip");
+    let mut w = zip::ZipWriter::new(std::fs::File::create(&jre).unwrap());
+    w.start_file("jdk-25-jre/bin/java.exe", zip::write::SimpleFileOptions::default()).unwrap();
+    w.write_all(b"x").unwrap();
+    w.start_file("jdk-25-jre/bin/java", zip::write::SimpleFileOptions::default()).unwrap();
+    w.write_all(b"x").unwrap();
+    w.finish().unwrap();
+    handle(&lsp, None, "lsp_install", &json!({"language":"java","archive":jre.to_string_lossy(),"acceptDifferent":true})).unwrap();
+    assert!(java::installed(&d));
     assert!(lsp.hover(&p, 0, 0).is_ok());
     assert_eq!(*starts.lock().unwrap(), 1);
     lsp.stop_all();
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Real Eclipse JDT LS. Ignored by default: run with `HANA_JDTLS_DATA=<data folder holding jdtls/> HANA_JDTLS_PROJECT=<gradle project> HANA_JDTLS_FILE=<a .java file> cargo test -p editor-core real_jdtls -- --ignored`.
+/// A tiny HTTP server for two files by path.
+fn serve_files(files: Vec<(&'static str, Vec<u8>)>) -> String {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for _ in 0..files.len() {
+            let Ok((mut s, _)) = l.accept() else { return };
+            let mut b = [0u8; 2048];
+            let n = s.read(&mut b).unwrap_or(0);
+            let req = String::from_utf8_lossy(&b[..n]).to_string();
+            let body = files.iter().find(|(p, _)| req.contains(p)).map(|(_, d)| d.clone()).unwrap_or_default();
+            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = s.write_all(&body);
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+fn tar_gz_with(entries: &[(&str, u32)]) -> Vec<u8> {
+    let mut out = vec![];
+    {
+        let gz = flate2::write::GzEncoder::new(&mut out, flate2::Compression::fast());
+        let mut b = tar::Builder::new(gz);
+        for (name, mode) in entries {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(3);
+            h.set_mode(*mode);
+            h.set_cksum();
+            b.append_data(&mut h, name, &b"jar"[..]).unwrap();
+        }
+        b.finish().unwrap();
+    }
+    out
+}
+
+#[test]
+fn the_first_java_question_downloads_the_helper_and_the_private_runtime_with_one_progress() {
+    let d = temp_dir("both");
+    let jdtls = tar_gz_with(&[("plugins/org.eclipse.equinox.launcher_1.jar", 0o644)]);
+    let jre = tar_gz_with(&[("jdk-25-jre/bin/java", 0o755), ("jdk-25-jre/bin/java.exe", 0o755)]);
+    let (js, rs) = (java::sha256_bytes(&jdtls), java::sha256_bytes(&jre));
+    let base = serve_files(vec![("/jdtls.tar.gz", jdtls), ("/jre.tar.gz", jre)]);
+    let events: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let starts = Arc::new(Mutex::new(0));
+    let s2 = starts.clone();
+    let launcher: Launcher = Arc::new(move |_, _| {
+        *s2.lock().unwrap() += 1;
+        Ok(fake_client(Arc::default()))
+    });
+    let lsp = Lsp::new(d.join("settings.json"), launcher)
+        .manage_java(d.clone(), &format!("{base}/jdtls.tar.gz"), &js)
+        .with_runtime(&format!("{base}/jre.tar.gz"), &rs);
+    let sink = events.clone();
+    lsp.set_event_sink(Arc::new(move |n, v| sink.lock().unwrap().push((n.into(), v))));
+    let f = d.join("A.java");
+    std::fs::write(&f, "class A {}").unwrap();
+    let p = f.to_string_lossy().to_string();
+    assert_eq!(lsp.hover(&p, 0, 0).unwrap_err(), EditorError::LanguageHelper("engine.lsp.downloading".into()));
+    for _ in 0..100 {
+        if java::installed(&d) && !lsp.status().iter().any(|s| s.language == "java" && s.state == "starting") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(java::installed(&d), "both parts are unpacked and the helper is marked as the pinned version");
+    assert!(java::runtime_java(&d).is_some());
+    assert!(lsp.hover(&p, 0, 0).is_ok());
+    assert_eq!(*starts.lock().unwrap(), 1);
+    lsp.stop_all();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Real Eclipse JDT LS with the real downloads (the helper from download.eclipse.org and the private Java 25 runtime from the Adoptium
+/// GitHub release) into `HANA_JDTLS_DATA` (an empty folder is fine, the first question downloads both). Ignored by default:
+/// `HANA_JDTLS_DATA=<folder> HANA_JDTLS_FILE=<a .java file> [HANA_JDTLS_ROOT=<project folder> HANA_JDTLS_PROJECT_JAVA=<a JDK home>] cargo test -p editor-core real_jdtls -- --ignored --nocapture`.
+/// `HANA_JDTLS_PROJECT_JAVA` plays the L4 chip (saved in `java-projects.json` for `HANA_JDTLS_ROOT`).
 #[test]
 #[ignore]
 fn real_jdtls_gives_completion_in_a_gradle_project() {
     let data = PathBuf::from(std::env::var("HANA_JDTLS_DATA").expect("HANA_JDTLS_DATA"));
     let file = std::env::var("HANA_JDTLS_FILE").expect("HANA_JDTLS_FILE");
-    let lsp = Lsp::new(data.join("settings.json"), Lsp::real_launcher(data.clone()));
+    let _ = std::fs::create_dir_all(&data);
+    if let (Ok(root), Ok(home)) = (std::env::var("HANA_JDTLS_ROOT"), std::env::var("HANA_JDTLS_PROJECT_JAVA")) {
+        std::fs::write(data.join("java-projects.json"), json!({ root: home }).to_string()).unwrap();
+    }
+    let lsp = Lsp::new(data.join("settings.json"), Lsp::real_launcher(data.clone())).manage_java(
+        data.clone(),
+        java::JDTLS_URL,
+        java::JDTLS_SHA256,
+    );
+    // behind a proxy the app's own download cannot run (the cloud): `HANA_JDTLS_ARCHIVES=<helper archive>,<runtime archive>` installs both
+    // through "choose a zip" with the pinned hash rules (a wrong file would answer hashDiffers here)
+    if let Ok(list) = std::env::var("HANA_JDTLS_ARCHIVES") {
+        for a in list.split(',') {
+            lsp.install_java_from(a, false).unwrap();
+        }
+    }
     let t = std::time::Instant::now();
+    let mut downloaded = None;
     // the first answers can be "slow" while jdtls imports the project: ask again until it answers (at most 3 minutes)
     // `HANA_JDTLS_LINE` / `HANA_JDTLS_COL` (0-based), `HANA_JDTLS_EXPECT` (a label that must be in the list), `HANA_JDTLS_WAIT` (seconds)
     let env_n = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(d);
@@ -284,8 +395,16 @@ fn real_jdtls_gives_completion_in_a_gradle_project() {
             Ok(i) if !i.is_empty() && expect.as_ref().is_none_or(|e| i.iter().any(|x| x.label.starts_with(e.as_str()))) => {
                 break got.unwrap()
             }
-            Err(e) if *e != EditorError::LanguageHelper("engine.lsp.slow".into()) => panic!("{e:?}"),
+            Err(e)
+                if *e != EditorError::LanguageHelper("engine.lsp.slow".into())
+                    && *e != EditorError::LanguageHelper("engine.lsp.downloading".into()) =>
+            {
+                panic!("{e:?}")
+            }
             _ => {}
+        }
+        if downloaded.is_none() && java::installed(&data) {
+            downloaded = Some(t.elapsed());
         }
         if t.elapsed() > Duration::from_secs(wait) {
             let last: Vec<String> = got.map(|i| i.iter().take(8).map(|x| x.label.clone()).collect()).unwrap_or_default();
@@ -293,7 +412,8 @@ fn real_jdtls_gives_completion_in_a_gradle_project() {
         }
         std::thread::sleep(Duration::from_millis(500));
     };
-    eprintln!("jdtls first answer after {:?}, {} items, state {:?}", t.elapsed(), items.len(), lsp.status());
+    let ram = lsp.status().iter().find(|s| s.language == "java").and_then(|s| s.ram_mb);
+    eprintln!("jdtls downloads done after {downloaded:?}; first answer after {:?} (from the start), {} items, java helper RAM {ram:?} MB, state {:?}", t.elapsed(), items.len(), lsp.status());
     assert!(!items.is_empty());
     lsp.stop_all();
 }
