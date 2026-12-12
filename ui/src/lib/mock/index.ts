@@ -215,7 +215,7 @@ export function createMockApi(): Api {
           ? { language: "java", state: "failed", detail: "engine.lsp.downloadFailed", ram_mb: null, idle_seconds: null }
           : { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
         { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
-        { language: "html", state: "missing", detail: "engine.lsp.htmlMissing", ram_mb: null, idle_seconds: null },
+        { language: "html", state: "starting", detail: "engine.lsp.downloading:40", ram_mb: null, idle_seconds: null },
         { language: "css", state: "off", detail: null, ram_mb: null, idle_seconds: null },
       ];
     },

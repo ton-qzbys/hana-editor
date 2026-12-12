@@ -6,6 +6,8 @@ pub mod java;
 pub mod rpc;
 pub mod servers;
 pub mod spring;
+pub mod web;
+mod web_lock;
 
 use crate::contract::{CompletionItem, HoverInfo, Location, LspServerState, Problem, Settings, TextEdits};
 use crate::error::EditorError;
@@ -42,8 +44,26 @@ struct Inner {
     /// text the UI pushed for files with unsaved edits
     buffers: HashMap<String, String>,
     watcher_started: bool,
-    installing: bool,
+    /// download groups running now (`java`, `web`)
+    installing: std::collections::HashSet<&'static str>,
 }
+
+/// How a downloaded file is checked: a SHA-256 in hex (jdtls, JRE, Node) or an npm integrity (`sha512-…`).
+enum Check {
+    Hex(String),
+    Sri(String),
+}
+
+/// One download: where from, the file name in `<data>/downloads`, how it is checked, its share of the progress, and how it is installed.
+struct Step {
+    url: String,
+    file: String,
+    check: Check,
+    weight: u64,
+    install: Install,
+}
+
+type Install = Box<dyn Fn(&Path) -> Result<(), &'static str> + Send>;
 
 pub struct Lsp {
     settings_path: PathBuf,
@@ -95,8 +115,8 @@ impl Lsp {
                 let (exe, args) = java::launch(&data_dir, root, lombok.as_deref()).ok_or("engine.lsp.javaMissing")?;
                 (exe, args, Some(java::init_options(java::project_java(&data_dir, root, &env).as_ref(), &crate::net::java_proxy_options())))
             } else {
-                let (p, a) = servers::command_for(helper, root).map_err(|k| k.to_string())?;
-                (p, a, None)
+                let (p, a, init) = servers::command_for(helper, &data_dir, root).map_err(|k| k.to_string())?;
+                (p, a, init)
             };
             let client = servers::spawn(&program, &args, root, &[]).map_err(|_| "engine.lsp.startFailed".to_string())?;
             handshake(&client, root, init).map_err(|_| {
@@ -159,6 +179,8 @@ impl Lsp {
         }
         if helper == "java" {
             self.ensure_java_installed()?;
+        } else if matches!(helper, "typescript" | "html" | "css") {
+            self.ensure_web_installed()?;
         }
         let client = match (self.launcher)(helper, root) {
             Ok(c) => c,
@@ -185,78 +207,148 @@ impl Lsp {
         Ok(server)
     }
 
-    /// The first Java question downloads JDT LS in the background (progress in the state detail `engine.lsp.downloading:<percent>`).
+    /// The first Java question downloads JDT LS and its private runtime in the background (progress in the state detail
+    /// `engine.lsp.downloading:<percent>`, one percent over both; only what is missing is fetched).
     fn ensure_java_installed(&self) -> Result<(), EditorError> {
         let Some(data) = self.java_data.clone() else { return Ok(()) };
         if java::installed(&data) {
             return Ok(());
         }
-        {
-            let mut inner = self.inner.lock().unwrap();
-            if inner.installing {
-                return Err(EditorError::LanguageHelper("engine.lsp.downloading".into()));
-            }
-            inner.installing = true;
-            inner.failed.insert("java".into(), ("starting".into(), "engine.lsp.downloading:0".into()));
-        }
-        self.emit_state("java");
-        let (inner, events) = (self.inner.clone(), self.events.clone());
-        // what is still missing: (url, sha, is the helper); one progress over all of it
-        let mut parts: Vec<(String, String, bool)> = vec![];
+        let mut steps: Vec<Step> = vec![];
         if !java::jdtls_installed(&data) {
-            parts.push((self.java_url.clone(), self.java_sha.clone(), true));
+            let d = data.clone();
+            steps.push(Step {
+                url: self.java_url.clone(),
+                file: "jdtls.tar.gz".into(),
+                check: Check::Hex(self.java_sha.clone()),
+                weight: 50,
+                install: Box::new(move |a| java::install_jdtls(a, &d, true)),
+            });
         }
         if !java::runtime_installed(&data) {
-            parts.push((self.runtime_url.clone(), self.runtime_sha.clone(), false));
+            let d = data.clone();
+            let file = if self.runtime_url.to_ascii_lowercase().ends_with(".zip") { "runtime.zip" } else { "runtime.tar.gz" };
+            steps.push(Step {
+                url: self.runtime_url.clone(),
+                file: file.into(),
+                check: Check::Hex(self.runtime_sha.clone()),
+                weight: 50,
+                install: Box::new(move |a| java::install_runtime(a, &d, true)),
+            });
         }
+        self.spawn_steps("java", &["java"], data, steps, Box::new(|| Ok(())))
+    }
+
+    /// The first TypeScript / JavaScript / HTML / CSS question downloads the private Node and the pinned npm packages (one progress over
+    /// all of it, shown on the three web helpers). Packages already unpacked are skipped.
+    fn ensure_web_installed(&self) -> Result<(), EditorError> {
+        let Some(data) = self.java_data.clone() else { return Ok(()) };
+        if web::installed(&data) {
+            return Ok(());
+        }
+        let mut steps: Vec<Step> = vec![];
+        if !web::node_installed(&data) {
+            let (d, asset) = (data.clone(), web::node_asset());
+            let file = if asset.url.ends_with(".zip") { "node.zip" } else { "node.tar.gz" };
+            steps.push(Step {
+                url: asset.url.into(),
+                file: file.into(),
+                check: Check::Hex(asset.sha256.into()),
+                weight: 40,
+                install: Box::new(move |a| web::install_node(a, &d, true)),
+            });
+        }
+        if !web::web_installed(&data) {
+            let missing: Vec<&'static web::Pkg> = web::PKGS.iter().filter(|p| !web::pkg_present(&data, p)).collect();
+            let each = (60 / missing.len().max(1) as u64).max(1);
+            for (i, p) in missing.into_iter().enumerate() {
+                let d = data.clone();
+                steps.push(Step {
+                    url: p.url.into(),
+                    file: format!("pkg-{i}.tgz"),
+                    check: Check::Sri(p.integrity.into()),
+                    weight: each,
+                    install: Box::new(move |a| web::install_pkg(a, &d, p)),
+                });
+            }
+        }
+        let d = data.clone();
+        let finish: Box<dyn FnOnce() -> Result<(), &'static str> + Send> =
+            Box::new(move || if web::web_installed(&d) { Ok(()) } else { web::mark_complete(&d) });
+        self.spawn_steps("web", &["typescript", "html", "css"], data, steps, finish)
+    }
+
+    /// Run download steps on a thread with one combined progress; the answer now is "downloading".
+    fn spawn_steps(
+        &self,
+        group: &'static str,
+        helpers: &'static [&'static str],
+        data: PathBuf,
+        steps: Vec<Step>,
+        finish: Box<dyn FnOnce() -> Result<(), &'static str> + Send>,
+    ) -> Result<(), EditorError> {
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if !inner.installing.insert(group) {
+                return Err(EditorError::LanguageHelper("engine.lsp.downloading".into()));
+            }
+            for h in helpers {
+                inner.failed.insert((*h).into(), ("starting".into(), "engine.lsp.downloading:0".into()));
+            }
+        }
+        for h in helpers {
+            self.emit_state(h);
+        }
+        let (inner, events) = (self.inner.clone(), self.events.clone());
         std::thread::spawn(move || {
-            let n = parts.len() as u64;
+            let total: u64 = steps.iter().map(|s| s.weight).sum::<u64>().max(1);
             let last = Mutex::new(0u64);
+            let mut done_weight = 0u64;
             let mut result: Result<(), &'static str> = Ok(());
-            for (i, (url, sha, is_helper)) in parts.iter().enumerate() {
-                let name = if *is_helper {
-                    "jdtls.tar.gz"
-                } else if url.to_ascii_lowercase().ends_with(".zip") {
-                    "runtime.zip"
-                } else {
-                    "runtime.tar.gz"
-                };
-                let archive = data.join("downloads").join(name);
-                let step = i as u64;
-                result = java::download_verified(url, &archive, sha, &|done, total| {
-                    let part = total.map(|t| done * 100 / t.max(1)).unwrap_or(0);
-                    let pct = (step * 100 + part) / n;
+            for step in steps {
+                let archive = data.join("downloads").join(&step.file);
+                let progress = |done: u64, size: Option<u64>| {
+                    let part = size.map(|t| done * step.weight / t.max(1)).unwrap_or(0);
+                    let pct = (done_weight + part) * 100 / total;
                     let mut l = last.lock().unwrap();
                     if pct >= *l + 5 {
                         *l = pct;
-                        inner.lock().unwrap().failed.insert("java".into(), ("starting".into(), format!("engine.lsp.downloading:{pct}")));
-                        emit_state(&events, &inner, "java");
+                        for h in helpers {
+                            inner.lock().unwrap().failed.insert((*h).into(), ("starting".into(), format!("engine.lsp.downloading:{pct}")));
+                            emit_state(&events, &inner, h);
+                        }
                     }
-                })
-                .and_then(|_| {
-                    if *is_helper {
-                        java::install_jdtls(&archive, &data, true)
-                    } else {
-                        java::install_runtime(&archive, &data, true)
-                    }
-                });
+                };
+                result = match &step.check {
+                    Check::Hex(sha) => java::download_verified(&step.url, &archive, sha, &progress),
+                    Check::Sri(i) => web::download_verified_sri(&step.url, &archive, i, &progress),
+                }
+                .and_then(|_| (step.install)(&archive));
                 let _ = std::fs::remove_file(&archive);
                 if result.is_err() {
                     break;
                 }
+                done_weight += step.weight;
+            }
+            if result.is_ok() {
+                result = finish();
             }
             let mut g = inner.lock().unwrap();
-            g.installing = false;
-            match result {
-                Ok(()) => {
-                    g.failed.remove("java");
-                }
-                Err(key) => {
-                    g.failed.insert("java".into(), ("failed".into(), key.into()));
+            g.installing.remove(group);
+            for h in helpers {
+                match result {
+                    Ok(()) => {
+                        g.failed.remove(*h);
+                    }
+                    Err(key) => {
+                        g.failed.insert((*h).into(), ("failed".into(), key.into()));
+                    }
                 }
             }
             drop(g);
-            emit_state(&events, &inner, "java");
+            for h in helpers {
+                emit_state(&events, &inner, h);
+            }
         });
         Err(EditorError::LanguageHelper("engine.lsp.downloading".into()))
     }
@@ -276,6 +368,23 @@ impl Lsp {
         java::install_any(path, &data, same).map_err(|k| EditorError::LanguageHelper(k.into()))?;
         self.inner.lock().unwrap().failed.remove("java");
         self.emit_state("java");
+        Ok(())
+    }
+
+    /// "Choose a zip" for the web helpers: the official Node archive (pinned hash) and/or a bundle with a `node_modules` folder holding
+    /// typescript-language-server, typescript and vscode-langservers-extracted (no pinned hash, so it asks `acceptDifferent`).
+    pub fn install_web_from(&self, archive: &str, accept_different: bool) -> Result<(), EditorError> {
+        let data = self.java_data.clone().ok_or_else(|| EditorError::LanguageHelper("engine.lsp.noHelper".into()))?;
+        let path = Path::new(archive);
+        let same = java::sha256_file(path).is_ok_and(|h| h.eq_ignore_ascii_case(web::node_asset().sha256));
+        if !same && !accept_different && path.is_file() {
+            return Err(EditorError::LanguageHelper("engine.lsp.hashDiffers".into()));
+        }
+        web::install_any(path, &data, same).map_err(|k| EditorError::LanguageHelper(k.into()))?;
+        for h in ["typescript", "html", "css"] {
+            self.inner.lock().unwrap().failed.remove(h);
+            self.emit_state(h);
+        }
         Ok(())
     }
 
@@ -539,10 +648,14 @@ pub fn handle(lsp: &Lsp, root: Option<&Path>, command: &str, args: &Value) -> Re
             lsp.stop_named(&s("language"));
             Ok(Value::Null)
         }
-        "lsp_install" => match s("language").as_str() {
-            "java" => lsp.install_java_from(&s("archive"), args["acceptDifferent"].as_bool().unwrap_or(false)).map(|_| Value::Null),
-            _ => Err(EditorError::LanguageHelper("engine.lsp.noHelper".into())),
-        },
+        "lsp_install" => {
+            // the kind is read from inside the file: the helper or its runtime (Java), Node or the packages (web)
+            let (archive, accept) = (s("archive"), args["acceptDifferent"].as_bool().unwrap_or(false));
+            match java::archive_kind(Path::new(&archive)) {
+                Some(java::Kind::Node | java::Kind::Web) => lsp.install_web_from(&archive, accept).map(|_| Value::Null),
+                _ => lsp.install_java_from(&archive, accept).map(|_| Value::Null),
+            }
+        }
         "lsp_sync" => lsp.sync(&s("path"), &s("text")).map(|_| Value::Null),
         "lsp_complete" => lsp.complete(&s("path"), n("line"), n("col")).map(|v| json!(v)),
         "lsp_hover" => lsp.hover(&s("path"), n("line"), n("col")).map(|v| json!(v)),

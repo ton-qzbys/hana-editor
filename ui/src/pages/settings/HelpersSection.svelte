@@ -20,7 +20,7 @@
     message = "";
     if (!zip.trim()) { message = t("lsp.zipNeedsPath"); return; }
     try {
-      await app.api.lspInstall("java", zip.trim(), acceptDifferent);
+      await app.api.lspInstall(blockedHelper, zip.trim(), acceptDifferent);
       askAnyway = false; zip = ""; message = t("lsp.zipDone");
       await lsp.refreshServers();
     } catch (e) {
@@ -29,8 +29,9 @@
       message = detail ? t(detail as MsgKey) : t("error.language_helper");
     }
   }
-  const java = $derived(lsp.stateOf("java"));
-  const blocked = $derived(java?.state === "failed" || java?.state === "missing");
+  // the first helper that could not be downloaded or is missing; the core reads the kind of the file from inside it, so one box serves all
+  const blockedHelper = $derived(helpers.find((h) => { const st = lsp.stateOf(h)?.state; return st === "failed" || st === "missing"; }) ?? "java");
+  const blocked = $derived(helpers.some((h) => { const st = lsp.stateOf(h)?.state; return st === "failed" || st === "missing"; }));
 </script>
 
 <SettingRow title={t("settings.helpers.mode")} help={t("settings.helpers.modeHelp")}>
@@ -73,6 +74,7 @@
 {/if}
 
 <p class="later" data-testid="java-helper-version">{t("settings.helpers.javaVersion")}</p>
+<p class="later" data-testid="web-helper-version">{t("settings.helpers.webVersion")}</p>
 
 <style>
   .list { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

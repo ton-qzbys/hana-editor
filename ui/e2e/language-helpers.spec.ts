@@ -40,7 +40,7 @@ test("Settings lists the four helpers with their state, in Thai and without clip
   await page.click('[data-testid="rail-settings"]');
   await page.click('[data-testid="settings-helpers"]');
   await expect(page.getByTestId("helper-java")).toContainText("ทำงานอยู่");
-  await expect(page.getByTestId("helper-html")).toContainText("ยังไม่ได้ติดตั้ง");
+  await expect(page.getByTestId("helper-html")).toContainText("กำลังดาวน์โหลด");
   await expect(page.getByTestId("helper-zip")).toHaveCount(0);
   await expect(page.getByTestId("java-helper-version")).toContainText("1.64.0");
   await page.screenshot({ path: "e2e/screens/l3-helpers-1280-dark.png" });
@@ -57,7 +57,7 @@ test("a blocked Java download offers 'choose a file', warns when the file is ano
   await expect(page.getByTestId("helper-message")).toContainText("พิมพ์พาธ");
   await page.getByTestId("helper-zip-path").fill("C:/x/wrong.zip");
   await page.getByTestId("helper-zip-install").click();
-  await expect(page.getByTestId("helper-message")).toContainText("ไม่ใช่ทั้งตัวช่วย Java");
+  await expect(page.getByTestId("helper-message")).toContainText("ไม่ใช่ตัวช่วยภาษา");
   await page.getByTestId("helper-zip-path").fill("C:/x/other.tar.gz");
   await page.getByTestId("helper-zip-install").click();
   await expect(page.getByTestId("helper-zip-anyway")).toBeVisible();
