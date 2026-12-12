@@ -20,3 +20,6 @@ Copied from Hana Base's flow (`hana-base` `scripts/release.ps1`, `release-lib.mj
 
 ## NOT tried
 - `release.ps1` itself (no PowerShell in the cloud: not even parsed; dry-run it on Queenziiez first), a real signed build, a real upload, a real update from the site (the site has no `editor/` feed until the first upload), the quiet installer and restart on Windows, the failed-install marker on a real machine, the `hanaeditor://` registration by the installer and the second-start forwarding on Windows.
+
+## App icon
+- `assets/icon.svg` is the source (owner's pick A, 2026-12-12: code brackets + sakura). `src-tauri/icons/` is made from it with `npx tauri icon <1024 png> -o src-tauri/icons` (delete the android/ios folders it adds). The NSIS installer uses `icons/icon.ico` (`installerIcon`); the in-app mark `ui/src/atoms/EditorMark.svelte` draws the same shape at 32. The site copy is `site/assets/editor-icon.png` in hana-site (256 px).
