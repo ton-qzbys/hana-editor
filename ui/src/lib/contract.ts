@@ -663,6 +663,8 @@ export interface AiChatChunk {
   done: boolean;
   /** A words key when the answer ended with an error. */
   error: string | null;
+  /** The answer starts again: drop the text so far (Harness's `reset`). */
+  reset?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -661,6 +661,9 @@ pub struct AiChatChunk {
     pub done: bool,
     /// A words key when the answer ended with an error.
     pub error: Option<String>,
+    /// Harness's `reset`: a route failed half way and the answer starts again, so the text so far is dropped.
+    #[serde(default)]
+    pub reset: bool,
 }
 
 /// The one command that answers without a lane: the app's own name and version.

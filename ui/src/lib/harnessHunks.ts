@@ -49,7 +49,9 @@ const addedLine = Decoration.line({ class: "cm-hunk-add" });
 /** Where a hunk sits in this text: its first line, and how many added lines match what is there (the lines from the first that still read as Harness wrote them; 0 = none). */
 export function place(state: EditorState, h: HarnessHunk): { first: number; count: number } {
   const added = h.hunk.lines.filter((l) => l.kind === "add").map((l) => l.text);
-  const first = Math.min(Math.max(1, h.hunk.new_start), state.doc.lines);
+  // a real hunk starts with context lines: its new_start is the first of them, the changed lines follow
+  const lead = h.hunk.lines.findIndex((l) => l.kind !== "context");
+  const first = Math.min(Math.max(1, h.hunk.new_start + Math.max(0, lead)), state.doc.lines);
   let count = 0;
   for (let i = 0; i < added.length && first + i <= state.doc.lines; i++) {
     if (state.doc.line(first + i).text === added[i]) count++;

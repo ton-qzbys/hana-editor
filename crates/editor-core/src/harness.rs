@@ -386,6 +386,10 @@ impl Harness {
                         answer.push_str(t);
                         me.emit("ai_chat_chunk", json!({ "session_id": sid, "text": t, "done": false, "error": null }));
                     }
+                    "reset" => {
+                        answer.clear();
+                        me.emit("ai_chat_chunk", json!({ "session_id": sid, "text": "", "done": false, "error": null, "reset": true }));
+                    }
                     "done" => {
                         finished = true;
                         return false;
@@ -549,7 +553,12 @@ impl Harness {
         let seen = self.seen().remove(thread).unwrap_or_default();
         let (mut files, mut hs) = (Vec::new(), Vec::new());
         for f in v["files"].as_array().cloned().unwrap_or_default() {
-            let path = f["path"].as_str().unwrap_or("").to_string();
+            // `path` is relative to the file's repository; the workspace is laid out like the folder, so repo/path is the path in it
+            let rel = f["path"].as_str().unwrap_or("");
+            let path = match f["repo"].as_str() {
+                Some(r) if !r.is_empty() && r != "." => format!("{}/{rel}", r.trim_end_matches('/')),
+                _ => rel.to_string(),
+            };
             files.push(ChangedFile {
                 path: path.clone(),
                 status: match f["status"].as_str().unwrap_or("modified") {
@@ -749,6 +758,28 @@ mod tests {
             (s.chat_model.as_deref(), s.completion_model.as_deref(), s.used_today.as_deref()),
             (Some("sonnet"), Some("haiku"), Some("1200"))
         );
+    }
+
+    #[test]
+    fn a_reset_drops_the_text_so_far_and_the_history_keeps_only_the_final_answer() {
+        let (port, seen) = fake::start(|_| {
+            fake::sse(&[
+                ("delta", r#"{"text":"half"}"#),
+                ("reset", "{}"),
+                ("delta", r#"{"text":"whole"}"#),
+                ("usage", r#"{"input":1,"output":2}"#),
+                ("done", "{}"),
+            ])
+        });
+        let h = harness(port, &[], Some("hhk_good_key_123"));
+        let got = collect_events(&h);
+        h.chat_send(&AiChatRequest { session_id: "r1".into(), text: "q".into(), context: vec![] }).unwrap();
+        wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
+        assert!(got.lock().unwrap().iter().any(|(_, v)| v["reset"] == true));
+        h.chat_send(&AiChatRequest { session_id: "r1".into(), text: "again".into(), context: vec![] }).unwrap();
+        wait_for(&got, |e| e.iter().filter(|(_, v)| v["done"] == true).count() == 2);
+        let body: Value = serde_json::from_str(&seen.lock().unwrap().last().unwrap().body).unwrap();
+        assert_eq!(body["messages"][1]["text"], "whole");
     }
 
     #[test]
