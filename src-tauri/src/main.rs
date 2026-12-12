@@ -59,6 +59,11 @@ async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
 }
 
 fn main() {
+    // `--helpers-manifest` prints every pinned helper archive (for scripts/release.ps1 and the site mirror) and exits: no window, no data folder
+    if std::env::args().any(|a| a == "--helpers-manifest") {
+        println!("{}", editor_core::lsp::mirror::manifest());
+        std::process::exit(0);
+    }
     let is_selftest = std::env::args().any(|a| a == "--selftest");
     // `--selftest` never touches the credential store or opens a port
     let core = Arc::new(if is_selftest {

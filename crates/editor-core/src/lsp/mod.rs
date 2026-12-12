@@ -3,6 +3,7 @@
 //! after 10 idle minutes (unless the setting is "always"); "light" never starts the Java helper.
 pub mod convert;
 pub mod java;
+pub mod mirror;
 pub mod rpc;
 pub mod servers;
 pub mod spring;
@@ -48,15 +49,12 @@ struct Inner {
     installing: std::collections::HashSet<&'static str>,
 }
 
-/// How a downloaded file is checked: a SHA-256 in hex (jdtls, JRE, Node) or an npm integrity (`sha512-…`).
-enum Check {
-    Hex(String),
-    Sri(String),
-}
+use mirror::Check;
 
 /// One download: where from, the file name in `<data>/downloads`, how it is checked, its share of the progress, and how it is installed.
 struct Step {
-    url: String,
+    /// addresses in order: our mirror (when set), then the original source
+    urls: Vec<String>,
     file: String,
     check: Check,
     weight: u64,
@@ -76,6 +74,8 @@ pub struct Lsp {
     /// The private Java runtime next to it (pinned per platform).
     runtime_url: String,
     runtime_sha: String,
+    /// our site's mirror of the helper archives (None in tests): tried before the original source
+    mirror: Option<String>,
     inner: Arc<Mutex<Inner>>,
     idle_stop: Duration,
 }
@@ -98,6 +98,7 @@ impl Lsp {
             java_sha: java::JDTLS_SHA256.into(),
             runtime_url: java::runtime_asset().url.into(),
             runtime_sha: java::runtime_asset().sha256.into(),
+            mirror: None,
             inner: Arc::default(),
             idle_stop: IDLE_STOP,
         }
@@ -141,6 +142,16 @@ impl Lsp {
         self.java_url = url.into();
         self.java_sha = sha256.into();
         self
+    }
+
+    /// Try our site first for every helper archive (`mirror::MIRROR_BASE`); the pinned hash decides, the original source is the fallback.
+    pub fn with_mirror(mut self, base: Option<&str>) -> Lsp {
+        self.mirror = base.map(String::from);
+        self
+    }
+
+    fn addresses(&self, origin: &str) -> Vec<String> {
+        mirror::addresses(self.mirror.as_deref(), origin)
     }
 
     /// The private runtime's own download address and SHA-256 (tests point it at a local server).
@@ -218,7 +229,7 @@ impl Lsp {
         if !java::jdtls_installed(&data) {
             let d = data.clone();
             steps.push(Step {
-                url: self.java_url.clone(),
+                urls: self.addresses(&self.java_url),
                 file: "jdtls.tar.gz".into(),
                 check: Check::Hex(self.java_sha.clone()),
                 weight: 50,
@@ -229,7 +240,7 @@ impl Lsp {
             let d = data.clone();
             let file = if self.runtime_url.to_ascii_lowercase().ends_with(".zip") { "runtime.zip" } else { "runtime.tar.gz" };
             steps.push(Step {
-                url: self.runtime_url.clone(),
+                urls: self.addresses(&self.runtime_url),
                 file: file.into(),
                 check: Check::Hex(self.runtime_sha.clone()),
                 weight: 50,
@@ -251,7 +262,7 @@ impl Lsp {
             let (d, asset) = (data.clone(), web::node_asset());
             let file = if asset.url.ends_with(".zip") { "node.zip" } else { "node.tar.gz" };
             steps.push(Step {
-                url: asset.url.into(),
+                urls: self.addresses(asset.url),
                 file: file.into(),
                 check: Check::Hex(asset.sha256.into()),
                 weight: 40,
@@ -264,7 +275,7 @@ impl Lsp {
             for (i, p) in missing.into_iter().enumerate() {
                 let d = data.clone();
                 steps.push(Step {
-                    url: p.url.into(),
+                    urls: self.addresses(p.url),
                     file: format!("pkg-{i}.tgz"),
                     check: Check::Sri(p.integrity.into()),
                     weight: each,
@@ -304,7 +315,7 @@ impl Lsp {
             let total: u64 = steps.iter().map(|s| s.weight).sum::<u64>().max(1);
             let last = Mutex::new(0u64);
             let mut done_weight = 0u64;
-            let mut result: Result<(), &'static str> = Ok(());
+            let mut result: Result<(), (&'static str, String)> = Ok(());
             for step in steps {
                 let archive = data.join("downloads").join(&step.file);
                 let progress = |done: u64, size: Option<u64>| {
@@ -319,11 +330,9 @@ impl Lsp {
                         }
                     }
                 };
-                result = match &step.check {
-                    Check::Hex(sha) => java::download_verified(&step.url, &archive, sha, &progress),
-                    Check::Sri(i) => web::download_verified_sri(&step.url, &archive, i, &progress),
-                }
-                .and_then(|_| (step.install)(&archive));
+                // a failure carries the key and the hosts that failed (`engine.lsp.downloadFailed:<hosts>`)
+                result = mirror::download_chain(&step.urls, &archive, &step.check, &progress)
+                    .and_then(|_| (step.install)(&archive).map_err(|k| (k, String::new())));
                 let _ = std::fs::remove_file(&archive);
                 if result.is_err() {
                     break;
@@ -331,7 +340,7 @@ impl Lsp {
                 done_weight += step.weight;
             }
             if result.is_ok() {
-                result = finish();
+                result = finish().map_err(|k| (k, String::new()));
             }
             let mut g = inner.lock().unwrap();
             g.installing.remove(group);
@@ -340,8 +349,9 @@ impl Lsp {
                     Ok(()) => {
                         g.failed.remove(*h);
                     }
-                    Err(key) => {
-                        g.failed.insert((*h).into(), ("failed".into(), key.into()));
+                    Err((key, ref hosts)) => {
+                        let detail = if hosts.is_empty() { key.to_string() } else { format!("{key}:{hosts}") };
+                        g.failed.insert((*h).into(), ("failed".into(), detail));
                     }
                 }
             }
