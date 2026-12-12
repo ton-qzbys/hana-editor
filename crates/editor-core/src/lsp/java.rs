@@ -47,6 +47,10 @@ pub fn runtime_asset() -> Asset {
 pub enum Kind {
     Jdtls,
     Runtime,
+    /// A Node runtime (the web helpers).
+    Node,
+    /// A folder with `node_modules/` holding the web helpers.
+    Web,
 }
 
 pub fn install_dir(data_dir: &Path) -> PathBuf {
@@ -160,7 +164,7 @@ pub fn download_verified(url: &str, dest: &Path, sha256: &str, progress: &dyn Fn
 }
 
 /// The names inside an archive (`.zip` or `.tar.gz`), or None when it cannot be read.
-fn entry_names(archive: &Path) -> Option<Vec<String>> {
+pub(super) fn entry_names(archive: &Path) -> Option<Vec<String>> {
     let file = std::fs::File::open(archive).ok()?;
     if archive.to_string_lossy().to_ascii_lowercase().ends_with(".zip") {
         let z = zip::ZipArchive::new(file).ok()?;
@@ -185,6 +189,14 @@ pub fn archive_kind(archive: &Path) -> Option<Kind> {
     if names.iter().any(|n| n.ends_with("bin/java") || n.ends_with("bin/java.exe")) {
         return Some(Kind::Runtime);
     }
+    let n = |s: &str| s.trim_start_matches("./").to_string();
+    if names.iter().any(|x| n(x).starts_with("node_modules/typescript-language-server/")) {
+        return Some(Kind::Web);
+    }
+    // official Node archives: `node-vX-<os>/bin/node` (Unix) or `node-vX-win-x64/node.exe`
+    if names.iter().any(|x| x.ends_with("/bin/node") || x.ends_with("/node.exe") || x == "node.exe") {
+        return Some(Kind::Node);
+    }
     None
 }
 
@@ -207,6 +219,8 @@ pub fn install_archive_as(archive: &Path, dest: &Path, kind: Kind) -> Result<(),
         && match kind {
             Kind::Jdtls => launcher_jar(&tmp).is_some(),
             Kind::Runtime => find_java(&tmp).is_some(),
+            Kind::Node => super::web::find_node(&tmp).is_some(),
+            Kind::Web => tmp.join("node_modules/typescript-language-server/package.json").is_file(),
         };
     if !ok {
         let _ = std::fs::remove_dir_all(&tmp);
@@ -236,7 +250,7 @@ pub fn install_any(archive: &Path, data_dir: &Path, pinned: bool) -> Result<Kind
     match archive_kind(archive) {
         Some(Kind::Jdtls) => install_jdtls(archive, data_dir, pinned).map(|_| Kind::Jdtls),
         Some(Kind::Runtime) => install_runtime(archive, data_dir, pinned).map(|_| Kind::Runtime),
-        None => Err("engine.lsp.badArchive"),
+        _ => Err("engine.lsp.badArchive"),
     }
 }
 

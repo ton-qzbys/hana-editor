@@ -195,19 +195,64 @@ fn every_l3_command_is_in_the_contract() {
 }
 
 /// A real server, only when one is installed (`typescript-language-server`): skipped silently otherwise.
+/// Real web helpers on a FRESH data folder: the first question downloads the private Node and the pinned packages (through the proxy
+/// of the environment), then TypeScript, HTML and CSS answer. Nothing from the PC's PATH is used (run it with Node hidden from PATH).
+/// `HANA_WEB_DATA=<empty folder> cargo test -p editor-core real_web_helpers -- --ignored --nocapture`; `HANA_WEB_ARCHIVES=<node archive>,<bundle>` installs by file.
 #[test]
-fn real_typescript_server_when_installed() {
-    let d = temp_dir("e");
-    if servers::command_for("typescript", &d).is_err() {
-        return;
+#[ignore]
+fn real_web_helpers_work_on_a_fresh_data_folder() {
+    let data = PathBuf::from(std::env::var("HANA_WEB_DATA").expect("HANA_WEB_DATA"));
+    let _ = std::fs::create_dir_all(&data);
+    let proj = data.join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::write(proj.join("package.json"), "{}").unwrap();
+    std::fs::write(proj.join("a.ts"), "const order = { id: 1, name: 'x' };\norder.").unwrap();
+    std::fs::write(proj.join("index.html"), "<!doctype html>\n<html>\n<body>\n<di").unwrap();
+    std::fs::write(proj.join("s.css"), "a {\n  col").unwrap();
+    let lsp = Lsp::new(data.join("settings.json"), Lsp::real_launcher(data.clone())).manage_java(
+        data.clone(),
+        java::JDTLS_URL,
+        java::JDTLS_SHA256,
+    );
+    if let Ok(list) = std::env::var("HANA_WEB_ARCHIVES") {
+        for a in list.split(',') {
+            lsp.install_web_from(a, true).unwrap();
+        }
     }
-    let lsp = Lsp::new(d.join("settings.json"), Lsp::real_launcher(d.clone()));
-    let f = d.join("a.ts");
-    std::fs::write(&f, "const order = { id: 1 };\norder.").unwrap();
-    let items = lsp.complete(&f.to_string_lossy(), 1, 6).unwrap();
-    assert!(items.iter().any(|i| i.label == "id"));
+    let t0 = std::time::Instant::now();
+    let ask = |file: &str, line: u32, col: u32, expect: &str| {
+        let t = std::time::Instant::now();
+        let f = proj.join(file).to_string_lossy().to_string();
+        loop {
+            match lsp.complete(&f, line, col) {
+                Ok(items) if items.iter().any(|i| i.label.starts_with(expect)) => {
+                    eprintln!(
+                        "web {file}: first answer after {:?} (total {:?}), {} items, e.g. {:?}",
+                        t.elapsed(),
+                        t0.elapsed(),
+                        items.len(),
+                        items.iter().take(3).map(|i| i.label.clone()).collect::<Vec<_>>()
+                    );
+                    return;
+                }
+                Err(e)
+                    if e != EditorError::LanguageHelper("engine.lsp.downloading".into())
+                        && e != EditorError::LanguageHelper("engine.lsp.slow".into()) =>
+                {
+                    panic!("{file}: {e:?}")
+                }
+                _ => {}
+            }
+            assert!(t.elapsed() < Duration::from_secs(400), "{file}: never answered; {:?}", lsp.status());
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    };
+    ask("a.ts", 1, 6, "id");
+    ask("index.html", 3, 3, "div");
+    ask("s.css", 1, 5, "color");
+    let st: Vec<String> = lsp.status().iter().map(|s| format!("{} {} {:?} MB", s.language, s.state, s.ram_mb.map(|m| m.round()))).collect();
+    eprintln!("web states: {st:?}");
     lsp.stop_all();
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]

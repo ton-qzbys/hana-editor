@@ -1,5 +1,5 @@
 //! Which program answers which language, where to find it, and how to start it. A program that is not there is not an error:
-//! the state is "missing" with a `words` key that says what to install (Settings › Language helpers shows it).
+//! the state is "missing" with a `words` key that says what is missing (Settings › Language helpers shows it).
 use super::rpc::Client;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -7,20 +7,6 @@ use std::sync::Arc;
 
 /// The four helper families, in the order Settings shows them.
 pub const HELPERS: &[&str] = &["java", "typescript", "html", "css"];
-
-/// Find a program by name in the project's `node_modules/.bin` (when `root` is given) and on `PATH`; on Windows tries the
-/// `.cmd` / `.exe` / `.bat` forms npm leaves behind.
-pub fn find_program(name: &str, root: Option<&Path>) -> Option<PathBuf> {
-    let exts: &[&str] = if cfg!(windows) { &[".cmd", ".exe", ".bat", ""] } else { &[""] };
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(r) = root {
-        dirs.push(r.join("node_modules").join(".bin"));
-    }
-    if let Some(p) = std::env::var_os("PATH") {
-        dirs.extend(std::env::split_paths(&p));
-    }
-    dirs.iter().flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}")))).find(|p| p.is_file())
-}
 
 /// The folder a file belongs to for its helper: the nearest ancestor with a project marker, else the file's own folder.
 pub fn project_root(helper: &str, file: &Path) -> PathBuf {
@@ -43,19 +29,11 @@ pub fn project_root(helper: &str, file: &Path) -> PathBuf {
     found.unwrap_or_else(|| file.parent().unwrap_or(file).to_path_buf())
 }
 
-/// `(program, args)` for a helper, or the `words` key why it cannot start.
-pub fn command_for(helper: &str, root: &Path) -> Result<(PathBuf, Vec<String>), &'static str> {
+/// `(program, args, initializationOptions)` for a web helper: always the private Node and the bundled (or the project's own
+/// TypeScript for tsserver) helpers, or the `words` key why it cannot start.
+pub fn command_for(helper: &str, data_dir: &Path, root: &Path) -> Result<(PathBuf, Vec<String>, Option<serde_json::Value>), &'static str> {
     match helper {
-        "typescript" => {
-            if find_program("node", None).is_none() {
-                return Err("engine.lsp.nodeMissing");
-            }
-            find_program("typescript-language-server", Some(root)).map(|p| (p, vec!["--stdio".into()])).ok_or("engine.lsp.tsMissing")
-        }
-        "html" => {
-            find_program("vscode-html-language-server", Some(root)).map(|p| (p, vec!["--stdio".into()])).ok_or("engine.lsp.htmlMissing")
-        }
-        "css" => find_program("vscode-css-language-server", Some(root)).map(|p| (p, vec!["--stdio".into()])).ok_or("engine.lsp.cssMissing"),
+        "typescript" | "html" | "css" => super::web::command_for(helper, data_dir, root),
         _ => Err("engine.lsp.javaMissing"),
     }
 }
@@ -118,9 +96,7 @@ mod tests {
     #[test]
     fn missing_programs_say_why() {
         let none = std::env::temp_dir().join("hana-editor-no-root");
-        assert_eq!(command_for("java", &none).unwrap_err(), "engine.lsp.javaMissing");
-        if find_program("vscode-html-language-server", None).is_none() {
-            assert_eq!(command_for("html", &none).unwrap_err(), "engine.lsp.htmlMissing");
-        }
+        assert_eq!(command_for("java", &none, &none).unwrap_err(), "engine.lsp.javaMissing");
+        assert_eq!(command_for("html", &none, &none).unwrap_err(), "engine.lsp.webMissing");
     }
 }
