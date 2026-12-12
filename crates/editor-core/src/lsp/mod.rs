@@ -93,7 +93,7 @@ impl Lsp {
                 }
                 let lombok = java::uses_lombok(root).then(|| java::lombok_jar(&java::gradle_home())).flatten();
                 let (exe, args) = java::launch(&data_dir, root, lombok.as_deref()).ok_or("engine.lsp.javaMissing")?;
-                (exe, args, Some(java::init_options(java::project_java(&data_dir, root, &env).as_ref())))
+                (exe, args, Some(java::init_options(java::project_java(&data_dir, root, &env).as_ref(), &crate::net::java_proxy_options())))
             } else {
                 let (p, a) = servers::command_for(helper, root).map_err(|k| k.to_string())?;
                 (p, a, None)

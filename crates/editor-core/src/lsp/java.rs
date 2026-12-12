@@ -105,13 +105,7 @@ pub fn installed(data_dir: &Path) -> bool {
 
 /// Download `url` to `dest`, telling `progress(done, total)` as it goes.
 pub fn download(url: &str, dest: &Path, progress: &dyn Fn(u64, Option<u64>)) -> Result<(), String> {
-    let resp = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .timeout_read(std::time::Duration::from_secs(30))
-        .build()
-        .get(url)
-        .call()
-        .map_err(|e| e.to_string())?;
+    let resp = crate::net::agent(url).get(url).call().map_err(|e| e.to_string())?;
     let total = resp.header("Content-Length").and_then(|v| v.parse::<u64>().ok());
     let mut reader = resp.into_reader();
     if let Some(dir) = dest.parent() {
@@ -343,6 +337,8 @@ pub fn launch(data_dir: &Path, root: &Path, lombok: Option<&Path>) -> Option<(Pa
     if let Some(l) = lombok {
         args.push(format!("-javaagent:{}", l.display()));
     }
+    // behind a proxy the helper's own downloads (Maven Central through Gradle) need it too: only when one is set
+    args.extend(crate::net::java_proxy_options());
     args.extend([
         "-jar".into(),
         jar.to_string_lossy().into(),
@@ -366,8 +362,11 @@ pub fn runtime_name(major: u32) -> String {
 /// `initializationOptions` for `initialize`: Gradle import on, Lombok support on. The project's Java is both Gradle's Java and the
 /// project runtime (`java.configuration.runtimes`), so a Java 8, 11, 17 or 21 project compiles against its own libraries while the
 /// private runtime runs the helper.
-pub fn init_options(project_java: Option<&(String, u32)>) -> Value {
+pub fn init_options(project_java: Option<&(String, u32)>, gradle_jvm_args: &[String]) -> Value {
     let mut gradle = json!({"enabled": true});
+    if !gradle_jvm_args.is_empty() {
+        gradle["jvmArguments"] = json!(gradle_jvm_args.join(" "));
+    }
     let mut java = json!({
         "jdt": {"ls": {"lombokSupport": {"enabled": true}}},
         "configuration": {"updateBuildConfiguration": "automatic"},
@@ -520,12 +519,14 @@ mod tests {
 
     #[test]
     fn the_project_java_is_passed_as_the_project_runtime_and_gradle_java() {
-        let none = init_options(None);
+        let none = init_options(None, &[]);
         assert!(none["settings"]["java"]["configuration"].get("runtimes").is_none());
-        let o = init_options(Some(&("/jdk/17".into(), 17)));
+        let o = init_options(Some(&("/jdk/17".into(), 17)), &["-Dhttps.proxyHost=p".to_string(), "-Dhttps.proxyPort=3128".to_string()]);
         assert_eq!(o["settings"]["java"]["configuration"]["runtimes"][0]["name"], "JavaSE-17");
         assert_eq!(o["settings"]["java"]["configuration"]["runtimes"][0]["path"], "/jdk/17");
         assert_eq!(o["settings"]["java"]["import"]["gradle"]["java"]["home"], "/jdk/17");
+        assert_eq!(o["settings"]["java"]["import"]["gradle"]["jvmArguments"], "-Dhttps.proxyHost=p -Dhttps.proxyPort=3128");
+        assert!(none["settings"]["java"]["import"]["gradle"].get("jvmArguments").is_none());
         assert_eq!(runtime_name(8), "JavaSE-1.8");
         assert_eq!(runtime_name(11), "JavaSE-11");
         assert!(runtime_asset().url.contains("25.0.5") && runtime_asset().sha256.len() == 64);
