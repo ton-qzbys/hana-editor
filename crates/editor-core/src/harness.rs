@@ -46,11 +46,15 @@ pub struct Inner {
     active: Mutex<HashMap<String, Active>>,
     titles: Mutex<HashMap<String, String>>,
     watching: AtomicBool,
-    stop: AtomicBool,
+    pub(crate) stop: AtomicBool,
+    /// Pairing v1 (`pairing.rs`): where the ask stands, whether this run asked already, and which ask is the live one.
+    pub(crate) pair: Mutex<HarnessPairing>,
+    pub(crate) pair_asked: AtomicBool,
+    pub(crate) pair_gen: std::sync::atomic::AtomicU64,
 }
 
 #[derive(Clone)]
-pub struct Harness(Arc<Inner>);
+pub struct Harness(pub(crate) Arc<Inner>);
 
 /// The words key of an apps-API error kind.
 fn words_of(kind: &str) -> &'static str {
@@ -97,7 +101,7 @@ fn io_error(e: &std::io::Error) -> EditorError {
 }
 
 /// The status folder's `harness.json` port: `apps_api.port` while Harness listens.
-fn port_from_status_file() -> Option<u16> {
+pub(crate) fn port_from_status_file() -> Option<u16> {
     let dir = if cfg!(windows) {
         PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Hana").join("status")
     } else if cfg!(target_os = "macos") {
@@ -177,6 +181,9 @@ impl Harness {
             titles: Mutex::new(HashMap::new()),
             watching: AtomicBool::new(false),
             stop: AtomicBool::new(false),
+            pair: Mutex::new(HarnessPairing::idle()),
+            pair_asked: AtomicBool::new(false),
+            pair_gen: std::sync::atomic::AtomicU64::new(0),
         }))
     }
 
@@ -194,11 +201,15 @@ impl Harness {
         self.0.stop.store(true, Ordering::SeqCst);
     }
 
+    pub(crate) fn override_port(&self) -> Option<u16> {
+        *self.0.port.lock().unwrap_or_else(|x| x.into_inner())
+    }
+
     fn port(&self) -> u16 {
         self.0.port.lock().unwrap_or_else(|x| x.into_inner()).or_else(port_from_status_file).unwrap_or(DEFAULT_PORT)
     }
 
-    fn key(&self) -> Result<String, EditorError> {
+    pub(crate) fn key(&self) -> Result<String, EditorError> {
         self.0.secrets.get(HARNESS_KEY).filter(|k| !k.is_empty()).ok_or_else(|| err("engine.harnessNoKey"))
     }
 

@@ -55,7 +55,7 @@
   {#if !harness.running && harness.status}
     <div class="down" data-testid="ai-no-harness">
       <h3>{t("ai.noHarness.title")}</h3>
-      <p>{words(harness.status.reason, "error.harness")}</p>
+      <p>{harness.headline.body ? t(harness.headline.body) : words(harness.status.reason, "error.harness")}</p>
       <p class="rest">{t("ai.noHarness.rest")}</p>
       <div class="acts">
         <Button size="sm" testid="ai-open-settings" onclick={() => { app.page = "settings"; app.settingsSection = "harness"; }}>{t("ai.noHarness.open")}</Button>

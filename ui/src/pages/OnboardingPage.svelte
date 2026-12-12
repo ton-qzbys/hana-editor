@@ -4,6 +4,7 @@
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import Segmented from "../hana-ui/atoms/Segmented.svelte";
   import ThemeGrid from "../organisms/ThemeGrid.svelte";
+  import HarnessLink from "../molecules/HarnessLink.svelte";
   import EmptyState from "../molecules/EmptyState.svelte";
   import { app } from "../lib/state.svelte";
   import { t, type MsgKey } from "../lib/i18n";
@@ -97,7 +98,12 @@
         options={[{ id: "th", label: t("settings.thai") }, { id: "en", label: t("settings.english") }]} onpick={pickLanguage} />
     {:else}
       <h2>{t("onboard.harness.title")}</h2>
-      <EmptyState testid="onboard-harness" title={app.harnessRunning ? t("settings.harness.running") : t("empty.noHarness.title")} body={app.harnessRunning ? t("onboard.harness.running") : t("onboard.harness.none")} />
+      {#if app.harnessRunning}
+        <EmptyState testid="onboard-harness" title={t("pair.allowed")} body={t("onboard.harness.running")} />
+      {:else}
+        <HarnessLink testid="onboard-harness" />
+        <p class="note">{t("onboard.harness.none")}</p>
+      {/if}
     {/if}
 
     <div class="foot">

@@ -81,6 +81,9 @@ pub const COMMANDS: &[&str] = &[
     "terminal_close",
     // L6
     "harness_status",
+    "harness_pair_request",
+    "harness_pair_cancel",
+    "harness_pair_state",
     "ai_chat_send",
     "ai_chat_cancel",
     "ai_complete",
@@ -115,6 +118,7 @@ pub const EVENTS: &[&str] = &[
     "test_result",
     "terminal",
     "harness_changes",
+    "harness_pair",
     "link_open",
     "ai_chat_chunk",
     "update_progress",
@@ -482,6 +486,21 @@ pub struct HarnessStatus {
     /// Harness's app version, from its `hello` event.
     pub version: Option<String>,
 }
+/// Pairing v1 (hana-ui `docs/integration.md` 4d): where the Editor's ask to Harness stands.
+/// `state`: `idle` | `waiting` (the user has not answered in Harness yet) | `allowed` (the key is saved) | `denied` | `expired` |
+/// `unreachable` (Harness did not answer) | `no_harness` (no `harness.json` with a port: Harness is not running or is off).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessPairing {
+    pub state: String,
+}
+impl HarnessPairing {
+    pub fn idle() -> Self {
+        HarnessPairing { state: "idle".into() }
+    }
+    pub fn of(state: &str) -> Self {
+        HarnessPairing { state: state.into() }
+    }
+}
 /// A Harness thread whose project folder or worktree holds the open folder (`threads_for_folder`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HarnessThread {
@@ -762,6 +781,9 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
             "L6",
             &[
                 "harness_status",
+                "harness_pair_request",
+                "harness_pair_cancel",
+                "harness_pair_state",
                 "ai_chat_send",
                 "ai_chat_cancel",
                 "ai_complete",
