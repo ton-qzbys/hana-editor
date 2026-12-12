@@ -23,9 +23,11 @@ export const hasHelper = (path: string): boolean => helperOf(path) !== null || i
 /** A words key the core sends, with an optional `:percent` tail (`engine.lsp.downloading:42`), in the chosen language. */
 export function detailText(detail: string | null | undefined): string {
   if (!detail) return "";
-  const [key, pct] = detail.split(":");
-  const words = t(key as MsgKey);
-  return pct ? `${words} ${pct}%` : words;
+  const [key, ...rest] = detail.split(":");
+  const arg = rest.join(":");
+  if (key === "engine.lsp.downloading") return arg ? `${t(key)} ${arg}%` : t(key);
+  // a failure names the hosts that failed (`engine.lsp.downloadFailed:hana-harness.cortexboxai.com,github.com`)
+  return arg ? t(key as MsgKey, { host: arg.split(",").join(", ") }) : t(key as MsgKey, { host: "" });
 }
 
 /** L3's state: what each language helper is doing and the problems they found. The core pushes `lsp_state`; problems are asked for. */

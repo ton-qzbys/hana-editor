@@ -285,7 +285,11 @@ fn first_java_question_downloads_in_the_background_then_a_blocked_download_can_b
         std::thread::sleep(Duration::from_millis(50));
     }
     let st = lsp.status().into_iter().find(|s| s.language == "java").unwrap();
-    assert_eq!((st.state.as_str(), st.detail.as_deref()), ("failed", Some("engine.lsp.downloadFailed")));
+    assert_eq!(
+        (st.state.as_str(), st.detail.as_deref()),
+        ("failed", Some("engine.lsp.downloadFailed:127.0.0.1")),
+        "the failed host is named"
+    );
     assert!(events.lock().unwrap().iter().any(|(n, v)| n == "lsp_state" && v["detail"] == "engine.lsp.downloading:0"));
 
     // the owner chooses a file: a wrong one is refused, a right one installs and Java starts
@@ -363,6 +367,37 @@ fn tar_gz_with(entries: &[(&str, u32)]) -> Vec<u8> {
         b.finish().unwrap();
     }
     out
+}
+
+#[test]
+fn the_helper_archives_come_from_our_mirror_first_and_the_original_source_is_the_fallback() {
+    let d = temp_dir("mirror");
+    let jdtls = tar_gz_with(&[("plugins/org.eclipse.equinox.launcher_1.jar", 0o644)]);
+    let jre = tar_gz_with(&[("jdk-25-jre/bin/java", 0o755), ("jdk-25-jre/bin/java.exe", 0o755)]);
+    let (js, rs) = (java::sha256_bytes(&jdtls), java::sha256_bytes(&jre));
+    // the mirror (flat `helpers-<file>` names) has the jdtls file but a WRONG runtime; the origin of the runtime is the fallback
+    let mirror = serve_files(vec![("/helpers-jdtls.tar.gz", jdtls), ("/helpers-jre.tar.gz", b"replaced".to_vec())]);
+    let origin = serve_files(vec![("/jre.tar.gz", jre)]);
+    let lsp = Lsp::new(d.join("settings.json"), Arc::new(|_, _| Ok(fake_client(Arc::default()))))
+        .manage_java(d.clone(), "http://127.0.0.1:1/jdtls.tar.gz", &js)
+        .with_runtime(&format!("{origin}/jre.tar.gz"), &rs)
+        .with_mirror(Some(&format!("{mirror}/")));
+    let f = d.join("A.java");
+    std::fs::write(&f, "class A {}").unwrap();
+    let p = f.to_string_lossy().to_string();
+    assert_eq!(lsp.hover(&p, 0, 0).unwrap_err(), EditorError::LanguageHelper("engine.lsp.downloading".into()));
+    for _ in 0..100 {
+        if java::installed(&d) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        java::installed(&d),
+        "jdtls came from the mirror (its own address is dead), the runtime from the origin after the mirror's wrong file"
+    );
+    lsp.stop_all();
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]

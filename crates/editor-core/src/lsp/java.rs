@@ -42,6 +42,32 @@ pub fn runtime_asset() -> Asset {
     }
 }
 
+/// The pinned runtime of every platform with its platform name, for the helper manifest and the site mirror.
+pub fn runtime_assets() -> Vec<(&'static str, Asset)> {
+    vec![
+        (
+            "windows",
+            jre!("OpenJDK25U-jre_x64_windows_hotspot_25.0.5_8.zip", "da78d54a2fcdbba1e92d5e3f07dd30236f96297891c4a21a781c3f38f5c0beae"),
+        ),
+        (
+            "linux",
+            jre!("OpenJDK25U-jre_x64_linux_hotspot_25.0.5_8.tar.gz", "6fac98f0c8202efc3135a9e9e42aa61963ec42d1c5cbb40caf231e7b14a24ef6"),
+        ),
+        (
+            "linux",
+            jre!(
+                "OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5_8.tar.gz",
+                "963931723891302ebb2687178532c3d793d71e2577cd058061c7efb396140a86"
+            ),
+        ),
+        ("mac", jre!("OpenJDK25U-jre_x64_mac_hotspot_25.0.5_8.tar.gz", "806902c796c670969b7b27df73b8f0fe0924a61bd65083aa53064115e49cab2d")),
+        (
+            "mac",
+            jre!("OpenJDK25U-jre_aarch64_mac_hotspot_25.0.5_8.tar.gz", "72ebd76b502c849e88dea39afae51baf5f82f2b5b1b6389c28ea707b20451bce"),
+        ),
+    ]
+}
+
 /// What an archive holds: the helper itself or a Java runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {

@@ -75,11 +75,9 @@ impl Core {
         let harness = Harness::new(secrets, data_dir.clone(), known.clone());
         let l7 = L7::new(data_dir.clone(), store);
         let l4 = L4::new(data_dir.clone());
-        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone())).manage_java(
-            data_dir.clone(),
-            crate::lsp::java::JDTLS_URL,
-            crate::lsp::java::JDTLS_SHA256,
-        );
+        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()))
+            .manage_java(data_dir.clone(), crate::lsp::java::JDTLS_URL, crate::lsp::java::JDTLS_SHA256)
+            .with_mirror(Some(crate::lsp::mirror::MIRROR_BASE));
         Core {
             data_dir,
             root: Mutex::new(None),

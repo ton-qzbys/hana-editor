@@ -62,3 +62,20 @@ Same fixture copy, fresh workspace, project Java 21 chip, first Spring completio
 
 (*the second "cold" run for 1.64 came right after a run that had started the daemon again, so it is warm.) The 10.8 s / 9.5 s of #35 was NOT the new helper or the private JRE: those runs had no Gradle daemon yet. A cold Gradle daemon adds ~4.5-5 s to the first completion whatever helper or JRE runs jdtls; JRE vs JDK and 1.64 vs 1.61 are the same within noise (JRE 25 has its default CDS archive, no launch flag change needed). A project Java 17 chip gave 9.5 s in the same cold state (and `JavaSE-17` in the project's `.classpath`). Disk: the runtime adds ~60 MB download and ~110 MB unpacked per version. Earlier milestones on system Java 21: 1.43.0 5.3 s / ~336 MB, 1.61.0 5.3 s / ~353 MB; 1.62 and 1.63 refuse to start on Java 21 (`osgi.ee JavaSE 25`).
 Command: `HANA_JDTLS_DATA=<data folder, empty = download both> HANA_JDTLS_ROOT=<project copy> HANA_JDTLS_PROJECT_JAVA=<JDK home> HANA_JDTLS_FILE=<…/SampleApplication.java> HANA_JDTLS_LINE=12 HANA_JDTLS_COL=26 HANA_JDTLS_EXPECT="run(" HANA_JDTLS_WAIT=100 cargo test -p editor-core real_jdtls -- --ignored --nocapture` (`HANA_JDTLS_ARCHIVES=<helper>,<runtime>` installs from files instead).
+
+## Site mirror first, original second (`lsp/mirror.rs`)
+- The company blocks GitHub for sure, other hosts maybe, but our site works. Every helper archive (jdtls, Temurin JRE, Node, the 35 npm tarballs) is tried at `https://hana-harness.cortexboxai.com/editor/helpers-<file>` first (flat name, one folder deep), then at its original address. The pinned hash (SHA-256, npm sha512 SRI) is the same either way, so the mirror is trusted only through the hash: a wrong file from the mirror falls through to the original.
+- A failed install says which hosts failed: detail `engine.lsp.downloadFailed:<host,host>` / `engine.lsp.hashMismatch:<host>` (`{host}` in both catalogs and `words.rs`). "Choose a zip" still works as before.
+- `hana-editor --helpers-manifest` prints the full pinned list as JSON (`what`, `platform`, `url`, `name`, `hashKind`, `hash`; 46 entries). `scripts/release.ps1` reads it (see release-update.md). Tests: `lsp/mirror.rs` (names, manifest size, mirror/original/hash fallback against local servers) and `lsp/tests.rs` (mirror serves jdtls, wrong JRE, original serves JRE).
+
+## Real sizes on Windows x64 (measured from the pinned files)
+| Helper | Download | On disk after unpack |
+|---|---|---|
+| Node 26.15.0 zip (private runtime, pruned to `node.exe`) | 41.2 MB | about 100 MB (`node.exe` 99.9 MB) |
+| Temurin JRE 25.0.5+8 zip | 58.6 MB | 188 MB |
+| jdtls 1.64.0 tar.gz | 50.6 MB | 62 MB |
+| Web bundle (35 npm tarballs: typescript-language-server, typescript, vscode-langservers-extracted + deps) | 18.8 MB | about 108 MB (122 MB by `du`) |
+| All together | about 169 MB | about 460 MB |
+- Windows `node.exe` (about 100 MB) is smaller than the Linux `node` (about 147 MB unpacked, as measured in the cloud), so the Linux numbers in the cloud runs overstate Windows. The Java chunk is only fetched when a Java file opens, the web chunk only when a TS/JS/HTML/CSS file opens.
+
+NOT tried (mirror): `release.ps1` helper step (not parsed or run in the cloud), nothing uploaded, so `editor/helpers-*` does not exist on the site yet and every start today falls through to the original source; real network where only our site is reachable.

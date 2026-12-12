@@ -12,10 +12,15 @@
 # can join without dropping Windows.
 # The change log is written by hand in release-notes\NEXT.md (plain sentences, never raw PR titles) and needs a line
 # "approved: YYYY-MM-DD" that is added only after the owner said OK. Without it nothing is uploaded.
+# Language-helper mirror: every pinned helper archive (jdtls, Temurin JRE, Node, 35 npm packages) must also sit on the site as
+# editor/helpers-<file> (flat, one folder deep), because the company network may block GitHub but not our site. The step asks the
+# built app for its list (hana-editor.exe --helpers-manifest), checks each name with a HEAD request, and for a missing one downloads
+# the original, checks the pinned hash, and uploads it. A dry run only lists what it would upload (nothing is downloaded or sent).
 # Uploading changes the shared VPS: only run without -DryRun after the owner said yes.
 param(
   [Parameter(Mandatory = $true)][string]$Version,
-  [switch]$DryRun
+  [switch]$DryRun,
+  [switch]$HelpersAllPlatforms   # also mirror the Linux and Mac helper archives (default: Windows + platform-independent ones)
 )
 # Cmdlets stop on error; native programs are judged by their exit code (they write progress to stderr).
 $ErrorActionPreference = 'Continue'
@@ -139,11 +144,36 @@ $stVersion = ($st | ConvertFrom-Json).version
 if ($stVersion -ne $Version) { Die "The app says it is version $stVersion but you are releasing $Version. Set the version in Cargo.toml, src-tauri/tauri.conf.json and ui/package.json first (the app text reads Cargo.toml), then run this again." }
 Say "selftest passed: $($st.Trim())"
 
+function Sync-Helpers([bool]$Upload) {
+  $list = (& (Join-Path $Root 'target/release/hana-editor.exe') --helpers-manifest | Out-String | ConvertFrom-Json)
+  $want = @($list | Where-Object { $HelpersAllPlatforms -or $_.platform -eq 'windows' -or $_.platform -eq 'all' })
+  Say "helper mirror: $($want.Count) pinned archives to check on $Url/editor/"
+  $missing = 0
+  foreach ($h in $want) {
+    $has = $false
+    try { $r = Invoke-WebRequest -Uri "$Url/editor/$($h.name)" -Method Head -UseBasicParsing; $has = ($r.StatusCode -eq 200) } catch { $has = $false }
+    if ($has) { continue }
+    $missing++
+    $hostName = ([Uri]$h.url).Host
+    if (-not $Upload) { Say "  would upload $($h.name)  (from $hostName)"; continue }
+    $tmp = Join-Path $Work $h.name
+    try { Invoke-WebRequest -Uri $h.url -OutFile $tmp -UseBasicParsing } catch { Die "could not download $($h.what) from $hostName ($($h.url)): $($_.Exception.Message)" }
+    if ($h.hashKind -eq 'sha256') { $got = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() }
+    else { $sha = [Security.Cryptography.SHA512]::Create(); $fs = [IO.File]::OpenRead($tmp); try { $got = [Convert]::ToBase64String($sha.ComputeHash($fs)) } finally { $fs.Dispose() } }
+    if ($got -ne $h.hash.ToLower() -and $got -ne $h.hash) { Remove-Item $tmp; Die "the file from $hostName for $($h.name) does not match its pinned checksum; nothing was uploaded." }
+    RemotePut $tmp "editor/$($h.name)"
+    Remove-Item $tmp
+    Say "  uploaded $($h.name)"
+  }
+  if ($missing -eq 0) { Say 'helper mirror: everything is already on the site.' }
+}
+
 $Setup = Join-Path $Work "HanaEditor-$Version-setup.exe"
 Copy-Item $Built.FullName $Setup
 $Size = (Get-Item $Setup).Length
 Say ("installer {0} ({1:N1} MB)" -f (Split-Path $Setup -Leaf), ($Size / 1e6))
-if ($DryRun) { Say "dry run: built and tested, uploaded nothing. Installer kept at $Setup"; exit 0 }
+if ($DryRun) { Sync-Helpers $false; Say "dry run: built and tested, uploaded nothing. Installer kept at $Setup"; exit 0 }
+Sync-Helpers $true
 
 # 6. upload the file first, then the feed (the page only lists a build once its file is there)
 $Rel = "editor/files/$Version/HanaEditor-$Version-setup.exe"
