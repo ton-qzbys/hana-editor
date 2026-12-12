@@ -23,7 +23,12 @@ async function boot() {
   await pageZoom.initApp("editor.zoom");
   const real = inTauri();
   // the mock is its own chunk: the real app never loads it
-  await app.init(real ? await createTauriApi() : (await import("./lib/mock")).createMockApi(), !real);
+  try {
+    await app.init(real ? await createTauriApi() : (await import("./lib/mock")).createMockApi(), !real);
+  } catch (e) {
+    // the window always draws: a start step that failed leaves the app on its empty state instead of a black window
+    console.error("start", e);
+  }
   mount(App, { target: document.getElementById("app")! });
 }
 void boot();
