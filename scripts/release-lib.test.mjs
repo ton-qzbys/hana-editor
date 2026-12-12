@@ -147,3 +147,17 @@ test("the command line used by both scripts", () => {
   assert.equal(v.cargo, v.tauri);
   assert.equal(v.tauri, v.ui);
 });
+
+test("npm helper pins are SRI strings: the script compares with the sha512- prefix", async () => {
+  const { createHash } = await import("node:crypto");
+  const body = Buffer.from("hello");
+  const pinned = "sha512-" + createHash("sha512").update(body).digest("base64"); // what the manifest holds (npm integrity)
+  const bare = createHash("sha512").update(body).digest("base64"); // what the script computed before the fix
+  assert.notEqual(bare, pinned);
+  const ps1 = readFileSync(join(import.meta.dirname, "release.ps1"), "utf8");
+  assert.match(ps1, /\$got = 'sha512-' \+ \[Convert\]::ToBase64String\(\$sha\.ComputeHash\(\$fs\)\)/);
+  // every pinned npm integrity in the Rust lock is in that same prefixed form
+  const lock = readFileSync(join(import.meta.dirname, "..", "crates/editor-core/src/lsp/web_lock.rs"), "utf8");
+  const all = [...lock.matchAll(/integrity: "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(all.length > 0 && all.every((i) => i.startsWith("sha512-")));
+});

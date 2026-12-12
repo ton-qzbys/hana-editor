@@ -121,7 +121,7 @@ if (-not $DryRun) {
 # Report a problem: the anti-noise key of this app (line "editor=<key>" in the owner's file, never in git, never printed) is compiled into the Rust side.
 $keysFile = if ($env:HANA_REPORT_KEYS_FILE) { $env:HANA_REPORT_KEYS_FILE } else { Join-Path $HOME 'hana-report-keys.txt' }
 $env:HANA_REPORT_KEY = ''
-if (Test-Path $keysFile) { foreach ($l in Get-Content $keysFile) { if ($l -match '^\s*editor\s*=\s*(\S+)\s*$') { $env:HANA_REPORT_KEY = $Matches[1] } } }
+if (Test-Path $keysFile) { foreach ($l in Get-Content $keysFile) { if ($l -match '^\s*(?:HANA_REPORT_KEY_)?editor\s*=\s*(\S+)\s*$') { $env:HANA_REPORT_KEY = $Matches[1] } } }
 if (-not $env:HANA_REPORT_KEY) { Say 'WARNING: no report key for editor in hana-report-keys.txt: Report a problem is OFF in this build.' } else { Say 'report key found (not shown): Report a problem is on.' }
 Say 'tauri build (signed for the in-app updater)...'
 # Windows PowerShell 5 strips the quotes of a JSON argument, so the version override goes in a file; run from the repo root so the CLI finds src-tauri.
@@ -164,7 +164,8 @@ function Sync-Helpers([bool]$Upload) {
     $tmp = Join-Path $Work $h.name
     try { Invoke-WebRequest -Uri $h.url -OutFile $tmp -UseBasicParsing } catch { Die "could not download $($h.what) from $hostName ($($h.url)): $($_.Exception.Message)" }
     if ($h.hashKind -eq 'sha256') { $got = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() }
-    else { $sha = [Security.Cryptography.SHA512]::Create(); $fs = [IO.File]::OpenRead($tmp); try { $got = [Convert]::ToBase64String($sha.ComputeHash($fs)) } finally { $fs.Dispose() } }
+    else { $sha = [Security.Cryptography.SHA512]::Create(); $fs = [IO.File]::OpenRead($tmp); try { $got = 'sha512-' + [Convert]::ToBase64String($sha.ComputeHash($fs)) } finally { $fs.Dispose() } }
+    # npm pins are SRI strings ("sha512-<base64>"): $got carries the same prefix. sha256 pins are lower-case hex.
     if ($got -ne $h.hash.ToLower() -and $got -ne $h.hash) { Remove-Item $tmp; Die "the file from $hostName for $($h.name) does not match its pinned checksum; nothing was uploaded." }
     RemotePut $tmp "editor/$($h.name)"
     Remove-Item $tmp
