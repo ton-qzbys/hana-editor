@@ -43,6 +43,7 @@ class Ai {
     const s = this.sessions.find((x) => x.id === c.session_id);
     const m = s?.messages[s.messages.length - 1];
     if (!s || !m || m.role !== "assistant") return;
+    if (c.reset) m.text = "";
     m.text += c.text;
     if (c.done) { m.done = true; m.error = c.error; s.busy = false; }
   }

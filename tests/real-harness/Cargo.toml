@@ -1,0 +1,18 @@
+# A tiny process that runs the REAL Harness apps API (hana-core in this process, MockProvider, loopback, test key) for the Editor's
+# client test (`crates/editor-core/tests/real_harness.rs`, ignored by default). Not a member of the workspace: it needs the
+# hana-harness repository next to this one (../hana-harness). hana-core and editor-core both vendor a different `hana-term`, so they
+# cannot live in one Cargo build; the test starts this binary instead.
+# Build: cd tests/real-harness && cargo build        Run the test: HANA_APPS_SERVER=$PWD/target/debug/real-harness cargo test -p editor-core --test real_harness -- --ignored
+[package]
+name = "real-harness"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+hana-core = { path = "../../../hana-harness/crates/hana-core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+tempfile = "3"
+serde_json = "1"
+
+[workspace]
