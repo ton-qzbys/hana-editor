@@ -42,7 +42,7 @@ test("Settings lists the four helpers with their state, in Thai and without clip
   await expect(page.getByTestId("helper-java")).toContainText("ทำงานอยู่");
   await expect(page.getByTestId("helper-html")).toContainText("ยังไม่ได้ติดตั้ง");
   await expect(page.getByTestId("helper-zip")).toHaveCount(0);
-  await expect(page.getByTestId("java-helper-version")).toContainText("1.43.0");
+  await expect(page.getByTestId("java-helper-version")).toContainText("1.61.0");
   await page.screenshot({ path: "e2e/screens/l3-helpers-1280-dark.png" });
 });
 

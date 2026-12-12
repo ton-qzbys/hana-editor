@@ -63,7 +63,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.lsp.hashDiffers", "This file is not the Java helper version Hana Editor expects. Install it anyway?"),
     ("engine.lsp.badArchive", "This file is not the Java helper (Eclipse JDT LS)"),
     ("engine.lsp.installFailed", "The Java helper could not be installed"),
-    ("engine.lsp.javaTooOld", "The Java helper needs Java 17 or newer, and none is installed"),
+    ("engine.lsp.javaTooOld", "The Java helper needs Java 21 or newer, and none is installed"),
     ("engine.alreadyRunning", "This service is already running"),
     ("engine.gradleStart", "Gradle could not be started"),
 ];

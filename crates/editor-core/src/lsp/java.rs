@@ -1,18 +1,18 @@
-//! The Java helper: Eclipse JDT LS, downloaded once into the data folder, run with a Java ≥ 17 (the project's own Java when it
-//! is new enough, else the lowest installed 17+), Lombok as a `-javaagent` when the project uses it, Gradle import with the
+//! The Java helper: Eclipse JDT LS, downloaded once into the data folder, run with a Java ≥ 21 (the project's own Java when it
+//! is new enough, else the lowest installed 21+), Lombok as a `-javaagent` when the project uses it, Gradle import with the
 //! project's Java for the build.
 use crate::jdk;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-/// One pinned milestone of Eclipse JDT LS (never "latest"). 1.43.0 is the LAST one that runs on Java 17 (1.44 to 1.5x need 21, 1.64 needs 25), and `MIN_JAVA` says 17: raise both together.
+/// One pinned milestone of Eclipse JDT LS (never "latest"). 1.61.0 is the NEWEST one that runs on Java 21 (found by real runs: 1.62 and 1.63 stop at start with `osgi.ee JavaSE 25`; 1.43 was the last for Java 17), and `MIN_JAVA` says 21: raise both together.
 /// The file and its SHA-256 (the `.sha256` file next to it on download.eclipse.org).
 /// Update both together, the Settings line (`settings.helpers.javaVersion` in the i18n catalogs) and `docs/areas/language-helpers.md`.
-pub const JDTLS_VERSION: &str = "1.43.0";
-pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.43.0/jdt-language-server-1.43.0-202412191447.tar.gz";
-pub const JDTLS_SHA256: &str = "e3a33ff888aaf1d998ec0b6e0f1ecb8eeac53eef88dde22204c3cd3379e5fb98";
-pub const MIN_JAVA: u32 = 17;
+pub const JDTLS_VERSION: &str = "1.61.0";
+pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz";
+pub const JDTLS_SHA256: &str = "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64";
+pub const MIN_JAVA: u32 = 21;
 
 pub fn install_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("jdtls")
@@ -104,7 +104,7 @@ pub fn install_archive(archive: &Path, dest: &Path) -> Result<(), &'static str> 
     std::fs::rename(&tmp, dest).map_err(|_| "engine.lsp.installFailed")
 }
 
-/// The Java that runs the helper: the project's Java when it is ≥ 17, else the lowest installed ≥ 17.
+/// The Java that runs the helper: the project's Java when it is ≥ 21, else the lowest installed ≥ 21.
 pub fn helper_java(data_dir: &Path, root: &Path, env: &jdk::Env) -> Option<PathBuf> {
     let jdks = jdk::discover(env);
     let saved: Option<String> = std::fs::read_to_string(data_dir.join("java-projects.json"))
@@ -121,7 +121,7 @@ pub fn helper_java(data_dir: &Path, root: &Path, env: &jdk::Env) -> Option<PathB
     jdk::pick_for(&jdks, MIN_JAVA).map(|j| PathBuf::from(&j.path))
 }
 
-/// The project's Java for Gradle itself (may be older than 17), if the user or the build files chose one.
+/// The project's Java for Gradle itself (may be older than 21), if the user or the build files chose one.
 pub fn project_java(data_dir: &Path, root: &Path, env: &jdk::Env) -> Option<String> {
     let saved: Option<String> = std::fs::read_to_string(data_dir.join("java-projects.json"))
         .ok()
