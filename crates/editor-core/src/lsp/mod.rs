@@ -53,6 +53,9 @@ pub struct Lsp {
     java_data: Option<PathBuf>,
     java_url: String,
     java_sha: String,
+    /// The private Java runtime next to it (pinned per platform).
+    runtime_url: String,
+    runtime_sha: String,
     inner: Arc<Mutex<Inner>>,
     idle_stop: Duration,
 }
@@ -73,6 +76,8 @@ impl Lsp {
             java_data: None,
             java_url: java::JDTLS_URL.into(),
             java_sha: java::JDTLS_SHA256.into(),
+            runtime_url: java::runtime_asset().url.into(),
+            runtime_sha: java::runtime_asset().sha256.into(),
             inner: Arc::default(),
             idle_stop: IDLE_STOP,
         }
@@ -86,10 +91,9 @@ impl Lsp {
                 if !java::installed(&data_dir) {
                     return Err("engine.lsp.javaMissing".into());
                 }
-                let home = java::helper_java(&data_dir, root, &env).ok_or("engine.lsp.javaTooOld")?;
                 let lombok = java::uses_lombok(root).then(|| java::lombok_jar(&java::gradle_home())).flatten();
-                let (exe, args) = java::launch(&data_dir, root, &home, lombok.as_deref()).ok_or("engine.lsp.javaMissing")?;
-                (exe, args, Some(java::init_options(java::project_java(&data_dir, root, &env).as_deref())))
+                let (exe, args) = java::launch(&data_dir, root, lombok.as_deref()).ok_or("engine.lsp.javaMissing")?;
+                (exe, args, Some(java::init_options(java::project_java(&data_dir, root, &env).as_ref())))
             } else {
                 let (p, a) = servers::command_for(helper, root).map_err(|k| k.to_string())?;
                 (p, a, None)
@@ -116,6 +120,13 @@ impl Lsp {
         self.java_data = Some(data_dir);
         self.java_url = url.into();
         self.java_sha = sha256.into();
+        self
+    }
+
+    /// The private runtime's own download address and SHA-256 (tests point it at a local server).
+    pub fn with_runtime(mut self, url: &str, sha256: &str) -> Lsp {
+        self.runtime_url = url.into();
+        self.runtime_sha = sha256.into();
         self
     }
 
@@ -189,21 +200,51 @@ impl Lsp {
             inner.failed.insert("java".into(), ("starting".into(), "engine.lsp.downloading:0".into()));
         }
         self.emit_state("java");
-        let (inner, events, url, sha) = (self.inner.clone(), self.events.clone(), self.java_url.clone(), self.java_sha.clone());
+        let (inner, events) = (self.inner.clone(), self.events.clone());
+        // what is still missing: (url, sha, is the helper); one progress over all of it
+        let mut parts: Vec<(String, String, bool)> = vec![];
+        if !java::jdtls_installed(&data) {
+            parts.push((self.java_url.clone(), self.java_sha.clone(), true));
+        }
+        if !java::runtime_installed(&data) {
+            parts.push((self.runtime_url.clone(), self.runtime_sha.clone(), false));
+        }
         std::thread::spawn(move || {
-            let archive = data.join("downloads").join("jdtls.tar.gz");
+            let n = parts.len() as u64;
             let last = Mutex::new(0u64);
-            let result = java::download_verified(&url, &archive, &sha, &|done, total| {
-                let pct = total.map(|t| done * 100 / t.max(1)).unwrap_or(0);
-                let mut l = last.lock().unwrap();
-                if pct >= *l + 5 {
-                    *l = pct;
-                    inner.lock().unwrap().failed.insert("java".into(), ("starting".into(), format!("engine.lsp.downloading:{pct}")));
-                    emit_state(&events, &inner, "java");
+            let mut result: Result<(), &'static str> = Ok(());
+            for (i, (url, sha, is_helper)) in parts.iter().enumerate() {
+                let name = if *is_helper {
+                    "jdtls.tar.gz"
+                } else if url.to_ascii_lowercase().ends_with(".zip") {
+                    "runtime.zip"
+                } else {
+                    "runtime.tar.gz"
+                };
+                let archive = data.join("downloads").join(name);
+                let step = i as u64;
+                result = java::download_verified(url, &archive, sha, &|done, total| {
+                    let part = total.map(|t| done * 100 / t.max(1)).unwrap_or(0);
+                    let pct = (step * 100 + part) / n;
+                    let mut l = last.lock().unwrap();
+                    if pct >= *l + 5 {
+                        *l = pct;
+                        inner.lock().unwrap().failed.insert("java".into(), ("starting".into(), format!("engine.lsp.downloading:{pct}")));
+                        emit_state(&events, &inner, "java");
+                    }
+                })
+                .and_then(|_| {
+                    if *is_helper {
+                        java::install_jdtls(&archive, &data, true)
+                    } else {
+                        java::install_runtime(&archive, &data, true)
+                    }
+                });
+                let _ = std::fs::remove_file(&archive);
+                if result.is_err() {
+                    break;
                 }
-            })
-            .and_then(|_| java::install_archive(&archive, &java::install_dir(&data)));
-            let _ = std::fs::remove_file(&archive);
+            }
             let mut g = inner.lock().unwrap();
             g.installing = false;
             match result {
@@ -220,16 +261,19 @@ impl Lsp {
         Err(EditorError::LanguageHelper("engine.lsp.downloading".into()))
     }
 
-    /// "Choose a zip": install the Java helper from an archive the user downloaded (company networks block the download).
-    /// A file whose hash differs from the pinned one is refused with `engine.lsp.hashDiffers` unless `accept_different` (the UI
-    /// warns first and asks again).
+    /// "Choose a zip": install a part of the Java helper from an archive the owner downloaded (company networks block the download).
+    /// Two archives make the helper: the helper itself (JDT LS) and the Java runtime that runs it; choose them one after the other,
+    /// the kind is read from inside the file. A file whose hash is not one of the two pinned ones is refused with
+    /// `engine.lsp.hashDiffers` unless `accept_different` (the UI warns first and asks again).
     pub fn install_java_from(&self, archive: &str, accept_different: bool) -> Result<(), EditorError> {
         let data = self.java_data.clone().ok_or_else(|| EditorError::LanguageHelper("engine.lsp.noHelper".into()))?;
-        let same = java::sha256_file(Path::new(archive)).is_ok_and(|h| h.eq_ignore_ascii_case(&self.java_sha));
-        if !same && !accept_different && Path::new(archive).is_file() {
+        let path = Path::new(archive);
+        let hash = java::sha256_file(path).ok();
+        let same = hash.as_ref().is_some_and(|h| h.eq_ignore_ascii_case(&self.java_sha) || h.eq_ignore_ascii_case(&self.runtime_sha));
+        if !same && !accept_different && path.is_file() {
             return Err(EditorError::LanguageHelper("engine.lsp.hashDiffers".into()));
         }
-        java::install_archive(Path::new(archive), &java::install_dir(&data)).map_err(|k| EditorError::LanguageHelper(k.into()))?;
+        java::install_any(path, &data, same).map_err(|k| EditorError::LanguageHelper(k.into()))?;
         self.inner.lock().unwrap().failed.remove("java");
         self.emit_state("java");
         Ok(())

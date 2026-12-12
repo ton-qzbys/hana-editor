@@ -1,18 +1,53 @@
-//! The Java helper: Eclipse JDT LS, downloaded once into the data folder, run with a Java ≥ 21 (the project's own Java when it
-//! is new enough, else the lowest installed 21+), Lombok as a `-javaagent` when the project uses it, Gradle import with the
-//! project's Java for the build.
+//! The Java helper: Eclipse JDT LS, downloaded once into the data folder, run by a PRIVATE Java runtime the Editor downloads next to
+//! it (Eclipse Temurin JRE 25, like vscode-java's embedded JRE), so the helper never depends on which Java is installed. The
+//! project's own Java (the L4 chip) is only the project runtime and Gradle's Java, passed in `initializationOptions`. Lombok is a
+//! `-javaagent` when the project uses it.
 use crate::jdk;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-/// One pinned milestone of Eclipse JDT LS (never "latest"). 1.61.0 is the NEWEST one that runs on Java 21 (found by real runs: 1.62 and 1.63 stop at start with `osgi.ee JavaSE 25`; 1.43 was the last for Java 17), and `MIN_JAVA` says 21: raise both together.
-/// The file and its SHA-256 (the `.sha256` file next to it on download.eclipse.org).
-/// Update both together, the Settings line (`settings.helpers.javaVersion` in the i18n catalogs) and `docs/areas/language-helpers.md`.
-pub const JDTLS_VERSION: &str = "1.61.0";
-pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.61.0/jdt-language-server-1.61.0-202609031315.tar.gz";
-pub const JDTLS_SHA256: &str = "338e7e73d61836651ba2453919a0d34fa763eb4e7c03342092309bffb8934c64";
-pub const MIN_JAVA: u32 = 21;
+/// One pinned milestone of Eclipse JDT LS (never "latest") and its SHA-256 (the `.sha256` file next to it on download.eclipse.org).
+/// 1.62 and newer need Java 25 to start, which the private runtime below is. Update the pins together with the Settings line
+/// (`settings.helpers.javaVersion` in the i18n catalogs) and `docs/areas/language-helpers.md`.
+pub const JDTLS_VERSION: &str = "1.64.0";
+pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz";
+pub const JDTLS_SHA256: &str = "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd";
+
+/// The private runtime: Eclipse Temurin JRE 25, one pinned build per platform from the Adoptium GitHub release, with the SHA-256
+/// Adoptium publishes in the `.sha256.txt` file beside each archive.
+pub const RUNTIME_VERSION: &str = "25.0.5+8";
+pub struct Asset {
+    pub url: &'static str,
+    pub sha256: &'static str,
+}
+macro_rules! jre {
+    ($file:literal, $sha:literal) => {
+        Asset { url: concat!("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5%2B8/", $file), sha256: $sha }
+    };
+}
+pub fn runtime_asset() -> Asset {
+    if cfg!(windows) {
+        jre!("OpenJDK25U-jre_x64_windows_hotspot_25.0.5_8.zip", "da78d54a2fcdbba1e92d5e3f07dd30236f96297891c4a21a781c3f38f5c0beae")
+    } else if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            jre!("OpenJDK25U-jre_aarch64_mac_hotspot_25.0.5_8.tar.gz", "72ebd76b502c849e88dea39afae51baf5f82f2b5b1b6389c28ea707b20451bce")
+        } else {
+            jre!("OpenJDK25U-jre_x64_mac_hotspot_25.0.5_8.tar.gz", "806902c796c670969b7b27df73b8f0fe0924a61bd65083aa53064115e49cab2d")
+        }
+    } else if cfg!(target_arch = "aarch64") {
+        jre!("OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5_8.tar.gz", "963931723891302ebb2687178532c3d793d71e2577cd058061c7efb396140a86")
+    } else {
+        jre!("OpenJDK25U-jre_x64_linux_hotspot_25.0.5_8.tar.gz", "6fac98f0c8202efc3135a9e9e42aa61963ec42d1c5cbb40caf231e7b14a24ef6")
+    }
+}
+
+/// What an archive holds: the helper itself or a Java runtime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Jdtls,
+    Runtime,
+}
 
 pub fn install_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("jdtls")
@@ -25,8 +60,47 @@ pub fn launcher_jar(dir: &Path) -> Option<PathBuf> {
     })
 }
 
+/// `<data>/jdtls-runtime/<version>/`; a runtime the owner chose by hand (another build) goes to `custom`.
+pub fn runtime_dir(data_dir: &Path, version: &str) -> PathBuf {
+    data_dir.join("jdtls-runtime").join(version.replace('+', "_"))
+}
+
+/// The `java` program inside an unpacked runtime (`bin/java`, or `Contents/Home/bin/java` on a Mac), searched a few levels down.
+pub fn find_java(dir: &Path) -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "java.exe" } else { "java" };
+    fn walk(d: &Path, exe: &str, depth: u32) -> Option<PathBuf> {
+        let direct = d.join("bin").join(exe);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if depth == 0 {
+            return None;
+        }
+        std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).find_map(|p| walk(&p, exe, depth - 1))
+    }
+    walk(dir, exe, 3)
+}
+
+/// The private runtime's `java`: the pinned build, else one the owner chose by hand.
+pub fn runtime_java(data_dir: &Path) -> Option<PathBuf> {
+    find_java(&runtime_dir(data_dir, RUNTIME_VERSION)).or_else(|| find_java(&runtime_dir(data_dir, "custom")))
+}
+
+/// The pinned helper (or one the owner chose by hand) is unpacked. An install from before this version has no marker and counts as
+/// missing, so the pinned one is downloaded over it; the old workspace folders stay and are harmless.
+pub fn jdtls_installed(data_dir: &Path) -> bool {
+    let dir = install_dir(data_dir);
+    launcher_jar(&dir).is_some()
+        && matches!(std::fs::read_to_string(dir.join(".hana-version")).as_deref().map(str::trim), Ok(v) if v == JDTLS_VERSION || v == "custom")
+}
+
+pub fn runtime_installed(data_dir: &Path) -> bool {
+    runtime_java(data_dir).is_some()
+}
+
+/// Both parts are there: the Java helper can start.
 pub fn installed(data_dir: &Path) -> bool {
-    launcher_jar(&install_dir(data_dir)).is_some()
+    jdtls_installed(data_dir) && runtime_installed(data_dir)
 }
 
 /// Download `url` to `dest`, telling `progress(done, total)` as it goes.
@@ -72,6 +146,13 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// SHA-256 of some bytes, lower-case hex (tests).
+#[cfg(test)]
+pub fn sha256_bytes(b: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
 /// Download and check the hash: a file with the wrong hash is deleted and answers `engine.lsp.hashMismatch`.
 pub fn download_verified(url: &str, dest: &Path, sha256: &str, progress: &dyn Fn(u64, Option<u64>)) -> Result<(), &'static str> {
     download(url, dest, progress).map_err(|_| "engine.lsp.downloadFailed")?;
@@ -84,50 +165,98 @@ pub fn download_verified(url: &str, dest: &Path, sha256: &str, progress: &dyn Fn
     }
 }
 
-/// Unpack a `.tar.gz` or `.zip` into `dest` (replacing what was there). The archive must hold `plugins/org.eclipse.equinox.launcher_*.jar`.
-pub fn install_archive(archive: &Path, dest: &Path) -> Result<(), &'static str> {
+/// The names inside an archive (`.zip` or `.tar.gz`), or None when it cannot be read.
+fn entry_names(archive: &Path) -> Option<Vec<String>> {
+    let file = std::fs::File::open(archive).ok()?;
+    if archive.to_string_lossy().to_ascii_lowercase().ends_with(".zip") {
+        let z = zip::ZipArchive::new(file).ok()?;
+        Some(z.file_names().map(String::from).collect())
+    } else {
+        let mut a = tar::Archive::new(flate2::read::GzDecoder::new(file));
+        let mut names = vec![];
+        for e in a.entries().ok()? {
+            names.push(e.ok()?.path().ok()?.to_string_lossy().replace('\\', "/"));
+        }
+        Some(names)
+    }
+}
+
+/// Is this the helper (`plugins/org.eclipse.equinox.launcher_*.jar`) or a Java runtime (`<folder>/bin/java`)? None = neither.
+pub fn archive_kind(archive: &Path) -> Option<Kind> {
+    let names = entry_names(archive)?;
+    if names.iter().any(|n| n.starts_with("plugins/org.eclipse.equinox.launcher_") && n.ends_with(".jar")) {
+        return Some(Kind::Jdtls);
+    }
+    // the Windows archive has `bin/java.exe`, the others `bin/java`; the check after unpacking is the real one
+    if names.iter().any(|n| n.ends_with("bin/java") || n.ends_with("bin/java.exe")) {
+        return Some(Kind::Runtime);
+    }
+    None
+}
+
+fn unpack(archive: &Path, tmp: &Path) -> Result<(), ()> {
+    let file = std::fs::File::open(archive).map_err(|_| ())?;
+    if archive.to_string_lossy().to_ascii_lowercase().ends_with(".zip") {
+        zip::ZipArchive::new(file).and_then(|mut z| z.extract(tmp)).map_err(|_| ())
+    } else {
+        tar::Archive::new(flate2::read::GzDecoder::new(file)).unpack(tmp).map_err(|_| ())
+    }
+}
+
+/// Unpack a `.tar.gz` or `.zip` into `dest` (replacing what was there). `kind` says what it must hold: the helper (`plugins/org.eclipse.equinox.launcher_*.jar`)
+/// or a Java runtime (a `bin/java` inside).
+pub fn install_archive_as(archive: &Path, dest: &Path, kind: Kind) -> Result<(), &'static str> {
     let tmp = dest.with_extension("new");
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|_| "engine.lsp.installFailed")?;
-    let name = archive.to_string_lossy().to_ascii_lowercase();
-    let file = std::fs::File::open(archive).map_err(|_| "engine.lsp.installFailed")?;
-    let unpacked = if name.ends_with(".zip") {
-        zip::ZipArchive::new(file).and_then(|mut z| z.extract(&tmp)).map_err(|_| ())
-    } else {
-        tar::Archive::new(flate2::read::GzDecoder::new(file)).unpack(&tmp).map_err(|_| ())
-    };
-    if unpacked.is_err() || launcher_jar(&tmp).is_none() {
+    let ok = unpack(archive, &tmp).is_ok()
+        && match kind {
+            Kind::Jdtls => launcher_jar(&tmp).is_some(),
+            Kind::Runtime => find_java(&tmp).is_some(),
+        };
+    if !ok {
         let _ = std::fs::remove_dir_all(&tmp);
         return Err("engine.lsp.badArchive");
     }
     let _ = std::fs::remove_dir_all(dest);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|_| "engine.lsp.installFailed")?;
+    }
     std::fs::rename(&tmp, dest).map_err(|_| "engine.lsp.installFailed")
 }
 
-/// The Java that runs the helper: the project's Java when it is ≥ 21, else the lowest installed ≥ 21.
-pub fn helper_java(data_dir: &Path, root: &Path, env: &jdk::Env) -> Option<PathBuf> {
-    let jdks = jdk::discover(env);
-    let saved: Option<String> = std::fs::read_to_string(data_dir.join("java-projects.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v[root.to_string_lossy().to_string()].as_str().map(String::from));
-    let wants = jdk::wanted_in(root).map(|(n, _)| n);
-    let overview = jdk::overview(jdks.clone(), wants, saved.as_deref(), None);
-    if let Some(p) = overview.project_java {
-        if jdks.iter().any(|j| j.path == p && jdk::major(&j.version).unwrap_or(0) >= MIN_JAVA) {
-            return Some(PathBuf::from(p));
-        }
-    }
-    jdk::pick_for(&jdks, MIN_JAVA).map(|j| PathBuf::from(&j.path))
+/// The helper from an archive; marks it as the pinned version (`pinned`) or as one the owner chose (`custom`).
+pub fn install_jdtls(archive: &Path, data_dir: &Path, pinned: bool) -> Result<(), &'static str> {
+    let dir = install_dir(data_dir);
+    install_archive_as(archive, &dir, Kind::Jdtls)?;
+    std::fs::write(dir.join(".hana-version"), if pinned { JDTLS_VERSION } else { "custom" }).map_err(|_| "engine.lsp.installFailed")
 }
 
-/// The project's Java for Gradle itself (may be older than 21), if the user or the build files chose one.
-pub fn project_java(data_dir: &Path, root: &Path, env: &jdk::Env) -> Option<String> {
+/// The private runtime from an archive, into the pinned folder (`pinned`) or `custom`.
+pub fn install_runtime(archive: &Path, data_dir: &Path, pinned: bool) -> Result<(), &'static str> {
+    install_archive_as(archive, &runtime_dir(data_dir, if pinned { RUNTIME_VERSION } else { "custom" }), Kind::Runtime)
+}
+
+/// Install either kind by looking inside the archive; a wrong file answers `engine.lsp.badArchive`.
+pub fn install_any(archive: &Path, data_dir: &Path, pinned: bool) -> Result<Kind, &'static str> {
+    match archive_kind(archive) {
+        Some(Kind::Jdtls) => install_jdtls(archive, data_dir, pinned).map(|_| Kind::Jdtls),
+        Some(Kind::Runtime) => install_runtime(archive, data_dir, pinned).map(|_| Kind::Runtime),
+        None => Err("engine.lsp.badArchive"),
+    }
+}
+
+/// The project's Java (the L4 chip: the user's saved choice, else what the build files ask for) as `(home, major)`, if there is one.
+/// It is the Java for Gradle and for the project's own compile settings, never the Java that runs the helper.
+pub fn project_java(data_dir: &Path, root: &Path, env: &jdk::Env) -> Option<(String, u32)> {
     let saved: Option<String> = std::fs::read_to_string(data_dir.join("java-projects.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .and_then(|v| v[root.to_string_lossy().to_string()].as_str().map(String::from));
-    jdk::overview(jdk::discover(env), jdk::wanted_in(root).map(|(n, _)| n), saved.as_deref(), None).project_java
+    let jdks = jdk::discover(env);
+    let home = jdk::overview(jdks.clone(), jdk::wanted_in(root).map(|(n, _)| n), saved.as_deref(), None).project_java?;
+    let major = jdks.iter().find(|j| j.path == home).and_then(|j| jdk::major(&j.version)).unwrap_or(0);
+    Some((home, major))
 }
 
 fn config_dir_name() -> &'static str {
@@ -188,7 +317,7 @@ pub fn uses_lombok(root: &Path) -> bool {
 }
 
 /// `(java program, arguments)` that start JDT LS for a project.
-pub fn launch(data_dir: &Path, root: &Path, java_home: &Path, lombok: Option<&Path>) -> Option<(PathBuf, Vec<String>)> {
+pub fn launch(data_dir: &Path, root: &Path, lombok: Option<&Path>) -> Option<(PathBuf, Vec<String>)> {
     let dir = install_dir(data_dir);
     let jar = launcher_jar(&dir)?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -222,22 +351,36 @@ pub fn launch(data_dir: &Path, root: &Path, java_home: &Path, lombok: Option<&Pa
         "-data".into(),
         workspace.to_string_lossy().into(),
     ]);
-    let exe = java_home.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" });
-    Some((exe, args))
+    Some((runtime_java(data_dir)?, args))
 }
 
-/// `initializationOptions` for `initialize`: Gradle import on, Lombok support on, Gradle runs with the project's Java.
-pub fn init_options(project_java: Option<&str>) -> Value {
-    let mut gradle = json!({"enabled": true});
-    if let Some(j) = project_java {
-        gradle["java"] = json!({"home": j});
+/// The name JDT LS gives a Java of this major version (`JavaSE-1.8`, `JavaSE-17`).
+pub fn runtime_name(major: u32) -> String {
+    if major <= 8 {
+        "JavaSE-1.8".into()
+    } else {
+        format!("JavaSE-{major}")
     }
-    json!({"settings": {"java": {
-        "import": {"gradle": gradle},
+}
+
+/// `initializationOptions` for `initialize`: Gradle import on, Lombok support on. The project's Java is both Gradle's Java and the
+/// project runtime (`java.configuration.runtimes`), so a Java 8, 11, 17 or 21 project compiles against its own libraries while the
+/// private runtime runs the helper.
+pub fn init_options(project_java: Option<&(String, u32)>) -> Value {
+    let mut gradle = json!({"enabled": true});
+    let mut java = json!({
         "jdt": {"ls": {"lombokSupport": {"enabled": true}}},
         "configuration": {"updateBuildConfiguration": "automatic"},
         "autobuild": {"enabled": true}
-    }}})
+    });
+    if let Some((home, major)) = project_java {
+        gradle["java"] = json!({"home": home});
+        if *major >= 8 {
+            java["configuration"]["runtimes"] = json!([{"name": runtime_name(*major), "path": home, "default": true}]);
+        }
+    }
+    java["import"] = json!({"gradle": gradle});
+    json!({"settings": {"java": java}})
 }
 
 #[cfg(test)]
@@ -269,8 +412,9 @@ mod tests {
         let d = temp("install");
         let tgz = d.join("a.tar.gz");
         make_tar_gz(&tgz);
-        install_archive(&tgz, &install_dir(&d)).unwrap();
-        assert!(installed(&d));
+        install_jdtls(&tgz, &d, true).unwrap();
+        assert!(jdtls_installed(&d));
+        assert_eq!(archive_kind(&tgz), Some(Kind::Jdtls));
 
         let d2 = temp("install2");
         let z = d2.join("a.zip");
@@ -278,12 +422,13 @@ mod tests {
         w.start_file("plugins/org.eclipse.equinox.launcher_9.jar", zip::write::SimpleFileOptions::default()).unwrap();
         w.write_all(b"jar").unwrap();
         w.finish().unwrap();
-        install_archive(&z, &install_dir(&d2)).unwrap();
-        assert!(installed(&d2));
+        install_any(&z, &d2, false).unwrap();
+        assert!(jdtls_installed(&d2), "a file the owner chose counts as installed");
 
         let bad = d2.join("bad.zip");
         std::fs::write(&bad, "nope").unwrap();
-        assert_eq!(install_archive(&bad, &d2.join("x")), Err("engine.lsp.badArchive"));
+        assert_eq!(install_any(&bad, &d2, false), Err("engine.lsp.badArchive"));
+        assert_eq!(install_archive_as(&bad, &d2.join("x"), Kind::Runtime), Err("engine.lsp.badArchive"));
         assert!(!d2.join("x").exists());
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&d2);
@@ -335,19 +480,55 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    fn make_runtime_tar_gz(path: &Path) {
+        let gz = flate2::write::GzEncoder::new(std::fs::File::create(path).unwrap(), flate2::Compression::fast());
+        let mut b = tar::Builder::new(gz);
+        let data = b"#!/bin/sh\n";
+        let mut h = tar::Header::new_gnu();
+        h.set_size(data.len() as u64);
+        h.set_mode(0o755);
+        h.set_cksum();
+        let name = if cfg!(windows) { "jdk-25.0.5+8-jre/bin/java.exe" } else { "jdk-25.0.5+8-jre/bin/java" };
+        b.append_data(&mut h, name, &data[..]).unwrap();
+        b.finish().unwrap();
+    }
+
     #[test]
-    fn launch_line_has_lombok_workspace_and_config() {
+    fn the_private_runtime_installs_next_to_the_helper_and_launches_it() {
         let d = temp("launch");
-        let tgz = d.join("a.tar.gz");
+        let (tgz, jre) = (d.join("a.tar.gz"), d.join("r.tar.gz"));
         make_tar_gz(&tgz);
-        install_archive(&tgz, &install_dir(&d)).unwrap();
-        let (exe, args) = launch(&d, Path::new("/p/svc"), Path::new("/jdk17"), Some(Path::new("/g/lombok.jar"))).unwrap();
-        assert!(exe.ends_with(if cfg!(windows) { "java.exe" } else { "java" }));
+        make_runtime_tar_gz(&jre);
+        assert_eq!(archive_kind(&jre), Some(Kind::Runtime));
+        install_any(&tgz, &d, true).unwrap();
+        assert!(!installed(&d), "the helper alone is not enough");
+        assert!(launch(&d, Path::new("/p/svc"), None).is_none(), "no runtime, no launch");
+        assert_eq!(install_any(&jre, &d, true), Ok(Kind::Runtime));
+        assert!(installed(&d));
+        assert!(runtime_java(&d).unwrap().starts_with(d.join("jdtls-runtime").join("25.0.5_8")));
+        let (exe, args) = launch(&d, Path::new("/p/svc"), Some(Path::new("/g/lombok.jar"))).unwrap();
+        assert_eq!(exe, runtime_java(&d).unwrap());
         assert!(args.contains(&"-javaagent:/g/lombok.jar".to_string()));
         assert!(args.iter().any(|a| a.contains("jdtls-workspaces")));
         assert!(args.iter().any(|a| a.contains("config_")));
-        assert!(launch(&temp("none"), Path::new("/p"), Path::new("/j"), None).is_none());
+        assert!(launch(&temp("none"), Path::new("/p"), None).is_none());
+        // an install from before the pin (no marker) counts as missing; the old workspaces stay
+        std::fs::remove_file(install_dir(&d).join(".hana-version")).unwrap();
+        assert!(!jdtls_installed(&d));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_project_java_is_passed_as_the_project_runtime_and_gradle_java() {
+        let none = init_options(None);
+        assert!(none["settings"]["java"]["configuration"].get("runtimes").is_none());
+        let o = init_options(Some(&("/jdk/17".into(), 17)));
+        assert_eq!(o["settings"]["java"]["configuration"]["runtimes"][0]["name"], "JavaSE-17");
+        assert_eq!(o["settings"]["java"]["configuration"]["runtimes"][0]["path"], "/jdk/17");
+        assert_eq!(o["settings"]["java"]["import"]["gradle"]["java"]["home"], "/jdk/17");
+        assert_eq!(runtime_name(8), "JavaSE-1.8");
+        assert_eq!(runtime_name(11), "JavaSE-11");
+        assert!(runtime_asset().url.contains("25.0.5") && runtime_asset().sha256.len() == 64);
     }
 
     #[test]
