@@ -19,6 +19,7 @@ pub mod lsp;
 pub mod mcp;
 pub mod mcp_log;
 pub mod mcp_tools;
+pub mod net;
 pub mod project;
 pub mod run;
 pub mod scrub;
