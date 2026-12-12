@@ -32,7 +32,8 @@
     "@fontsource/ibm-plex-sans-thai": "^5.1.0",
     "@fontsource/inter": "^5.1.0",
     "@fontsource/jetbrains-mono": "^5.2.5",
-    "@lezer/highlight": "^1.2.5"
+    "@lezer/highlight": "^1.2.5",
+    "html-to-image": "^1.11.13"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",

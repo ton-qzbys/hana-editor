@@ -118,6 +118,11 @@ if (-not $DryRun) {
   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [HanaAppsCred]::Read('hana-apps-updater/password')
   if (-not $env:TAURI_SIGNING_PRIVATE_KEY -or -not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { Die 'The updater signing key is not in Credential Manager (hana-apps-updater/private-key and /password). See hana-monitor docs\update-key.md.' }
 }
+# Report a problem: the anti-noise key of this app (line "editor=<key>" in the owner's file, never in git, never printed) is compiled into the Rust side.
+$keysFile = if ($env:HANA_REPORT_KEYS_FILE) { $env:HANA_REPORT_KEYS_FILE } else { Join-Path $HOME 'hana-report-keys.txt' }
+$env:HANA_REPORT_KEY = ''
+if (Test-Path $keysFile) { foreach ($l in Get-Content $keysFile) { if ($l -match '^\s*editor\s*=\s*(\S+)\s*$') { $env:HANA_REPORT_KEY = $Matches[1] } } }
+if (-not $env:HANA_REPORT_KEY) { Say 'WARNING: no report key for editor in hana-report-keys.txt: Report a problem is OFF in this build.' } else { Say 'report key found (not shown): Report a problem is on.' }
 Say 'tauri build (signed for the in-app updater)...'
 # Windows PowerShell 5 strips the quotes of a JSON argument, so the version override goes in a file; run from the repo root so the CLI finds src-tauri.
 $conf = Join-Path $Work 'tauri-version.json'

@@ -21,6 +21,7 @@ pub mod mcp_log;
 pub mod mcp_tools;
 pub mod net;
 pub mod project;
+pub mod report;
 pub mod run;
 pub mod scrub;
 pub mod search;

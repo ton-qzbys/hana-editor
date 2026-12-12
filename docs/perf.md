@@ -14,7 +14,7 @@ Run: `cargo test -p editor-core --release --test perf_report -- --ignored --noca
 | Core memory before opening a project / after open + index + searches | 5.9 MB / 9.9 MB | n/a |
 | `--selftest` of the debug shell (reads settings, no window): resident memory at start | about 45 MB | < 150 MB for the whole app |
 
-First-paint script (Playwright test `editor-core.spec.ts`): just under the 400 kB budget (measured 399 kB while writing the update chip; the chip, the first-run page, Settings, the AI chat, CodeMirror, the terminal and each language mode load on demand).
+First-paint script (Playwright test `editor-core.spec.ts`): budget 420 kB since Report a problem (2026-12-12: its flag, words and Ctrl K row came to about 418 kB; before it was 399 kB under a 400 kB budget; the dialog and its outbox load 4 s after the start; the chip, the first-run page, Settings, the AI chat, CodeMirror, the terminal and each language mode load on demand).
 
 ## NOT measured (needs the work PC, and ต้นอ่อน's OK to open windows there)
 - Cold open to a drawn window, keystroke to paint, memory of the real WebView2 window with and without a project: none of it can be measured without a window on Windows.
