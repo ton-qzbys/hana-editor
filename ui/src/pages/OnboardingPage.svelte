@@ -16,13 +16,24 @@
   const STEPS: { id: number; word: MsgKey }[] = [
     { id: 1, word: "onboard.step.from" }, { id: 2, word: "onboard.step.theme" }, { id: 3, word: "onboard.step.java" }, { id: 4, word: "onboard.step.harness" },
   ];
-  let step = $state(1);
-  let from = $state<From>("vscode");
+  // A new language reloads the window (hana-ui's rule), so the choices made so far wait in sessionStorage and come back here once.
+  const KEEP = "editor.onboarding";
+  type Ticks = { keys: boolean; font: boolean; tab: boolean; theme: boolean; recent: boolean };
+  type Kept = { step: number; from: From; tick: Ticks; theme: string };
+  let kept: Partial<Kept> = {};
+  try { kept = JSON.parse(sessionStorage.getItem(KEEP) ?? "{}"); sessionStorage.removeItem(KEEP); } catch { kept = {}; }
+  let step = $state(typeof kept.step === "number" && kept.step >= 1 && kept.step <= 4 ? kept.step : 1);
+  let from = $state<From>(kept.from === "intellij" || kept.from === "fresh" ? kept.from : "vscode");
   let found = $state<ImportResult | null>(null);
-  let tick = $state({ keys: true, font: true, tab: true, theme: true, recent: true });
-  let theme = $state(app.settings.editor_theme);
+  let tick = $state<Ticks>({ keys: true, font: true, tab: true, theme: true, recent: true, ...(kept.tick ?? {}) });
+  let theme = $state(kept.theme ?? app.settings.editor_theme);
+  const themeKept = kept.theme !== undefined;
+  function pickLanguage(id: string) {
+    try { sessionStorage.setItem(KEEP, JSON.stringify({ step, from, tick, theme } satisfies Kept)); } catch { /* the reload starts at step 1 */ }
+    void app.saveSettings({ language: id });
+  }
   let preview = $state<string | null>(null);
-  $effect(() => { void app.api.importVscode("vscode").then((r) => { found = r; if (r.editor_theme && tick.theme) theme = r.editor_theme; }).catch(() => (found = null)); });
+  $effect(() => { void app.api.importVscode("vscode").then((r) => { found = r; if (r.editor_theme && tick.theme && !themeKept) theme = r.editor_theme; }).catch(() => (found = null)); });
 
   const hasImport = $derived(from === "vscode" && !!found?.found);
   const nextWord = $derived(step < 4 ? t("onboard.next", { step: t(STEPS[step].word) }) : t("onboard.finish"));
@@ -83,7 +94,7 @@
       <h2>{t("onboard.java.title")}</h2>
       <p class="note">{t("onboard.java.body")}</p>
       <Segmented label={t("settings.language")} testid="onboard-language" value={app.settings.language}
-        options={[{ id: "th", label: t("settings.thai") }, { id: "en", label: t("settings.english") }]} onpick={(id) => app.saveSettings({ language: id })} />
+        options={[{ id: "th", label: t("settings.thai") }, { id: "en", label: t("settings.english") }]} onpick={pickLanguage} />
     {:else}
       <h2>{t("onboard.harness.title")}</h2>
       <EmptyState testid="onboard-harness" title={app.harnessRunning ? t("settings.harness.running") : t("empty.noHarness.title")} body={app.harnessRunning ? t("onboard.harness.running") : t("onboard.harness.none")} />

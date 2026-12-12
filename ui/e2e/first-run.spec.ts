@@ -191,3 +191,21 @@ test("empty states: no folder open, no JDK, Hana Harness not running", async ({ 
   await expect(page.getByTestId("setting-ai-completion")).toBeDisabled();
   await page.screenshot({ path: "e2e/screens/16-no-harness-1280-dark.png" });
 });
+
+test("first run: changing the language keeps the step and the choices made so far (en -> th -> en)", async ({ page }) => {
+  await page.goto("/?theme=dark&scene=first-run");
+  await page.click('[data-testid="from-intellij"]');
+  await page.click('[data-testid="onboard-next"]');
+  await page.click('[data-testid="theme-dracula"]');
+  await page.click('[data-testid="onboard-next"]');
+  const lang = page.getByTestId("onboard-language");
+  for (const label of ["English", "ไทย", "English"]) {
+    await Promise.all([page.waitForEvent("load"), lang.getByRole("radio", { name: label }).click()]);
+    await expect(page.getByTestId("onboard-language")).toBeVisible(); // still step 3, not back to "where you come from"
+    await expect(page.getByTestId("onboard-step-3")).toHaveAttribute("aria-current", "step");
+  }
+  await page.click('[data-testid="onboard-back"]');
+  await expect(page.getByTestId("theme-dracula")).toHaveAttribute("aria-checked", "true");
+  await page.click('[data-testid="onboard-back"]');
+  await expect(page.getByTestId("from-intellij")).toHaveAttribute("aria-checked", "true");
+});
