@@ -2,8 +2,20 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TH } from "../i18n/th";
 import { EN } from "../i18n/en";
+import { TOOLS_TH } from "../i18n/parts/tools.th";
+import { TOOLS_EN } from "../i18n/parts/tools.en";
 
 const names = (s: string) => [...new Set([...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]))].sort();
+
+describe("project tools catalogs (lazy, lane B6)", () => {
+  it("have the same keys and {names}, none repeated in the main catalogs", () => {
+    expect(Object.keys(TOOLS_EN).sort()).toEqual(Object.keys(TOOLS_TH).sort());
+    for (const k of Object.keys(TOOLS_TH) as (keyof typeof TOOLS_TH)[]) {
+      expect(names(TOOLS_EN[k]), k).toEqual(names(TOOLS_TH[k]));
+      expect(Object.keys(TH), k).not.toContain(k);
+    }
+  });
+});
 
 describe("catalogs", () => {
   it("have the same keys", () => expect(Object.keys(EN).sort()).toEqual(Object.keys(TH).sort()));

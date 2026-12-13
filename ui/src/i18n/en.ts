@@ -587,4 +587,8 @@ export const EN: Record<MsgKey, string> = {
   "terminal.helpFor": "Ask for help with the failed command in {name} (exit code {code})",
   "terminal.help": "Ask for help",
   "terminal.helpFailed": "Could not ask for help: {detail}",
+  "nav.tools": "Project tools",
+  "bottom.request": "Request",
+  "bottom.health": "Project health",
+  "run.taskStop": "Stop this task",
 };

@@ -153,6 +153,40 @@ fn pump<R: Read + Send + 'static>(r: R, state: Shared, sink: Sink, run_id: Strin
     })
 }
 
+/// The process for a spec: program, args, folder, project Java and profile env, its own process group (Unix) and no console window
+/// (Windows). Run, test and the Gradle task list all start their process through here.
+pub fn command_for(spec: &Spec) -> Command {
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(&spec.args).current_dir(&spec.cwd);
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    if !spec.profiles.is_empty() {
+        cmd.env("SPRING_PROFILES_ACTIVE", spec.profiles.join(","));
+    }
+    if let Some(j) = &spec.java_home {
+        cmd.env("JAVA_HOME", j);
+        let mut paths = vec![j.join("bin")];
+        if let Some(p) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&p));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("PATH", joined);
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console window on the user's screen
+    }
+    cmd
+}
+
 impl Runs {
     pub fn get(&self, run_id: &str) -> Option<Shared> {
         self.map.lock().unwrap().get(run_id).cloned()
@@ -172,34 +206,8 @@ impl Runs {
     }
 
     pub fn start(&self, sink: &Sink, spec: Spec) -> Result<String, EditorError> {
-        let mut cmd = Command::new(&spec.program);
-        cmd.args(&spec.args).current_dir(&spec.cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        for (k, v) in &spec.env {
-            cmd.env(k, v);
-        }
-        if !spec.profiles.is_empty() {
-            cmd.env("SPRING_PROFILES_ACTIVE", spec.profiles.join(","));
-        }
-        if let Some(j) = &spec.java_home {
-            cmd.env("JAVA_HOME", j);
-            let mut paths = vec![j.join("bin")];
-            if let Some(p) = std::env::var_os("PATH") {
-                paths.extend(std::env::split_paths(&p));
-            }
-            if let Ok(joined) = std::env::join_paths(paths) {
-                cmd.env("PATH", joined);
-            }
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console window on the user's screen
-        }
+        let mut cmd = command_for(&spec);
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(|e| EditorError::Java(format!("engine.gradleStart:{e}")))?;
         let spec_kind = spec.kind;
         let run_id = format!("run-{}", self.counter.fetch_add(1, Ordering::SeqCst) + 1);

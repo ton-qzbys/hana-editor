@@ -106,6 +106,13 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `install_update()` → `void`: Download, check the signature, install quietly and restart (shell; progress as `update_progress`).
 - `update_last_failure()` → `string | null`: The version whose quiet install did not take, once (shell).
 
+## B6
+- `list_endpoints()` → `Endpoint[]`: Spring endpoints read from the source of every service (method, path with the class path joined, file, line, handler), no Java helper needed.
+- `http_files()` → `HttpFile[]`: `.http` / `.rest` files of the folder with their requests.
+- `http_send(request)` → `HttpResponse`: send one request of a file or a draft; `{{variables}}` come from the file, then the chosen service profile; a missing variable answers `engine.httpVars:<names>`.
+- `gradle_tasks(serviceId, refresh)` → `GradleTask[]`: tasks of a service from Gradle, cached until a build file changes.
+- `run_gradle_task(serviceId, task)` → `RunInfo`: run one task; the output streams as `run_output` of a run named `task:<service>:<task>`.
+
 ## Events
 - `file_changed`: A file or folder changed on disk (watcher).
 - `index_progress`: File index or text search progress.

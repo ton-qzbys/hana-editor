@@ -416,6 +416,19 @@ impl Core {
                     .unwrap_or_default();
                 Ok(json!(self.l4.run_service(args["serviceId"].as_str().unwrap_or_default(), profiles)?))
             }
+            "list_endpoints" => Ok(json!(crate::endpoints::list(&self.l4.root()?))),
+            "http_files" => Ok(json!(crate::httpfile::find(&self.l4.root()?))),
+            "http_send" => {
+                let root = self.l4.root()?;
+                let req: contract::HttpSend = Self::arg(args, "request")?;
+                if let Some(p) = &req.path {
+                    self.with_project(|pr| pr.resolve(p).map(|_| ()))?;
+                }
+                let service = req.service_id.as_deref().and_then(|id| crate::services::discover(&root).into_iter().find(|s| s.id == id));
+                Ok(json!(crate::httpfile::send(&root, service.as_ref(), &req)?))
+            }
+            "gradle_tasks" => Ok(json!(self.l4.gradle_tasks(arg_str(args, "serviceId")?, args["refresh"].as_bool().unwrap_or(false))?)),
+            "run_gradle_task" => Ok(json!(self.l4.run_gradle_task(arg_str(args, "serviceId")?, arg_str(args, "task")?)?)),
             "stop_service" => self.l4.runs.stop(args["runId"].as_str().unwrap_or_default()).map(|_| Value::Null),
             "run_tests" => {
                 let r = &args["request"];
@@ -537,6 +550,7 @@ mod tests {
                 && contract::lane_of(c) != Some("L6")
                 && contract::lane_of(c) != Some("L1")
                 && contract::lane_of(c) != Some("L5")
+                && contract::lane_of(c) != Some("B6")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }
