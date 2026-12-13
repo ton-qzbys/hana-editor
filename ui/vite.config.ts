@@ -10,6 +10,6 @@ export default defineConfig({
   define: { __EDITOR_VERSION__: JSON.stringify(version) },
   clearScreen: false,
   server: { port: 5185, strictPort: true },
-  build: { target: "es2022", sourcemap: false },
+  build: { target: "es2022", sourcemap: false, rollupOptions: { output: { manualChunks: (id) => (id.includes("/src/lib/mock/") ? "mock" : undefined) } } },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 });

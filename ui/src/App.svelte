@@ -39,12 +39,14 @@
   import { edits } from "./lib/harnessEdits.svelte";
   import { openLinks } from "./lib/openLinks";
   import { layout } from "./lib/layout";
-  import { workbenchStyle, isThemedWorkbench } from "./lib/editorThemes";
+  import { workbenchStyle, isThemedWorkbench, loadThemes, needsThemes } from "./lib/editorThemes";
   import { ellipsize } from "./lib/ellipsize";
   import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
+  /** A named theme's palettes are a lazy part: they come in when the saved theme needs them (the first paint carries only Hana Dark / Light). */
+  $effect(() => { if (needsThemes(app.settings.editor_theme)) void loadThemes(); });
   $effect(() => startPublishingState());
   /** Lane L6: Hana Harness status (every 30 s while visible) and the answers of the AI chat. */
   $effect(() => harness.start());

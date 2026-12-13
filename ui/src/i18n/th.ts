@@ -130,7 +130,7 @@ export const TH = {
   "report.factErrors": "ข้อผิดพลาดล่าสุดที่เห็นบนหน้าจอ",
   "palette.report": "แจ้งปัญหา",
   "search.tip": "ค้นหาทุกอย่าง",
-  "status.branch": "สาขา {name}",
+  "status.branch": "{name}",
   "status.java": "Java {version}",
   "status.javaTip": "Java ที่โปรเจกต์นี้ใช้",
   "java.title": "Java ของโปรเจกต์",
