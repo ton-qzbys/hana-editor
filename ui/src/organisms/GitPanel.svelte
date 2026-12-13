@@ -73,6 +73,8 @@
 <style>
   .git { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-3) var(--space-4); min-height: 0; }
   .row { display: flex; align-items: center; gap: var(--space-2); }
+  .row > :global(:first-child) { min-width: 0; }
+  .row > :global(button) { flex: none; }
   .box { display: flex; flex-direction: column; gap: var(--space-2); }
   h3 { margin: var(--space-2) var(--space-1) 0; font-size: var(--fs-13); font-weight: var(--fw-medium); color: var(--c-text-muted); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

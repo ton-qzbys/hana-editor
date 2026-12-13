@@ -40,12 +40,21 @@
   import { edits } from "./lib/harnessEdits.svelte";
   import { openLinks } from "./lib/openLinks";
   import { layout } from "./lib/layout";
+  import { chatWidth } from "./lib/chatWidth.svelte";
   import { workbenchStyle, isThemedWorkbench, loadThemes, needsThemes } from "./lib/editorThemes";
   import { ellipsize } from "./lib/ellipsize";
   import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
+  /** Opening the side panel (AI chat, Harness edits) in a window too narrow for sidebar + code + panel folds the sidebar, so the code keeps room to read (Ctrl B brings it back). */
+  $effect(() => {
+    if (!app.rightOpen) return;
+    untrack(() => {
+      const room = layout.width - 48 - chatWidth.width - (layout.collapsed ? 0 : layout.sideWidth);
+      if (!layout.collapsed && room < 440) layout.sidebarPref = true;
+    });
+  });
   /** A named theme's palettes are a lazy part: they come in when the saved theme needs them (the first paint carries only Hana Dark / Light). */
   $effect(() => { if (needsThemes(app.settings.editor_theme)) void loadThemes(); });
   $effect(() => startPublishingState());

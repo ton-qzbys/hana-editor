@@ -22,5 +22,6 @@
 <style>
   .banner { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-4); background: var(--c-surface-sunken); border-bottom: var(--border-w) solid var(--c-border); color: var(--c-text); font-size: var(--fs-13); line-height: var(--lh-ui); }
   .banner :global(button) { flex: none; }
-  .msg { flex: 1 1 14rem; min-width: 0; }
+  .msg { flex: 1 1 14rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .banner :global(button) { white-space: nowrap; }
 </style>

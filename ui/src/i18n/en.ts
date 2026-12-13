@@ -379,7 +379,7 @@ export const EN: Record<MainKey, string> = {
   "settings.editor.organizeOnSave": "Organize imports on save",
   "settings.editor.organizeOnSaveHelp": "Removes unused imports and sorts the rest when the language helper is ready; otherwise the file is saved as it is",
   "settings.editor.formatOnSaveHelp": "Uses the file's language helper; if it is not ready the file is saved as it is",
-  "settings.theme.help": "A theme colours only the code area; the rest of the app keeps Hana's colours",
+  "settings.theme.help": "A theme colours the whole workspace: code, file list, tabs, bottom panel and status bar. Dialogs and buttons keep Hana's colours",
   "settings.theme.sample": "Code sample",
   "settings.theme.dark": "Dark themes",
   "settings.theme.light": "Light themes",

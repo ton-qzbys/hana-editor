@@ -312,3 +312,15 @@ test("the selection float sits beside the end of the row and covers no text", as
   });
   expect(r).toEqual([]);
 });
+
+test("at 1024 wide the chat folds the sidebar so the code keeps room, and the Harness bar stays one line", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await openController(page);
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  await page.click('[data-testid="rail-ai"]');
+  await expect(page.getByTestId("sidebar")).toBeHidden();
+  const code = await page.locator(".cm-editor").boundingBox();
+  expect(code!.width).toBeGreaterThan(440);
+  const bar = await page.getByTestId("harness-banner").boundingBox();
+  expect(bar!.height).toBeLessThan(60);
+});
