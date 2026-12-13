@@ -141,6 +141,21 @@
   const chipTip = (r: GraphRef) => t(`git.g.chip.${r.kind}` as MsgKey, { name: r.name });
   const fileTone = (s: string) => (s === "A" ? "add" : s === "D" ? "del" : "mod");
   const conflictOp = $derived(graph.op);
+  /** Narrow window: Rebase, Stash and Cherry-pick move into one "More" menu (the same actions, the same reasons when greyed). */
+  const cherryWhy = $derived(noCommit || (headRow?.id === graph.selected ? t("git.g.why.isHead") : (graph.commit?.parents.length ?? 0) > 1 ? t("git.g.why.isMerge") : ""));
+  const moreOptions = $derived([
+    { value: "rebase", label: t("git.g.rebase"), reason: graph.busy ? t("git.g.busy") : undefined },
+    { value: "stash", label: `${t("git.g.stash")}${graph.stashes.length ? ` ${graph.stashes.length}` : ""}`, reason: graph.busy ? t("git.g.busy") : undefined },
+    { value: "cherry", label: t("git.g.cherry"), reason: graph.busy ? t("git.g.busy") : cherryWhy || undefined },
+  ]);
+  /** The menu keeps nothing chosen, so the same row works again next time. */
+  let moreValue = $state("");
+  function moreDo(v: string) {
+    moreValue = "";
+    if (v === "rebase") graph.dialog = { kind: "merge", source: "", target: git.branch, how: "rebase" };
+    else if (v === "stash") graph.dialog = { kind: "stash" };
+    else if (v === "cherry" && graph.commit) graph.cherryPick(graph.commit.id, graph.commit.short);
+  }
 </script>
 
 <section class="graph" aria-label={t("git.g.tab")} data-testid="git-graph">
@@ -148,18 +163,21 @@
     <div class="center"><EmptyState title={t("git.noRepo")} body={t("git.g.noRepoBody")} /></div>
   {:else}
     <div class="bar" role="toolbar" aria-label={t("git.g.toolbar")}>
-      <Button size="sm" icon="refresh" disabled={!!graph.busy} onclick={() => graph.fetch()} testid="graph-fetch" label={t("git.g.fetchTip")}>{t("git.g.fetch")}</Button>
-      <Button size="sm" disabled={!!graph.busy} onclick={() => graph.pull()} testid="graph-pull" label={t("git.g.pullTip")}>{t("git.pull")}{git.status?.behind ? ` ↓${git.status.behind}` : ""}</Button>
+      <Button size="sm" icon="refresh" disabled={!!graph.busy} onclick={() => graph.fetch()} testid="graph-fetch" label={t("git.g.fetchTip")}><span class="lab">{t("git.g.fetch")}</span></Button>
+      <Button size="sm" disabled={!!graph.busy} onclick={() => graph.pull()} testid="graph-pull" label={t("git.g.pullTip")}><span class="ic"><Icon name="arrow-down" size="sm" /></span><span class="lab">{t("git.pull")}{git.status?.behind ? ` ↓${git.status.behind}` : ""}</span>{#if git.status?.behind}<span class="num">{git.status.behind}</span>{/if}</Button>
       <Dropdown value={graph.pullMode} options={pullOptions} label={t("git.g.pullHow")} onchange={(m) => graph.setPullMode(m as "ff" | "merge" | "rebase")} wide testid="graph-pull-mode" />
-      <Button size="sm" disabled={!!graph.busy} onclick={() => graph.push()} testid="graph-push" label={t("git.g.pushTip")}>{t("git.push", { n: git.status?.ahead ?? 0 })}{git.status?.ahead ? " ↑" : ""}</Button>
+      <Button size="sm" disabled={!!graph.busy} onclick={() => graph.push()} testid="graph-push" label={t("git.g.pushTip")}><span class="ic"><Icon name="arrow-up" size="sm" /></span><span class="lab">{t("git.push", { n: git.status?.ahead ?? 0 })}{git.status?.ahead ? " ↑" : ""}</span>{#if git.status?.ahead}<span class="num">{git.status.ahead}</span>{/if}</Button>
       <i class="sep" aria-hidden="true"></i>
-      <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "branch", from: graph.selected ?? "", fromLabel: graph.commit?.short ?? "HEAD" })} testid="graph-branch" label={t("git.g.branchTip")}>{t("git.g.branch")}</Button>
-      <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "merge", source: "", target: git.branch, how: "merge" })} testid="graph-merge" label={t("git.g.mergeTip")}>{t("git.g.merge")}</Button>
+      <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "branch", from: graph.selected ?? "", fromLabel: graph.commit?.short ?? "HEAD" })} testid="graph-branch" label={t("git.g.branchTip")}><span class="ic"><Icon name="branch" size="sm" /></span><span class="lab">{t("git.g.branch")}</span></Button>
+      <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "merge", source: "", target: git.branch, how: "merge" })} testid="graph-merge" label={t("git.g.mergeTip")}><span class="ic"><Icon name="route" size="sm" /></span><span class="lab">{t("git.g.merge")}</span></Button>
+      <span class="extra">
       <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "merge", source: "", target: git.branch, how: "rebase" })} testid="graph-rebase" label={t("git.g.rebaseTip")}>{t("git.g.rebase")}</Button>
       <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "stash" })} testid="graph-stash" label={t("git.g.stashTip")}>{t("git.g.stash")}{graph.stashes.length ? ` ${graph.stashes.length}` : ""}</Button>
       <Button size="sm" disabled={!!graph.busy || !!noCommit || headRow?.id === graph.selected || (graph.commit?.parents.length ?? 0) > 1} disabledReason={noCommit || (headRow?.id === graph.selected ? t("git.g.why.isHead") : (graph.commit?.parents.length ?? 0) > 1 ? t("git.g.why.isMerge") : "")} quietReason onclick={() => graph.commit && graph.cherryPick(graph.commit.id, graph.commit.short)} testid="graph-cherry" label={t("git.g.cherryTip")}>{t("git.g.cherry")}</Button>
+      </span>
+      <span class="more"><Dropdown bind:value={moreValue} options={moreOptions} label={t("git.g.more")} placeholder={t("git.g.more")} onchange={moreDo} testid="graph-more" /></span>
       <span class="grow"></span>
-      <span class="hint">{t("git.g.dragHint")}</span>
+      <span class="hint" use:tip={t("git.g.dragHint")}>{t("git.g.dragHint")}</span>
       <Dropdown value={graph.filter.branch} options={branchOptions} label={t("git.g.filterBranch")} onchange={(b) => graph.setFilter({ branch: b })} search={t("git.branchSearch")} wide testid="graph-filter-branch" />
       <span class="count" aria-live="polite" data-testid="graph-count">{t("git.g.count", { n: graph.page?.commits.length ?? 0 })}{graph.page?.more ? "+" : ""}</span>
     </div>
@@ -256,12 +274,29 @@
 </section>
 
 <style>
-  .graph { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--c-bg); }
+  .graph { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--c-bg); container-type: inline-size; }
   .center { padding: var(--space-8); }
-  .bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--c-border); }
+  .bar { flex: none; display: flex; align-items: center; flex-wrap: nowrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--c-border); }
   .sep { width: var(--border-w); align-self: stretch; margin: 0 var(--space-1); background: var(--c-border); }
   .grow { flex: 1; }
-  .hint { color: var(--c-text-muted); font-size: var(--fs-12); }
+  .hint { color: var(--c-text-muted); font-size: var(--fs-12); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar > :global(*) { flex: none; }
+  .bar > .hint, .bar > .grow { flex: 0 1 auto; }
+  .bar > .grow { flex: 1 1 0; min-width: 0; }
+  .extra { display: contents; }
+  .more, .ic, .num { display: none; }
+  /* One row at every width: wide = words; medium = Rebase, Stash, Cherry-pick go into "More"; narrow = icons only (the tip says the full name). */
+  @container (max-width: 60rem) {
+    .extra { display: none; }
+    .more { display: block; }
+    .hint { display: none; }
+  }
+  @container (max-width: 45rem) {
+    .ic, .num { display: inline-flex; }
+    .bar { gap: var(--space-1); padding-left: var(--space-2); padding-right: var(--space-2); }
+    .lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .count { display: none; }
+  }
   .count { color: var(--c-text-muted); font-size: var(--fs-13); white-space: nowrap; }
   .filters { flex: none; display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: var(--border-w) solid var(--c-border); }
   .f { flex: 1; min-width: 0; }

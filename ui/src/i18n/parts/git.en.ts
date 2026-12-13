@@ -23,6 +23,8 @@ export const GIT_EN = {
   "git.g.stash": "Stash",
   "git.g.stashTip": "Put the unfinished changes aside, or bring them back",
   "git.g.cherry": "Cherry-pick",
+  "git.g.more": "More",
+  "git.g.busy": "Another action is running, wait a moment",
   "git.g.cherryTip": "Copy the selected commit onto this branch",
   "git.g.filterBranch": "Which branches to show",
   "git.g.allBranches": "All branches",
