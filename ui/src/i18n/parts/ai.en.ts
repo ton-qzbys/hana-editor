@@ -47,7 +47,7 @@ export const AI_EN = {
   "ai.new": "New chat",
   "ai.sessions": "Open chats",
   "ai.sessionClose": "Close chat {name}",
-  "ai.sessionUntitled": "New chat",
+  "ai.sessionUntitled": "Untitled chat",
   "ai.empty": "Ask about your code. The open file goes with the question; press Ctrl L to add the selected text.",
   "ai.placeholder": "Ask about this code…",
   "ai.box": "Question for the AI",

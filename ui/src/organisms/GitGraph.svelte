@@ -190,7 +190,7 @@
     <div class="body">
       <div class="left">
         <div class="head" aria-hidden="true" style="--lane-box: {laneBox}px">
-          <span>{t("git.g.col.graph")}</span><span>{t("git.g.col.message")}</span><span>{t("git.g.col.author")}</span><span>{t("git.g.col.time")}</span><span>{t("git.g.col.hash")}</span>
+          <span>{t("git.g.col.graph")}</span><span>{t("git.g.col.message")}</span><span class="author">{t("git.g.col.author")}</span><span>{t("git.g.col.time")}</span><span class="hash">{t("git.g.col.hash")}</span>
         </div>
         {#if graph.page && !graph.page.commits.length && !graph.loading}
           <p class="none" data-testid="graph-empty">{graph.filter.author || graph.filter.text || graph.filter.branch ? t("git.g.noMatch") : t("git.g.noCommits")}</p>
@@ -268,8 +268,8 @@
   .banner { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-size: var(--fs-13); line-height: var(--lh-ui); background: var(--c-surface-sunken); border-bottom: var(--border-w) solid var(--c-border); }
   .banner.warn { color: var(--c-warning-text); }
   .banner.bad { color: var(--c-danger); overflow-wrap: anywhere; }
-  .body { flex: 1; min-height: 0; display: flex; }
-  .left { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .body { flex: 1; min-height: 0; display: flex; container-type: inline-size; }
+  .left { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
   .head, .row { display: grid; grid-template-columns: var(--lane-box) minmax(0, 1fr) var(--w-graph-author) var(--w-graph-time) var(--w-graph-hash); align-items: center; column-gap: var(--space-3); padding-right: var(--space-4); }
   .head { flex: none; padding-left: var(--space-3); height: var(--h-control); color: var(--c-text-muted); font-size: var(--fs-12); border-bottom: var(--border-w) solid var(--c-border); }
   .list { flex: 1; min-height: 0; overflow: auto; outline: none; }
@@ -280,16 +280,25 @@
   .row.on { background: var(--c-surface-sunken); box-shadow: var(--ring-graph-row); }
   .lanes { display: block; }
   .msg { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
-  .sum { flex: 1 1 6em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ref { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: var(--border-w) solid var(--chip); border-radius: var(--radius-sm); color: var(--c-text); font-size: var(--fs-12); line-height: var(--lh-ui); max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sum { flex: 1 1 10em; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ref { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: var(--border-w) solid var(--chip); border-radius: var(--radius-sm); color: var(--c-text); font-size: var(--fs-12); line-height: var(--lh-ui); max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ref.drop { outline: var(--border-w-focus) solid var(--c-accent); outline-offset: var(--border-w); }
   .ref[draggable="true"] { cursor: grab; }
   .ref.remote { border-style: dashed; color: var(--c-text-muted); border-color: var(--c-border-strong); }
   .ref.cur { background: color-mix(in srgb, var(--chip) 30%, var(--c-bg)); font-weight: var(--fw-medium); }
   .author, .time, .hash { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-muted); font-size: var(--fs-13); }
   .hash { font-family: var(--font-mono); }
+  /* The message is what the list is for: when the list is narrow (sidebar + detail beside it) the hash, then the author, give way. Both stay in the detail. */
+  @container (max-width: 60rem) {
+    .head, .row { grid-template-columns: var(--lane-box) minmax(0, 1fr) var(--w-graph-author) var(--w-graph-time); }
+    .hash { display: none; }
+  }
+  @container (max-width: 45rem) {
+    .head, .row { grid-template-columns: var(--lane-box) minmax(0, 1fr) var(--w-graph-time); }
+    .author { display: none; }
+  }
   .none { margin: 0; padding: var(--space-5); color: var(--c-text-muted); font-size: var(--fs-14); }
-  .detail { flex: none; width: var(--w-graph-detail); min-width: 0; display: flex; flex-direction: column; border-left: var(--border-w) solid var(--c-border); overflow: auto; }
+  .detail { flex: none; width: min(var(--w-graph-detail), 36cqw); min-width: 0; display: flex; flex-direction: column; border-left: var(--border-w) solid var(--c-border); overflow: auto; }
   .detail h2 { margin: 0; padding: var(--space-4) var(--space-4) var(--space-1); font-size: var(--fs-16); font-weight: var(--fw-medium); line-height: var(--lh-ui); overflow-wrap: anywhere; }
   .meta { margin: 0; padding: 0 var(--space-4) var(--space-3); color: var(--c-text-muted); font-size: var(--fs-13); }
   .meta code { font-family: var(--font-mono); }

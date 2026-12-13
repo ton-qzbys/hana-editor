@@ -17,3 +17,8 @@ The window of Hana Editor on hana-ui: custom title bar (logo tile with the Edito
 - A real window on Windows or the Mac; WebView2 typing latency; the real window state plugin.
 - No command palette, search box in the title bar, split view, themes, keymaps, completion or ghost text yet (lanes L1, L2, L3, L6, L8). The title bar has no search box until L2.
 - 1024 px width not drawn or checked; the main bundle is ~790 kB (all CodeMirror languages): lane L1 loads languages on demand.
+
+## UX review before 0.1.3 (2026-12-14)
+- Opening the right panel (AI chat) in a window where sidebar + chat would leave the code under 440 px folds the sidebar (`App.svelte`, Ctrl B brings it back). The Harness bar stays one line (message cut with an ellipsis, full text in the tooltip; the buttons wrap under it only when the code column is very narrow).
+- Git graph: the message column is what the list is for. The hash column, then the author column, hide by container width (60rem / 45rem); the detail pane is at most 36% of the graph width; branch chips are capped at 8em.
+- An untitled chat session is called "ยังไม่ตั้งชื่อ" / "Untitled chat" so it no longer reads like the "+ แชทใหม่" button beside it.

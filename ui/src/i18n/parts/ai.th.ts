@@ -47,7 +47,7 @@ export const AI_TH = {
   "ai.new": "แชทใหม่",
   "ai.sessions": "แชทที่เปิดอยู่",
   "ai.sessionClose": "ปิดแชท {name}",
-  "ai.sessionUntitled": "แชทใหม่",
+  "ai.sessionUntitled": "ยังไม่ตั้งชื่อ",
   "ai.empty": "ถามเรื่องโค้ดได้เลย ไฟล์ที่เปิดอยู่จะไปกับคำถามให้ ถ้าอยากถามเฉพาะส่วนที่เลือก กด Ctrl L",
   "ai.placeholder": "ถามเกี่ยวกับโค้ดนี้…",
   "ai.box": "คำถามถึง AI",

@@ -18,4 +18,4 @@
 <p class="later">{t("settings.java.later")}</p>
 <Button testid="java-open-card" onclick={() => (javaState.open = true)}>{t("settings.java.open")}</Button>
 
-<style>.later { margin: var(--space-4) 0 0; color: var(--c-text-muted); font-size: var(--fs-13); line-height: var(--lh-ui); }</style>
+<style>.later { margin: var(--space-4) 0 var(--space-3); color: var(--c-text-muted); font-size: var(--fs-13); line-height: var(--lh-ui); }</style>
