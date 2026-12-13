@@ -65,6 +65,23 @@ payment.base-url=http://localhost:8082
   "src/main/resources/application-sit.properties": `server.port=8081
 payment.base-url=https://payment.sit.example.internal
 `,
+  "http/orders.http": `@token = demo-token
+@id = 42
+
+### get an order
+GET {{baseUrl}}/api/orders/{{id}}
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### create an order
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": 7,
+  "productIds": [1, 2]
+}
+`,
   "build.gradle": `plugins {
     id 'java'
     id 'org.springframework.boot' version '3.3.4'

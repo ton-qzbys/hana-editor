@@ -56,6 +56,27 @@ fn fake_client(log: Arc<Mutex<Vec<String>>>) -> Arc<Client> {
                     json!([{"uri":"file:///x/Order.java","range":{"start":{"line":9,"character":1},"end":{"line":9,"character":6}}}]),
                 ),
                 "textDocument/references" => reply(&mut w, json!([])),
+                "textDocument/implementation" => reply(
+                    &mut w,
+                    json!([{"targetUri":"file:///x/OrderImpl.java","targetSelectionRange":{"start":{"line":3,"character":13},"end":{"line":3,"character":22}}}]),
+                ),
+                "textDocument/documentSymbol" => reply(
+                    &mut w,
+                    json!([{"name":"Order","kind":5,"range":{"start":{"line":1,"character":0},"end":{"line":9,"character":1}},"selectionRange":{"start":{"line":1,"character":13},"end":{"line":1,"character":18}},
+                      "children":[{"name":"total","kind":6,"detail":"()","range":{"start":{"line":3,"character":2},"end":{"line":5,"character":3}},"selectionRange":{"start":{"line":4,"character":9},"end":{"line":4,"character":14}}}]}]),
+                ),
+                "textDocument/codeAction" => reply(
+                    &mut w,
+                    json!([{"title":"Import java.util.List","kind":"quickfix","isPreferred":true,"edit":{"changes":{"file:///x/Order.java":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"import java.util.List;\n"}]}}},{"title":"Run server command","command":{"command":"x"}}]),
+                ),
+                "textDocument/prepareCallHierarchy" => reply(
+                    &mut w,
+                    json!([{"name":"total","kind":6,"uri":"file:///x/Order.java","range":{"start":{"line":4,"character":0},"end":{"line":4,"character":1}},"selectionRange":{"start":{"line":4,"character":9},"end":{"line":4,"character":14}}}]),
+                ),
+                "callHierarchy/incomingCalls" => reply(
+                    &mut w,
+                    json!([{"from":{"name":"create","kind":6,"detail":"OrderService","uri":"file:///x/OrderService.java","range":{"start":{"line":0,"character":0},"end":{"line":1,"character":0}},"selectionRange":{"start":{"line":7,"character":9},"end":{"line":7,"character":15}}},"fromRanges":[]}]),
+                ),
                 "textDocument/rename" => reply(
                     &mut w,
                     json!({"changes":{"file:///x/Order.java":[{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":3}},"newText":"New"}]}}),
@@ -115,7 +136,19 @@ fn answers_come_back_in_contract_shapes_and_the_server_starts_once() {
     assert!(lsp.references(&p, 0, 1).unwrap().is_empty());
     assert_eq!(lsp.rename(&p, 0, 1, "New").unwrap().files[0].edits[0].new_text, "New");
     assert_eq!(lsp.format(&p).unwrap().files[0].path, p);
-    assert_eq!(*starts.lock().unwrap(), 1, "one server for six questions");
+    assert_eq!(lsp.implementation(&p, 0, 1).unwrap()[0], Location { path: "/x/OrderImpl.java".into(), line: 3, col: 13 });
+    let syms = lsp.symbols(&p).unwrap();
+    assert_eq!(
+        (syms.len(), syms[0].kind.as_str(), syms[1].depth, syms[1].kind.as_str(), syms[1].start_line, syms[1].line),
+        (2, "class", 1, "method", 3, 4)
+    );
+    let acts = lsp.code_actions(&p, 0, 0, 0, 3).unwrap();
+    assert_eq!(acts.len(), 1, "an action without an edit is left out");
+    assert!(acts[0].preferred && acts[0].edits.files[0].edits[0].new_text.starts_with("import "));
+    let calls = lsp.hierarchy(&p, 4, 10, "incoming").unwrap();
+    assert_eq!((calls[0].name.as_str(), calls[0].path.as_str(), calls[0].line), ("create", "/x/OrderService.java", 7));
+    assert!(lsp.hierarchy(&p, 4, 10, "sideways").is_err());
+    assert_eq!(*starts.lock().unwrap(), 1, "one server for every question");
     assert_eq!(log.lock().unwrap().iter().filter(|m| *m == "textDocument/didOpen").count(), 1, "file opened once");
 
     std::thread::sleep(Duration::from_millis(100));

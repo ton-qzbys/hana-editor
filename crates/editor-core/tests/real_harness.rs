@@ -82,6 +82,7 @@ fn the_editor_client_works_against_the_real_apps_api() {
             session_id: "s1".into(),
             text: text.to_string(),
             context: vec![ContextChip { kind: "file".into(), path: app.clone(), from_line: None, to_line: None, text: None }],
+            model: None,
         })
         .unwrap();
         wait_for(&events, |e| e.iter().filter(|(n, v)| n == "ai_chat_chunk" && v["done"] == true).count() == i + 1);

@@ -97,14 +97,68 @@ test("Shift Alt F formats the document through the helper", async ({ page }) => 
   await expect.poll(async () => page.locator(".cm-line").count()).toBeLessThan(before);
 });
 
-test("Shift F12 lists the usages in the bottom panel and a click opens the line", async ({ page }) => {
+test("Shift F12 usages can be moved to the bottom panel and a click opens the line", async ({ page }) => {
   await openController(page);
   await cursorInOrderService(page);
   await page.keyboard.press("Shift+F12");
+  await page.getByTestId("peek-panel").click();
   await expect(page.getByTestId("usages-count")).toBeVisible();
   const rows = page.getByTestId("usage-row");
   expect(await rows.count()).toBeGreaterThan(1);
   await page.screenshot({ path: "e2e/screens/l3-usages-1280-dark.png" });
   await rows.nth(1).click();
   await expect(page.getByTestId("status-cursor")).toBeVisible();
+});
+
+// B1 code navigation: a note instead of nothing, Ctrl link, hover card, peek of usages
+test("F12 while the Java helper loads says why at the cursor instead of doing nothing", async ({ page }) => {
+  await openController(page, "&scene=java-loading");
+  await cursorInOrderService(page);
+  await page.keyboard.press("F12");
+  const note = page.getByTestId("nav-note");
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("60%");
+  await page.screenshot({ path: "e2e/screens/b1-why-not-ready-1280-dark.png" });
+  await page.keyboard.press("a");
+  await expect(note).toHaveCount(0);
+});
+
+test("Ctrl held over a name underlines it as a link and a Ctrl click goes to the source", async ({ page }) => {
+  await openController(page);
+  const word = page.locator(".cm-line", { hasText: "private final OrderService orderService;" }).getByText("OrderService").first();
+  await word.hover();
+  await page.keyboard.down("Control");
+  await word.hover({ position: { x: 10, y: 5 } });
+  await expect(page.locator(".cm-nav-link")).toHaveCount(1);
+  await page.screenshot({ path: "e2e/screens/b1-ctrl-link-1280-dark.png" });
+  await word.click({ modifiers: ["Control"], position: { x: 10, y: 5 } });
+  await page.keyboard.up("Control");
+  await expect(page.getByTestId("tab-OrderService.java")).toHaveAttribute("aria-current", "true");
+});
+
+test("hovering a name shows the card with the two ways on", async ({ page }) => {
+  await openController(page);
+  await page.locator(".cm-line", { hasText: "private final OrderService orderService;" }).getByText("orderService").first().hover();
+  const card = page.getByTestId("hover-card");
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId("hover-definition")).toContainText("F12");
+  await expect(card.getByTestId("hover-usages")).toContainText("Shift");
+  await page.screenshot({ path: "e2e/screens/b1-hover-card-1280-dark.png" });
+});
+
+test("Shift F12 shows who uses the name as a peek under the line; arrows choose, Esc closes, Enter opens", async ({ page }) => {
+  await openController(page);
+  await cursorInOrderService(page);
+  await page.keyboard.press("Shift+F12");
+  const peek = page.getByTestId("peek");
+  await expect(peek).toBeVisible();
+  expect(await page.getByTestId("peek-row").count()).toBeGreaterThan(1);
+  await page.screenshot({ path: "e2e/screens/b1-usages-peek-1280-dark.png" });
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("peek-row").nth(1)).toHaveClass(/sel/);
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await page.keyboard.press("Shift+F12");
+  await page.getByTestId("peek-panel").click();
+  await expect(page.getByTestId("usages-count")).toBeVisible();
 });

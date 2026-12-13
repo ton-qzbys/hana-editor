@@ -3,11 +3,14 @@ import type { AiChatChunk, ContextChip } from "./contract";
 import { app } from "./state.svelte";
 import { editorRef } from "./editorView";
 import { errorKind } from "./api";
+import { t as tr } from "./i18n";
 
 /** A piece of the project the next question carries. `text` is what is in the editor now (the file may have unsaved typing). */
 export interface Chip { kind: "file" | "selection"; path: string; name: string; from: number | null; to: number | null; text: string }
-export interface Msg { role: "user" | "assistant"; text: string; chips: Chip[]; /** a words key when the answer ended with an error */ error: string | null; done: boolean }
-export interface Session { id: string; title: string; messages: Msg[]; busy: boolean }
+export interface Msg { role: "user" | "assistant"; text: string; chips: Chip[]; /** a words key when the answer ended with an error */ error: string | null; done: boolean; /** ms clock when the question was sent (assistant rows) */ startedAt?: number }
+export interface Session { id: string; title: string; messages: Msg[]; busy: boolean; /** the model picked for this chat (null = Harness's main-chat model) */ model: string | null; createdAt: number }
+/** What "Apply to file" would change: the lines now in the file at that place and the lines of the code block. */
+export interface ApplyPlan { path: string; line: number; removed: string[]; added: string[]; code: string }
 
 const TITLE_CHARS = 28;
 /** A project-relative path as an absolute one (the core only reads inside a known folder). */
@@ -28,6 +31,8 @@ class Ai {
   handOff = $state<{ link: string | null; error: string | null; busy: boolean } | null>(null);
   /** Why the last send did not start (a words key). */
   sendError = $state<string | null>(null);
+  /** After this long with no text the chat says so and offers "try again" (a CLI route can think for a while before its first word). */
+  slowAfterMs = Number(typeof localStorage !== "undefined" ? localStorage.getItem("editor.ai.slowMs") : null) || 45_000;
   private off: (() => void) | undefined;
 
   get active(): Session | undefined { return this.sessions.find((s) => s.id === this.activeId); }
@@ -49,7 +54,10 @@ class Ai {
   }
 
   newSession(): Session {
-    const s: Session = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: "", messages: [], busy: false };
+    // an empty chat is already a new one: do not pile up empty chats
+    const empty = this.active;
+    if (empty && !empty.messages.length && !empty.busy) { empty.createdAt = Date.now(); return empty; }
+    const s: Session = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: "", messages: [], busy: false, model: null, createdAt: Date.now() };
     this.sessions = [...this.sessions, s];
     this.activeId = s.id;
     return s;
@@ -101,15 +109,33 @@ class Ai {
     const s = this.active ?? this.newSession();
     if (s.busy) return;
     const chips = this.chips();
-    this.sendError = null;
-    const ctx: ContextChip[] = chips.map((c) => ({ kind: c.kind, path: absolute(c.path), from_line: c.from, to_line: c.to, text: c.text }));
-    s.messages.push({ role: "user", text, chips, error: null, done: true }, { role: "assistant", text: "", chips: [], error: null, done: false });
-    if (!s.title) s.title = text.length > TITLE_CHARS ? text.slice(0, TITLE_CHARS) + "…" : text;
-    s.busy = true;
     this.draft = "";
     this.selection = null;
+    await this.ask(s, text, chips);
+  }
+
+  /** The three questions a new chat offers about the file in front (empty when no file is open). */
+  suggestions(): string[] {
+    const f = app.current;
+    return f ? ["ai.suggest.explain", "ai.suggest.bugs", "ai.suggest.tests"] : [];
+  }
+
+  /** A suggestion chip: asks at once about the open file. */
+  async askSuggestion(key: string) {
+    const s = this.active ?? this.newSession();
+    if (s.busy || !app.current) return;
+    this.useFile = true;
+    await this.ask(s, tr(key as never, { name: app.current.name }), this.chips());
+  }
+
+  private async ask(s: Session, text: string, chips: Chip[]) {
+    this.sendError = null;
+    const ctx: ContextChip[] = chips.map((c) => ({ kind: c.kind, path: absolute(c.path), from_line: c.from, to_line: c.to, text: c.text }));
+    s.messages.push({ role: "user", text, chips, error: null, done: true }, { role: "assistant", text: "", chips: [], error: null, done: false, startedAt: Date.now() });
+    if (!s.title) s.title = text.length > TITLE_CHARS ? text.slice(0, TITLE_CHARS) + "…" : text;
+    s.busy = true;
     try {
-      await app.api.aiChatSend({ session_id: s.id, text, context: ctx });
+      await app.api.aiChatSend({ session_id: s.id, text, context: ctx, model: s.model });
     } catch (e) {
       const k = errorKind(e);
       s.busy = false;
@@ -119,17 +145,66 @@ class Ai {
     }
   }
 
+  rename(id: string, title: string) {
+    const s = this.sessions.find((x) => x.id === id);
+    const v = title.trim();
+    if (s && v) s.title = v;
+  }
+
+  setModel(id: string, model: string | null) {
+    const s = this.sessions.find((x) => x.id === id);
+    if (s) s.model = model;
+  }
+
+  /** Send the question of an answer that failed or is too slow once more (the failed answer is dropped). */
+  async retry(index: number) {
+    const s = this.active;
+    const q = s?.messages[index - 1];
+    if (!s || !q || q.role !== "user") return;
+    if (s.busy) {
+      await this.cancel(s.id);
+      // the core ends the old stream with a `done` of its own: wait for it so it cannot close the new answer
+      for (let n = 0; n < 40 && s.busy; n++) await new Promise((r) => setTimeout(r, 50));
+      s.busy = false;
+    }
+    s.messages.splice(index - 1, 2);
+    this.draft = q.text;
+    this.useFile = q.chips.some((c) => c.kind === "file");
+    this.selection = q.chips.find((c) => c.kind === "selection") ?? null;
+    await this.send();
+  }
+
   async cancel(id: string | null = this.activeId) {
     if (id) await app.api.aiChatCancel(id).catch(() => {});
   }
 
-  /** "ใส่ในไฟล์": the code replaces the selection in the file in front, or goes in at the cursor. */
-  insertIntoFile(code: string): boolean {
+  /** What "Apply to file" would do with `code`: replace the selected lines, or add at the cursor line. Null when no file can take it. */
+  planApply(code: string): ApplyPlan | null {
+    const v = editorRef.view;
+    const f = app.current;
+    if (!v || !f || f.content.read_only) return null;
+    const r = v.state.selection.main;
+    const a = v.state.doc.lineAt(r.from);
+    const b = v.state.doc.lineAt(r.to);
+    const removed = r.empty ? [] : v.state.sliceDoc(r.from, r.to).split("\n");
+    return { path: f.path, line: r.empty ? a.number : a.number, removed, added: code.replace(/\n$/, "").split("\n"), code };
+  }
+
+  /** Puts the code in: one change in the editor, so one Ctrl Z takes it back (and the Undo button of the chat does the same). */
+  applyToFile(code: string): boolean {
     const v = editorRef.view;
     if (!v || app.current?.content.read_only) return false;
     v.dispatch(v.state.changeByRange((r) => ({ changes: { from: r.from, to: r.to, insert: code }, range: EditorSelection.cursor(r.from + code.length) })), { scrollIntoView: true, userEvent: "input.paste" });
     v.focus();
     return true;
+  }
+
+  /** Ctrl Z of the editor (loaded when needed, so CodeMirror's commands stay out of the first paint). */
+  async undoApply(): Promise<boolean> {
+    const v = editorRef.view;
+    if (!v) return false;
+    const { undo } = await import("@codemirror/commands");
+    return undo(v);
   }
 
   /** "ส่งให้ Harness": this question and its answer become a new ask task in Harness (hand-off v1). */

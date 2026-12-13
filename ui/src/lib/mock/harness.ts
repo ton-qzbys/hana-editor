@@ -14,6 +14,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  pieces, and has one thread (ORD-412) editing OrderController.java. */
 export function harnessMock(emit: (name: string, payload: unknown) => void, scene: string | null = null): Partial<Api> {
   const cancelled = new Set<string>();
+  const silent = new Set<string>();
   const seen = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN) ?? "[]"); } catch { return []; } };
   // the mock starts with a key saved (so every screen shows Harness running); `?scene=no-key` starts without one, `?scene=no-harness`
   // has a key but Harness is not running
@@ -26,10 +27,10 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
   const setPair = (s: HarnessPairState): HarnessPairing => { pair = s; emit("harness_pair", { state: s }); return { state: s }; };
   const status = (): HarnessStatus => {
     const key = keyOf();
-    if (key && scene === "no-harness") return { running: false, chat_model: null, completion_model: null, used_today: null, key_set: true, reason: "engine.harnessNotRunning", version: null };
+    if (key && scene === "no-harness") return { running: false, chat_model: null, models: [], completion_model: null, used_today: null, key_set: true, reason: "engine.harnessNotRunning", version: null };
     return key
-      ? { running: true, chat_model: "Claude Sonnet 5.5", completion_model: "Claude Haiku 5.5", used_today: "182", key_set: true, reason: null, version: "0.1.0-dev.202612111439" }
-      : { running: false, chat_model: null, completion_model: null, used_today: null, key_set: false, reason: "engine.harnessNoKey", version: null };
+      ? { running: true, chat_model: "Claude Sonnet 5.5", models: [{ id: "claude-opus-5-5", label: "Claude Opus" }, { id: "claude-sonnet-5-5", label: "Claude Sonnet" }, { id: "claude-haiku-5-5", label: "Claude Haiku" }], completion_model: "Claude Haiku 5.5", used_today: "182", key_set: true, reason: null, version: "0.1.0-dev.202612111439" }
+      : { running: false, chat_model: null, models: [], completion_model: null, used_today: null, key_set: false, reason: "engine.harnessNoKey", version: null };
   };
   const needKey = () => {
     if (!keyOf()) return Promise.reject({ kind: "harness", detail: "engine.harnessNoKey" });
@@ -49,6 +50,7 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
       ] } }],
     };
   };
+  const failedOnce = new Set<string>();
   const chunk = (c: AiChatChunk) => emit("ai_chat_chunk", c);
   return {
     harnessStatus: async () => status(),
@@ -75,9 +77,19 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
     aiChatSend: async (req) => {
       await needKey();
       cancelled.delete(req.session_id);
+      // a question with "!พัง" fails the first time it is asked (the error row + retry); the model that answered is named in the answer when one was picked
+      if (req.text.includes("!พัง") && !failedOnce.has(req.session_id)) {
+        failedOnce.add(req.session_id);
+        void (async () => { await wait(80); chunk({ session_id: req.session_id, text: "", done: true, error: "engine.harnessNotRunning" }); })();
+        return;
+      }
       const reply = req.text.includes("?") || /ทำไม|why/i.test(req.text)
         ? ["ใน CreateOrderRequest ชื่อ field คือ customerID (D ตัวใหญ่) ", "แต่ JSON ส่ง customerId มา Jackson เลยจับคู่ไม่ได้ แก้ได้สองแบบ:\n\n", "```java\n@JsonProperty(\"customerId\")\nprivate Long customerID;\n```\n\n", "หรือเปลี่ยนชื่อ field ให้ตรงกัน แบบหลังสะอาดกว่า แต่ต้องแก้ 4 ที่"]
         : ["ได้ครับ ", "ผมดูโค้ดที่เลือกแล้ว ", "ไม่เจอจุดผิดชัดเจน"];
+      // test words: a Harness that never answers, one that answers with an error, one that says nothing
+      if (/silent-case/.test(req.text)) { silent.add(req.session_id); return; }
+      if (/error-case/.test(req.text)) { void wait(80).then(() => chunk({ session_id: req.session_id, text: "", done: true, error: "engine.harnessInternal" })); return; }
+      if (/empty-case/.test(req.text)) { void wait(80).then(() => chunk({ session_id: req.session_id, text: "", done: true, error: "engine.harnessEmpty" })); return; }
       void (async () => {
         for (const t of reply) {
           await wait(60);
@@ -87,7 +99,7 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
         chunk({ session_id: req.session_id, text: "", done: true, error: null });
       })();
     },
-    aiChatCancel: async (id) => { cancelled.add(id); },
+    aiChatCancel: async (id) => { cancelled.add(id); if (silent.delete(id)) chunk({ session_id: id, text: "", done: true, error: null }); },
     aiComplete: async (req) => {
       await needKey();
       await wait(80);

@@ -10,7 +10,7 @@
   import { t, type MsgKey } from "../lib/i18n";
 
   /** What the sidebar shows for the rail's choice: the file tree now; search (L2), git (L5) and run (L4) come with their lanes. */
-  const TITLE: Record<string, MsgKey> = { explorer: "side.files", search: "nav.search", git: "nav.git", run: "nav.run" };
+  const TITLE: Record<string, MsgKey> = { explorer: "side.files", search: "nav.search", git: "nav.git", run: "nav.run", tools: "nav.tools" };
 </script>
 
 <div class="side" data-testid="side-view" data-view={app.side}>
@@ -25,13 +25,15 @@
     <GitPanel />
   {:else if app.side === "run"}
     <div class="svc"><ServiceList /></div>
+  {:else if app.side === "tools"}
+    {#await import("./ToolsView.svelte") then m}<m.default />{/await}
   {:else}
     <p class="note">{t("bottom.notBuilt")}</p>
   {/if}
 </div>
 
 <style>
-  .side { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
+  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; overflow-x: hidden; overflow-y: auto; }
   .head { padding: var(--space-3) var(--space-4) var(--space-2); }
   h2 { margin: 0; font-size: var(--fs-13); font-weight: var(--fw-medium); color: var(--c-text-muted); }
   .svc { padding: 0 var(--space-3) var(--space-3); }

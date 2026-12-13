@@ -12,3 +12,6 @@ Where:
 Tests: `cargo test -p editor-core report` (fake server on 127.0.0.1: key header, picture part, status mapping), `ui/src/lib/reportApp.test.ts` (scrub, facts, wire JSON), `ui/e2e/report.spec.ts` (browser mock; the POST is answered by a fake endpoint, nothing leaves the machine).
 
 NOT tried: a real POST to the live server from the Windows app, a real build with the key, the window picture on Windows WebView2 and on a Mac (capture is html-to-image of the app's own document), `scripts/release.ps1` key lines, the Tauri shell was type-checked only where the cloud could.
+
+## Review 1 fix (2026-12-13)
+The picture in the dialog was a broken image: hana-ui showed it with a `blob:` URL and the CSP is `img-src 'self' data:`. hana-ui 0.1.12 (hana-ui #17) reads it with `FileReader` into a `data:` URL; synced here. Same fix applies to every other app on the shared dialog (they need a hana-ui sync).

@@ -50,6 +50,10 @@ pub const COMMANDS: &[&str] = &[
     "lsp_rename",
     "lsp_format",
     "lsp_sync",
+    "lsp_symbols",
+    "lsp_implementation",
+    "lsp_code_actions",
+    "lsp_hierarchy",
     "list_problems",
     // L4
     "java_overview",
@@ -73,6 +77,16 @@ pub const COMMANDS: &[&str] = &[
     "git_switch",
     "git_blame",
     "git_log",
+    "git_graph",
+    "git_commit_files",
+    "git_commit_diff",
+    "git_action",
+    "git_stashes",
+    "git_merge_preview",
+    "git_conflicts",
+    "git_conflict_file",
+    "git_resolve",
+    "git_history",
     "terminal_profiles",
     "terminal_prestart",
     "terminal_open",
@@ -108,6 +122,12 @@ pub const COMMANDS: &[&str] = &[
     "check_update",
     "install_update",
     "update_last_failure",
+    // B6
+    "list_endpoints",
+    "http_files",
+    "http_send",
+    "gradle_tasks",
+    "run_gradle_task",
 ];
 
 /// Every event the core may send to the UI.
@@ -323,6 +343,38 @@ pub struct Location {
     pub line: u32,
     pub col: u32,
 }
+/// One symbol of a file in reading order (`depth` 0 = top level). `start_line` is where the whole symbol begins (its annotations
+/// and Javadoc included), `line`/`col` the name, `end_line`/`end_col` where it ends. `kind` uses the completion kind names.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DocSymbol {
+    pub name: String,
+    pub kind: String,
+    pub detail: Option<String>,
+    pub depth: u32,
+    pub start_line: u32,
+    pub line: u32,
+    pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+}
+/// A quick fix or refactoring the helper offers at a place; `edits` is what it would change (nothing is written by the core).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CodeAction {
+    pub title: String,
+    pub kind: Option<String>,
+    pub preferred: bool,
+    pub edits: TextEdits,
+}
+/// A class or method in a call or type hierarchy; ask `lsp_hierarchy` again at its place to open the next level.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HierarchyItem {
+    pub name: String,
+    pub detail: Option<String>,
+    pub kind: String,
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TextEdit {
     pub line: u32,
@@ -380,6 +432,65 @@ pub struct Service {
     pub port: Option<u16>,
     pub profiles: Vec<String>,
     pub chosen: Vec<String>,
+}
+/// One Spring endpoint found in the source of a service. `method` is `GET` | `POST` | `PUT` | `DELETE` | `PATCH` | ... | `ANY`;
+/// `file` is project-relative and `line` is 1-based (the mapping annotation).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Endpoint {
+    pub service_id: String,
+    pub service_name: String,
+    pub method: String,
+    pub path: String,
+    pub file: String,
+    pub line: u32,
+    pub handler: String,
+}
+/// One request of a `.http` file (`index` counts from 0 inside the file; `line` is 1-based).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpRequestInfo {
+    pub index: u32,
+    pub name: String,
+    pub method: String,
+    pub url: String,
+    pub line: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpFile {
+    pub path: String,
+    pub requests: Vec<HttpRequestInfo>,
+}
+/// What to send: a saved file's request (`path` + `index`) or a draft (`text`, its first request). `service_id` + `profile` choose
+/// the variables (`baseUrl`, the profile's `.env` and properties).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpSend {
+    pub path: Option<String>,
+    pub index: Option<u32>,
+    pub text: Option<String>,
+    pub profile: Option<String>,
+    pub service_id: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpHeader {
+    pub name: String,
+    pub value: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpResponse {
+    pub method: String,
+    pub url: String,
+    pub status: u16,
+    pub status_text: String,
+    pub headers: Vec<HttpHeader>,
+    pub body: String,
+    pub size: u64,
+    pub truncated: bool,
+    pub millis: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GradleTask {
+    pub name: String,
+    pub group: String,
+    pub description: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RunInfo {
@@ -469,15 +580,108 @@ pub struct CommitInfo {
     pub when: String,
     pub summary: String,
 }
+// ---- B3 Git graph, actions, merge preview, conflicts
+/// A label on a commit in the graph. `kind`: "branch" | "remote" | "tag"; `current` = the checked-out branch (HEAD points at it).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphRef {
+    pub name: String,
+    pub kind: String,
+    pub current: bool,
+}
+/// One commit of `git_graph` / `git_history`. `parents` are full ids (the UI lays out the lanes); `at` is unix seconds, `when` the
+/// same moment as "2026-12-11 20:04" in Bangkok time.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphCommit {
+    pub id: String,
+    pub short: String,
+    pub parents: Vec<String>,
+    pub refs: Vec<GraphRef>,
+    pub author: String,
+    pub at: i64,
+    pub when: String,
+    pub summary: String,
+}
+/// What `git_graph` shows: the commits, and whether the history goes on past `limit`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphPage {
+    pub commits: Vec<GraphCommit>,
+    pub more: bool,
+}
+/// A file changed by a commit or a merge. `status`: "A" | "M" | "D"; counts are 0 for a binary file.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CommitFile {
+    pub path: String,
+    pub status: String,
+    pub added: u32,
+    pub removed: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StashInfo {
+    pub index: u32,
+    pub message: String,
+    pub when: String,
+}
+/// The answer of `git_action`. `conflicts` = the action stopped on conflicts (not an error: open them with `git_conflicts`).
+/// `before` = the commit HEAD was on before, so the UI can offer Undo (`git_action("undo", {to})`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GitActionResult {
+    pub ok: bool,
+    pub conflicts: bool,
+    pub before: String,
+    pub output: String,
+}
+/// What merging `source` into `target` would do, without touching anything.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MergePreview {
+    pub source: String,
+    pub target: String,
+    pub up_to_date: bool,
+    pub fast_forward: bool,
+    pub commits: Vec<GraphCommit>,
+    pub files: Vec<CommitFile>,
+    pub conflicts: Vec<String>,
+}
+/// A merge, rebase, cherry-pick or revert in progress. `operation`: "" | "merge" | "rebase" | "cherry-pick" | "revert".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConflictState {
+    pub operation: String,
+    pub label: String,
+    pub files: Vec<String>,
+}
+/// One part of a conflicted file: `kind` "same" (`lines`) or "conflict" (`ours`, `theirs`, `base` when git wrote it).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConflictBlock {
+    pub kind: String,
+    pub lines: Vec<String>,
+    pub ours: Vec<String>,
+    pub theirs: Vec<String>,
+    pub base: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConflictFile {
+    pub path: String,
+    pub ours_label: String,
+    pub theirs_label: String,
+    pub blocks: Vec<ConflictBlock>,
+}
 /// The terminal's shapes are the shared engine's (`crates/hana-term/src/types.rs`, camelCase JSON, mirrored by hana-ui
 /// `lib/terminalTypes.ts`): a shell profile, an opened session, what `terminal_attach` returns, and the event pushed on `terminal`.
 pub use hana_term::{TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile};
 
 // ---- L6 AI + Harness link
+/// One model Harness offers for a chat: the id goes back in `AiChatRequest.model`, the label is what the person reads.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessModel {
+    pub id: String,
+    pub label: String,
+}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HarnessStatus {
     pub running: bool,
     pub chat_model: Option<String>,
+    /// Models the person may pick for a chat (from Harness `/v1/status` `chat.models`); empty on an older Harness.
+    #[serde(default)]
+    pub models: Vec<HarnessModel>,
     pub completion_model: Option<String>,
     pub used_today: Option<String>,
     /// A Harness key (`hhk_`) is saved in the credential store.
@@ -528,6 +732,9 @@ pub struct AiChatRequest {
     pub session_id: String,
     pub text: String,
     pub context: Vec<ContextChip>,
+    /// The model chosen for this chat session (one of `HarnessStatus.models`); `None` = Harness's main-chat model.
+    #[serde(default)]
+    pub model: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AiCompleteRequest {
@@ -739,6 +946,10 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_rename",
                 "lsp_format",
                 "lsp_sync",
+                "lsp_symbols",
+                "lsp_implementation",
+                "lsp_code_actions",
+                "lsp_hierarchy",
                 "list_problems",
             ],
         ),
@@ -770,6 +981,16 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "git_switch",
                 "git_blame",
                 "git_log",
+                "git_graph",
+                "git_commit_files",
+                "git_commit_diff",
+                "git_action",
+                "git_stashes",
+                "git_merge_preview",
+                "git_conflicts",
+                "git_conflict_file",
+                "git_resolve",
+                "git_history",
                 "terminal_profiles",
                 "terminal_prestart",
                 "terminal_open",
@@ -801,6 +1022,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),
         ("L8", &["import_vscode", "list_themes", "check_update", "install_update", "update_last_failure"]),
+        ("B6", &["list_endpoints", "http_files", "http_send", "gradle_tasks", "run_gradle_task"]),
     ];
     LANES.iter().find(|(_, names)| names.contains(&command)).map(|(l, _)| *l)
 }
