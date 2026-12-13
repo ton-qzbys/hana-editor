@@ -228,9 +228,12 @@ export function createMockApi(): Api {
     },
     lspSync: async () => {},
     lspStatus: async () => {
-      const blocked = new URLSearchParams(location.search).get("scene") === "java-blocked";
+      const scene = new URLSearchParams(location.search).get("scene");
+      const blocked = scene === "java-blocked";
       return [
-        blocked
+        scene === "java-loading"
+          ? { language: "java", state: "starting", detail: "engine.lsp.downloading:60", ram_mb: null, idle_seconds: null }
+          : blocked
           ? { language: "java", state: "failed", detail: "engine.lsp.downloadFailed:hana-harness.cortexboxai.com,github.com", ram_mb: null, idle_seconds: null }
           : { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
         { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },

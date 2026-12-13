@@ -16,6 +16,7 @@ export const COMMANDS: CommandDef[] = [
   c("search.everywhere", "go", "cmd.search.everywhere", "", "DoubleShift"),
   c("editor.goToDefinition", "go", "cmd.editor.goToDefinition", "F12", "Mod+B"),
   c("editor.findUsages", "go", "cmd.editor.findUsages", "Shift+F12", "Alt+F7"),
+  c("editor.goToImplementation", "go", "cmd.editor.goToImplementation", "Mod+F12", "Mod+Alt+B"),
   c("editor.goToLine", "go", "cmd.editor.goToLine", "Ctrl+G", "Mod+G"),
   c("search.inFiles", "search", "cmd.search.inFiles", "Mod+Shift+F", "Mod+Shift+F"),
   c("editor.find", "search", "cmd.editor.find", "Mod+F", "Mod+F"),

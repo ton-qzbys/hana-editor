@@ -25,6 +25,7 @@
   import { ai } from "../lib/ai.svelte";
   import { lspExtensions } from "../lib/lspExtensions";
   import { hasHelper } from "../lib/lsp.svelte";
+  import { navNote } from "../lib/nav/note.svelte";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -151,6 +152,9 @@
 </script>
 
 <div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={codeStyle(app.settings)}></div>
+{#if navNote.note}
+  <div class="nav-note" role="status" style="left: {navNote.note.x}px; top: {navNote.note.y}px" data-testid="nav-note">{navNote.note.text}</div>
+{/if}
 {#if float}
   <div class="ai-float" style="left: {float.x}px; top: {float.y}px" data-testid="ai-float">
     <button type="button" data-testid="ai-float-ask" onmousedown={(e) => e.preventDefault()} onclick={() => ai.askAboutSelection()}>{t("ai.float.ask")}</button>
@@ -170,6 +174,7 @@
   .code :global(.cm-hunk-actions button) { font: inherit; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); padding: var(--space-1) var(--space-2); cursor: pointer; }
   .code :global(.cm-hunk-actions button:hover) { background: var(--c-surface-sunken); }
   .code :global(.cm-hunk-actions kbd) { margin-inline-start: var(--space-1); font-family: var(--font-mono); color: var(--c-text-muted); }
+  .nav-note { position: fixed; transform: translate(var(--space-2), var(--space-2)); z-index: var(--z-overlay); max-width: min(30rem, 90vw); padding: var(--space-2) var(--space-3); background: var(--c-surface); color: var(--c-text); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); font-size: var(--fs-13); line-height: var(--lh-ui); }
   .ai-float { position: fixed; transform: translateY(-100%); z-index: var(--z-sticky); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); }
   .ai-float button { font: inherit; font-size: var(--fs-12); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); cursor: pointer; }
   .ai-float button:hover { background: var(--c-surface-sunken); }
