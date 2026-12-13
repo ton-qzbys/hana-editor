@@ -389,8 +389,6 @@ export const EN: Record<MsgKey, string> = {
   "nav.implementations": "{n} implementations of {name}",
   "peek.keys": "↑ ↓ choose · Enter open · Esc close",
   "peek.toPanel": "Show in panel",
-  "peek.close": "Close",
-  "peek.loading": "Loading…",
   "lsp.noDefinition": "No definition found here",
   "rename.title": "Rename {name}",
   "rename.newName": "New name",

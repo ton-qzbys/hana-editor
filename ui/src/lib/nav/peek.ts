@@ -71,7 +71,7 @@ class PeekWidget extends WidgetType {
     toPanel.onclick = () => host.toPanel(s);
     const close = document.createElement("button");
     close.type = "button";
-    close.textContent = t("peek.close");
+    close.textContent = t("tabmenu.close");
     close.dataset.testid = "peek-close";
     close.onmousedown = (e) => e.preventDefault();
     close.onclick = () => EditorView.findFromDOM(root)?.dispatch({ effects: closePeek.of(null) });
@@ -112,7 +112,7 @@ class PeekWidget extends WidgetType {
     const cur = s.items[s.sel];
     if (cur) {
       const lines = host.lines(cur.path);
-      if (!lines) { host.load(cur.path); prev.textContent = t("peek.loading"); }
+      if (!lines) { host.load(cur.path); prev.textContent = "…"; }
       else {
         const a = Math.max(0, cur.line - 1 - PREVIEW_BEFORE);
         const b = Math.min(lines.length, cur.line + PREVIEW_AFTER);
