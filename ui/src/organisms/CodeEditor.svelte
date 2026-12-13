@@ -27,6 +27,9 @@
   import { lspExtensions } from "../lib/lspExtensions";
   import { hasHelper, lsp } from "../lib/lsp.svelte";
   import { navNote } from "../lib/nav/note.svelte";
+  import { debug } from "../lib/debug.svelte";
+  import { dt } from "../lib/debugWords";
+  import { debugGutter, debugChanged } from "../lib/debugGutter";
   import { navMenu } from "../lib/nav/menu.svelte";
   import { symbols } from "../lib/nav/symbols.svelte";
   import { lensSymbols } from "../lib/nav/codeLens";
@@ -66,11 +69,23 @@
     queueMicrotask(() => { if (view && path === currentPath && !app.current?.diff) view.dispatch({ effects: setHunks.of(hs) }); });
   });
 
+  /** B5: what the Breakpoint gutter, the stopped line and the values after the lines read for one file. */
+  const debugSource = (file: OpenFile) => ({
+    bps: () => debug.bpsOf(file.path),
+    pausedLine: () => (debug.paused && debug.top && !debug.top.hidden && debug.top.path === file.path ? debug.top.line : null),
+    locals: () => debug.locals,
+    toggle: (line: number) => void debug.toggleBreakpoint(file.path, line),
+    edit: (line: number, x: number, y: number) => { debug.editing = { path: file.path, line, x, y }; },
+    hover: (expr: string) => debug.hover(expr),
+    label: (kind: "add" | "remove" | "cond" | "log" | "paused", line: number) => (kind === "paused" ? dt("debug.paused") : dt(`debug.gutter.${kind}`, { line })),
+    pausedWord: dt("debug.paused"),
+  });
+
   function extensions(file: OpenFile): Extension[] {
     const slot = new Compartment();
     langSlots.set(file.path, slot);
     return [
-      ...(file.diff ? [diffExtensions(file.diff.kinds, file.diff.numbers)] : [lineNumbers(), highlightActiveLineGutter(), gitGutter({ add: t("git.gutter.add"), mod: t("git.gutter.mod"), del: t("git.gutter.del") })]),
+      ...(file.diff ? [diffExtensions(file.diff.kinds, file.diff.numbers)] : [debugGutter(debugSource(file)), lineNumbers(), highlightActiveLineGutter(), gitGutter({ add: t("git.gutter.add"), mod: t("git.gutter.mod"), del: t("git.gutter.del") })]),
       highlightActiveLine(), drawSelection(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
       ...(file.diff ? [] : [ghostText(file.path), harnessHunks()]), // before the list popup so Esc dismisses the faint text first
       hasHelper(file.path) && !file.diff ? lspExtensions(file.path) : autocompletion(),
@@ -167,6 +182,8 @@
   $effect(() => { if (!wantsProblems) return; lsp.watch(true); return () => lsp.watch(false); });
 
   let currentPath = "";
+  // the Breakpoints of the folder are read the first time a code area opens (not at first paint)
+  $effect(() => { void app.project?.path; void debug.init(); });
   $effect(() => {
     const file = app.current;
     if (!host) return;
@@ -210,12 +227,27 @@
     void tests.results.length; void tests.running;
     view?.dispatch({ effects: testsChanged.of(null) });
   });
+  // Breakpoints or the stopped spot changed: the gutter, the line and the values draw again
+  $effect(() => {
+    void debug.version;
+    view?.dispatch({ effects: debugChanged.of(null) });
+  });
   // the git marks of the file in front (changed lines against HEAD), after the file or the status changed
   $effect(() => {
     const path = app.active;
     const marks = path ? git.marks[path] : undefined;
     if (view && path && path === currentPath) view.dispatch({ effects: setGitMarks.of(marks ?? new Map()) });
   });
+  // right click on a test's run mark: Debug this test (B5)
+  $effect(() => addMenuSource((target) => {
+    const mark = target.el?.closest<HTMLElement>(".cm-test-mark");
+    const path = app.current?.path;
+    if (!mark || !path || !mark.dataset.cls) return null;
+    const { cls, method } = mark.dataset;
+    const name = method || (cls ?? "").split(".").pop() || "";
+    const why = debug.active ? dt("debug.startBusy") : null;
+    return [{ id: "debug-test", label: dt("debug.test", { name }), disabledReason: why, run: () => debug.start({ kind: "test", service_id: tests.serviceFor(path), filter: method ? `${cls}.${method}` : cls }) }];
+  }));
   onDestroy(() => view?.destroy());
 </script>
 
@@ -258,6 +290,17 @@
   .nav-menu .hint { color: var(--c-text-muted); }
   .code :global(.cm-editor) { height: 100%; }
   .code :global(.cm-test-gutter) { width: var(--space-6); }
+  .code :global(.cm-bp-gutter) { width: var(--w-debug-gutter); cursor: pointer; }
+  .code :global(.cm-bp-gutter .cm-gutterElement) { display: flex; align-items: center; justify-content: center; }
+  .code :global(.cm-bp-gutter .cm-gutterElement:hover:not(:has(.cm-bp))::after) { content: ""; width: var(--size-bp-dot); height: var(--size-bp-dot); border-radius: var(--radius-full); background: color-mix(in srgb, var(--c-debug-bp) 35%, transparent); }
+  .code :global(.cm-bp) { display: block; width: var(--size-bp-dot); height: var(--size-bp-dot); border-radius: var(--radius-full); background: var(--c-debug-bp); }
+  .code :global(.cm-bp.cond) { border-radius: var(--radius-sm); }
+  .code :global(.cm-bp.log) { border-radius: var(--radius-sm); background: var(--c-info, var(--c-accent)); transform: rotate(45deg) scale(0.8); }
+  .code :global(.cm-bp.unverified) { background: transparent; border: var(--border-w-focus) solid var(--c-debug-bp); box-sizing: border-box; }
+  .code :global(.cm-bp.paused) { background: var(--c-warning); border-radius: var(--radius-sm); clip-path: polygon(0 20%, 55% 20%, 55% 0, 100% 50%, 55% 100%, 55% 80%, 0 80%); }
+  .code :global(.cm-debug-line) { background: var(--c-debug-line); }
+  .code :global(.cm-debug-inline) { color: var(--c-text-muted); font-style: italic; white-space: pre; pointer-events: none; }
+  .code :global(.cm-debug-hover) { padding: var(--space-1) var(--space-2); font-family: var(--font-mono); font-size: var(--fs-13); color: var(--c-text); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); white-space: pre; max-width: 40rem; overflow: hidden; text-overflow: ellipsis; }
   .code :global(.cm-ghost) { color: var(--c-text-faint); white-space: pre; pointer-events: none; }
   .code :global(.cm-hunk-add) { background: var(--c-success-soft); border-inline-start: var(--space-1) solid var(--c-success-text); }
   .code :global(.cm-hunk-block) { background: var(--c-danger-soft); }

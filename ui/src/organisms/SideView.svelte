@@ -7,6 +7,7 @@
   import { app } from "../lib/state.svelte";
   import { ops } from "../lib/fileOps.svelte";
   import { git } from "../lib/git.svelte";
+  import { debugLite } from "../lib/debugLite.svelte";
   import { t, type MsgKey } from "../lib/i18n";
 
   /** What the sidebar shows for the rail's choice: the file tree now; search (L2), git (L5) and run (L4) come with their lanes. */
@@ -24,7 +25,11 @@
   {:else if app.side === "git"}
     <GitPanel />
   {:else if app.side === "run"}
+    <!-- Debug is loaded when the run view opens: its panel sits above the services while a session is open, below them otherwise -->
+    {#snippet dbg()}{#await import("./DebugPanel.svelte") then m}<m.default />{/await}{/snippet}
+    {#if debugLite.status !== "off"}{@render dbg()}{/if}
     <div class="svc"><ServiceList /></div>
+    {#if debugLite.status === "off"}{@render dbg()}{/if}
   {:else if app.side === "tools"}
     {#await import("./ToolsView.svelte") then m}<m.default />{/await}
   {:else}

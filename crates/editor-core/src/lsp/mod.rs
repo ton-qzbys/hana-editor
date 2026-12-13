@@ -116,7 +116,12 @@ impl Lsp {
                 }
                 let lombok = java::uses_lombok(root).then(|| java::lombok_jar(&java::gradle_home())).flatten();
                 let (exe, args) = java::launch(&data_dir, root, lombok.as_deref()).ok_or("engine.lsp.javaMissing")?;
-                (exe, args, Some(java::init_options(java::project_java(&data_dir, root, &env).as_ref(), &crate::net::java_proxy_options())))
+                let mut init = java::init_options(java::project_java(&data_dir, root, &env).as_ref(), &crate::net::java_proxy_options());
+                // B5: the java-debug plugin is loaded by the helper at its start (it adds `vscode.java.startDebugSession`)
+                if let Some(jar) = crate::debug::adapters::java_bundle(&data_dir) {
+                    init["bundles"] = json!([jar.to_string_lossy()]);
+                }
+                (exe, args, Some(init))
             } else {
                 let (p, a, init) = servers::command_for(helper, &data_dir, root).map_err(|k| k.to_string())?;
                 (p, a, init)
@@ -453,6 +458,41 @@ impl Lsp {
                 }
             }
         });
+    }
+
+    /// B5 Debug: send `workspace/executeCommand` to the Java helper (starting it when needed) and wait while it imports the project.
+    /// Used for the java-debug commands (`vscode.java.startDebugSession`). While the helper is still being downloaded the answer is
+    /// `LanguageHelper("engine.lsp.downloading")`; the caller waits and asks again.
+    pub fn java_execute(&self, root: &Path, command: &str, arguments: Vec<Value>, wait: Duration) -> Result<Value, EditorError> {
+        let srv = self.start("java", root)?;
+        let t0 = Instant::now();
+        loop {
+            *srv.last_used.lock().unwrap() = Instant::now();
+            let starting = srv.client.status.lock().unwrap().as_deref() == Some("Starting");
+            if !starting {
+                match srv.client.request("workspace/executeCommand", json!({"command": command, "arguments": arguments}), wait) {
+                    Ok(v) => return Ok(v),
+                    // the command shows up a moment after the helper says it is ready; a missing bundle never does
+                    Err(e) if e.contains("delegateCommandHandler") || e.contains("not found") || e.contains("Unknown command") => {
+                        if t0.elapsed() > Duration::from_secs(20) {
+                            return Err(EditorError::LanguageHelper("engine.debug.bundleMissing".into()));
+                        }
+                    }
+                    Err(_) => return Err(EditorError::LanguageHelper("engine.lsp.failedRequest".into())),
+                }
+            }
+            if t0.elapsed() > wait {
+                return Err(EditorError::LanguageHelper("engine.lsp.slow".into()));
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    /// Keeps the Java helper from idling out while something (a debug session) needs it.
+    pub fn touch(&self, helper: &str) {
+        for s in self.inner.lock().unwrap().servers.iter().filter(|s| s.helper == helper) {
+            *s.last_used.lock().unwrap() = Instant::now();
+        }
     }
 
     /// The UI pushes the text of a file with unsaved edits; later answers use it instead of the disk.

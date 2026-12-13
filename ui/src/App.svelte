@@ -19,6 +19,7 @@
   import { run } from "./lib/run.svelte";
   import { git } from "./lib/git.svelte";
   import { tests } from "./lib/tests.svelte";
+  import { debugLite, debugActive, loadDebug } from "./lib/debugLite.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EntryDialog from "./organisms/EntryDialog.svelte";
   import OpenFolderDialog from "./organisms/OpenFolderDialog.svelte";
@@ -87,6 +88,17 @@
       lspActions.register(keymap),
       keymap.on("editor.find", () => app.openFind("find")),
       keymap.on("replace.inFile", () => app.openFind("replace")),
+      // lane B5: Debug (F5 starts or continues, F10 / F11 / Shift F11 step, F9 sets a Breakpoint on the cursor line)
+      keymap.on("debug.start", async () => (await loadDebug()).startOrContinue()),
+      keymap.on("debug.continue", async () => { if (debugLite.status === "paused") (await loadDebug()).control("continue"); }),
+      keymap.on("debug.stepOver", async () => { if (debugLite.status === "paused") (await loadDebug()).control("next"); }),
+      keymap.on("debug.stepInto", async () => { if (debugLite.status === "paused") (await loadDebug()).control("step_in"); }),
+      keymap.on("debug.stepOut", async () => { if (debugLite.status === "paused") (await loadDebug()).control("step_out"); }),
+      keymap.on("debug.restart", async () => { if (debugActive()) (await loadDebug()).control("restart"); }),
+      keymap.on("debug.pause", async () => { if (debugLite.status === "running") (await loadDebug()).control("pause"); }),
+      keymap.on("debug.toggleBreakpoint", async () => { if (app.current && !app.current.diff) (await loadDebug()).toggleBreakpoint(app.current.path, app.cursor.line); }),
+      keymap.on("run.start", () => { if (run.selected && !run.running(run.selected)) void run.start(run.selected); else app.side = "run"; }),
+      keymap.on("run.stop", async () => { if (debugActive()) (await loadDebug()).control("stop"); else if (run.selected) void run.stop(run.selected); }),
       // lane L6: the AI chat (Ctrl L asks about the selection, Ctrl Shift L opens the chat)
       keymap.on("ai.selection", () => ai.askAboutSelection()),
       keymap.on("ai.chat", () => { app.rightOpen = !app.rightOpen; if (app.rightOpen) ai.open(); }),
@@ -119,6 +131,7 @@
 <RenameDialog />
 <OpenFolderDialog />
 {#if app.palette}<SearchEverywhere />{/if}
+{#if debugLite.editing}{#await import("./organisms/BreakpointEditor.svelte") then m}<m.default />{/await}{/if}
 <!-- the dialog and its outbox load after the first paint (the editor keeps its script budget) -->
 {#if reportOn.on && reportOn.host}{#await import("./hana-ui/organisms/ReportHost.svelte") then m}<m.default send={reportSend} facts={reportFacts} />{/await}{/if}
 
@@ -144,6 +157,7 @@
       {#if git.status && (git.status.ahead || git.status.behind)}<StatusItem words={`↑${git.status.ahead} ↓${git.status.behind}`} testid="status-sync" />{/if}
       {#if lsp.stateOf("java")?.state === "starting"}<StatusItem dot="warn" words={detailText(lsp.stateOf("java")?.detail) || t("lsp.state.starting")} tipText={t("status.helper")} onclick={() => (app.bottom = "health")} testid="status-helper" />{:else if app.helperReady}<StatusItem dot="ok" words={t("status.helperReady")} tipText={t("status.helper")} onclick={() => (app.bottom = "health")} testid="status-helper" />{/if}
       <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
+    {#if debugLite.status !== "off"}<StatusItem dot={debugLite.status === "paused" ? "warn" : debugActive() ? "ok" : undefined} words={debugLite.headline} onclick={() => (app.side = "run")} testid="status-debug" />{/if}
     {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}
     {#snippet right()}

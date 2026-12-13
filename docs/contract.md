@@ -121,6 +121,15 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `install_update()` → `void`: Download, check the signature, install quietly and restart (shell; progress as `update_progress`).
 - `update_last_failure()` → `string | null`: The version whose quiet install did not take, once (shell).
 
+## B5
+- `debug_start(request)` → `DebugState`: Start a debug session: `kind` "service" (Gradle `bootRun` of `service_id` with the JDWP agent), "test" (Gradle test, `filter` = class or method), "attach_java" (a JVM listening on `port`), "node" (project-relative `script`) or "attach_node" (`--inspect` on `port`). Answers at once with `starting`; progress and the stop arrive as `debug_state` events. One session at a time (`engine.debug.alreadyRunning`).
+- `debug_control(action)` → `DebugState`: `continue`, `next` (step over), `step_in`, `step_out`, `pause`, `stop`, `restart`. Stepping while the program runs answers `engine.debug.notPaused`.
+- `debug_state()` → `DebugState`: The current state (status, stop reason, stack frames, scopes of the selected frame).
+- `debug_set_breakpoints(path, breakpoints)` → `DebugBreakpoint[]`: Replace the breakpoints of one file (1-based lines, optional `condition` / `log_message` = logpoint). Kept per folder on disk; a live session gets them at once and says which could not be placed (`verified` false + `message`).
+- `debug_breakpoints()` → `DebugFileBreakpoints[]`: Every breakpoint of the open folder.
+- `debug_variables(reference)` → `DebugVariable[]`: The children of a scope or a value with `reference` > 0.
+- `debug_select_frame(frameId)` → `DebugState`: Show another frame of the stopped stack (its scopes replace the old ones).
+- `debug_evaluate(expression, context)` → `DebugEvaluation`: Evaluate in the selected frame (`watch` | `hover` | `repl`); an expression that does not compile comes back with `error`, not as a failure.
 ## B6
 - `list_endpoints()` → `Endpoint[]`: Spring endpoints read from the source of every service (method, path with the class path joined, file, line, handler), no Java helper needed.
 - `http_files()` → `HttpFile[]`: `.http` / `.rest` files of the folder with their requests.
@@ -139,6 +148,8 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `link_open`: A `hanaeditor://` link was opened.
 - `ai_chat_chunk`: A piece of a chat answer from Hana Harness.
 - `update_progress`: Bytes downloaded of the update (`downloaded`, `total`).
+- `debug_state`: `DebugState` on every change of a debug session (start, stop at a breakpoint, step, end).
+- `debug_output`: `DebugOutput` a line for the Debug console (the program's own output and the adapter's messages).
 
 ## Error kinds
 `not_built`, `not_found`, `file`, `settings`, `language_helper`, `java`, `git`, `harness`, `bad_pattern`, `cancelled`, `internal` (`error.rs`).

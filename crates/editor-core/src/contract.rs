@@ -122,6 +122,15 @@ pub const COMMANDS: &[&str] = &[
     "check_update",
     "install_update",
     "update_last_failure",
+    // B5
+    "debug_start",
+    "debug_control",
+    "debug_state",
+    "debug_set_breakpoints",
+    "debug_breakpoints",
+    "debug_variables",
+    "debug_select_frame",
+    "debug_evaluate",
     // B6
     "list_endpoints",
     "http_files",
@@ -143,6 +152,8 @@ pub const EVENTS: &[&str] = &[
     "link_open",
     "ai_chat_chunk",
     "update_progress",
+    "debug_state",
+    "debug_output",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -855,6 +866,102 @@ pub struct UpdateProgress {
     pub total: Option<u64>,
 }
 
+// ---- B5 debug
+/// One breakpoint in a file. `line` is 1-based. `condition` stops only when the expression is true; `log_message` makes a logpoint
+/// (prints the text, `{expression}` parts are evaluated, and does not stop). `verified` / `message` come back from the adapter.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugBreakpoint {
+    pub line: u32,
+    #[serde(default)]
+    pub condition: Option<String>,
+    #[serde(default)]
+    pub log_message: Option<String>,
+    #[serde(default)]
+    pub verified: bool,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugFileBreakpoints {
+    pub path: String,
+    pub breakpoints: Vec<DebugBreakpoint>,
+}
+/// What to debug. `kind`: "service" (Gradle `bootRun` of `service_id`), "test" (Gradle test of `service_id`, `filter` = class or
+/// method), "attach_java" (a JVM that already listens on `port`), "node" (a script, project-relative `script`) or "attach_node"
+/// (a Node process started with `--inspect` on `port`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct DebugStartRequest {
+    pub kind: String,
+    #[serde(default)]
+    pub service_id: Option<String>,
+    #[serde(default)]
+    pub profiles: Vec<String>,
+    #[serde(default)]
+    pub filter: Option<String>,
+    #[serde(default)]
+    pub port: Option<u16>,
+    #[serde(default)]
+    pub script: Option<String>,
+}
+/// A stack frame. `path` is project-relative when the file is inside the folder, else absolute or `None` (no source: a framework
+/// or JDK class); such frames are `hidden` (the UI folds them into one line).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugFrame {
+    pub id: i64,
+    pub name: String,
+    pub path: Option<String>,
+    pub line: u32,
+    pub col: u32,
+    pub hidden: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugScope {
+    pub name: String,
+    pub reference: i64,
+    pub expensive: bool,
+}
+/// `reference` > 0 means the value has children (`debug_variables(reference)`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugVariable {
+    pub name: String,
+    pub value: String,
+    #[serde(rename = "type", default)]
+    pub type_name: Option<String>,
+    pub reference: i64,
+}
+/// `status`: "off" | "starting" | "running" | "paused" | "ended". `detail` is a words key (`engine.debug.*`, with `:argument`) while
+/// starting or after a failure. `reason`: "breakpoint" | "step" | "exception" | "pause" | other adapter words.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugState {
+    pub status: String,
+    pub session_id: Option<String>,
+    pub name: String,
+    pub kind: String,
+    pub detail: Option<String>,
+    pub reason: Option<String>,
+    pub frames: Vec<DebugFrame>,
+    pub frame_id: Option<i64>,
+    pub scopes: Vec<DebugScope>,
+    pub exit_code: Option<i32>,
+    /// The Run-tab run that holds the program's own output (Gradle), when there is one.
+    pub run_id: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugEvaluation {
+    pub value: String,
+    #[serde(rename = "type", default)]
+    pub type_name: Option<String>,
+    pub reference: i64,
+    /// The adapter's own error text (an expression that does not compile), shown as it is.
+    pub error: Option<String>,
+}
+/// `category`: "console" | "stdout" | "stderr" | "result" | "error".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DebugOutput {
+    pub category: String,
+    pub text: String,
+}
+
 // ---- events (payloads)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FileChanged {
@@ -1021,6 +1128,19 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "harness_forget_key",
                 "harness_threads",
                 "open_in_harness",
+            ],
+        ),
+        (
+            "B5",
+            &[
+                "debug_start",
+                "debug_control",
+                "debug_state",
+                "debug_set_breakpoints",
+                "debug_breakpoints",
+                "debug_variables",
+                "debug_select_frame",
+                "debug_evaluate",
             ],
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),

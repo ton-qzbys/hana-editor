@@ -4,6 +4,7 @@
   import RightPanel from "../organisms/RightPanel.svelte";
   import HarnessBanner from "../organisms/HarnessBanner.svelte";
   import NoticeBar from "../organisms/NoticeBar.svelte";
+  import { debugActive } from "../lib/debugLite.svelte";
   import { ops } from "../lib/fileOps.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
@@ -47,6 +48,7 @@
   <div class="main">
     {#if app.openFiles.length}<EditorTabs />{/if}
     <HarnessBanner />
+    {#if debugActive()}{#await import("../organisms/DebugToolbar.svelte") then m}<m.default />{/await}{/if}
     {#if app.current?.view === "graph"}
       {#await import("../organisms/GitGraph.svelte") then { default: GitGraph }}<GitGraph />{/await}
     {:else if app.current?.view === "conflict"}

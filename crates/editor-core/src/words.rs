@@ -75,6 +75,23 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.lsp.installFailed", "The language helper could not be installed"),
     ("engine.alreadyRunning", "This service is already running"),
     ("engine.gradleStart", "Gradle could not be started"),
+    ("engine.debug.alreadyRunning", "A debug session is already running"),
+    ("engine.debug.noSession", "There is no debug session running"),
+    ("engine.debug.notPaused", "The program is not stopped at a breakpoint"),
+    ("engine.debug.badRequest", "Hana Editor does not know how to debug that"),
+    ("engine.debug.cancelled", "Debugging was stopped before it started"),
+    ("engine.debug.noPort", "Hana Editor could not find a free port for the debugger"),
+    ("engine.debug.downloading", "Downloading the debugger: {text}%"),
+    ("engine.debug.building", "Gradle is building the program, waiting for it to start"),
+    ("engine.debug.javaStarting", "Waiting for the Java helper to get ready"),
+    ("engine.debug.attaching", "Connecting the debugger to the program"),
+    ("engine.debug.programEnded", "The program ended before the debugger could connect (exit code {text}). See the Run tab"),
+    ("engine.debug.programSlow", "The program did not start in 15 minutes, so debugging was stopped"),
+    ("engine.debug.bundleMissing", "The Java debugger is not loaded in the Java helper"),
+    ("engine.debug.adapterFailed", "The debugger answered with an error: {text}"),
+    ("engine.debug.adapterClosed", "The debugger closed the connection"),
+    ("engine.debug.noInitialized", "The debugger did not get ready in time"),
+    ("engine.debug.launchFailed", "The debugger could not start the program: {text}"),
 ];
 
 /// The English words of a key (the key itself when it is unknown, so nothing is ever blank).

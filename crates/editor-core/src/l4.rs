@@ -79,13 +79,18 @@ impl L4 {
 
     /// Starts `gradlew bootRun` for a service with the project's Java and the chosen profiles (`.env` + `.env.<profile>` as its environment).
     pub fn run_service(&self, service_id: &str, profiles: Vec<String>) -> Result<RunInfo, EditorError> {
+        self.run_service_with(service_id, profiles, &[])
+    }
+
+    /// Like `run_service`, with more Gradle arguments (the debugger adds `--init-script`).
+    pub fn run_service_with(&self, service_id: &str, profiles: Vec<String>, extra: &[String]) -> Result<RunInfo, EditorError> {
         let root = self.root()?;
         let service =
             services::discover(&root).into_iter().find(|s| s.id == service_id).ok_or_else(|| EditorError::NotFound(service_id.into()))?;
         if self.runs.running(&service.id, Kind::Run).is_some() {
             return Err(EditorError::Internal("engine.alreadyRunning".into()));
         }
-        let spec = self.gradle_spec(&root, &service, "bootRun", &[], profiles.clone(), Kind::Run)?;
+        let spec = self.gradle_spec(&root, &service, "bootRun", extra, profiles.clone(), Kind::Run)?;
         let mut map = self.load_map("run-choices.json");
         map.insert(service.id.clone(), json!(profiles));
         self.save_map("run-choices.json", &map)?;
@@ -178,6 +183,11 @@ impl L4 {
 
     /// `gradlew :module:test [--tests X]...`; when it ends the JUnit XML of this run is read and sent as `test_result` events.
     pub fn run_tests(&self, service_id: &str, filters: Vec<String>) -> Result<TestRunInfo, EditorError> {
+        self.run_tests_with(service_id, filters, &[])
+    }
+
+    /// Like `run_tests`, with more Gradle arguments (the debugger adds `--init-script`).
+    pub fn run_tests_with(&self, service_id: &str, filters: Vec<String>, more: &[String]) -> Result<TestRunInfo, EditorError> {
         let root = self.root()?;
         let service =
             services::discover(&root).into_iter().find(|s| s.id == service_id).ok_or_else(|| EditorError::NotFound(service_id.into()))?;
@@ -189,7 +199,7 @@ impl L4 {
             .get(&service.id)
             .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
             .unwrap_or_default();
-        let mut extra = vec![];
+        let mut extra: Vec<String> = more.to_vec();
         for f in &filters {
             extra.push("--tests".to_string());
             extra.push(f.clone());

@@ -26,14 +26,16 @@ export function findTests(text: string): TestSpot[] {
 export const isTestFile = (path: string): boolean => /(^|\/)src\/test\/.+\.java$/.test(path) || /Tests?\.java$/.test(path);
 
 class Mark extends GutterMarker {
-  constructor(readonly kind: string, readonly label: string) { super(); }
-  eq(o: Mark) { return o.kind === this.kind && o.label === this.label; }
+  constructor(readonly kind: string, readonly label: string, readonly cls = "", readonly method = "") { super(); }
+  eq(o: Mark) { return o.kind === this.kind && o.label === this.label && o.cls === this.cls && o.method === this.method; }
   toDOM() {
     const el = document.createElement("span");
     el.className = `cm-test-mark ${this.kind}`;
     el.textContent = this.kind === "passed" ? "✓" : this.kind === "failed" ? "✕" : "▷";
     el.setAttribute("aria-label", this.label);
     el.dataset.testid = "test-mark";
+    el.dataset.cls = this.cls; // the right-click menu (Debug this test) reads what the mark runs
+    el.dataset.method = this.method;
     return el;
   }
 }
@@ -48,7 +50,7 @@ export function testGutter(opts: { status: (cls: string, method?: string) => "pa
       const spot = spotsOf(view).find((s) => s.line === n);
       if (!spot) return null;
       const st = opts.status(spot.cls, spot.method);
-      return new Mark(st === "passed" || st === "failed" ? st : "run", opts.label(spot));
+      return new Mark(st === "passed" || st === "failed" ? st : "run", opts.label(spot), spot.cls, spot.method ?? "");
     },
     lineMarkerChange: (u) => u.transactions.some((tr) => tr.effects.some((e) => e.is(testsChanged))) || u.docChanged,
     domEventHandlers: {

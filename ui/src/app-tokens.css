@@ -105,6 +105,16 @@
   --c-syn-property: #ececeb;
 }
 
+/* B5 Debug: the paused line, a breakpoint dot, the values written after a line, the breakpoint box */
+:root {
+  --c-debug-line: color-mix(in srgb, var(--c-warning) 12%, transparent);
+  --c-debug-bp: var(--c-danger);
+  --size-bp-dot: 12px;
+  --w-debug-gutter: 28px;
+  --w-debug-pop: 320px;
+  --h-debug-console-row: 28px;
+}
+
 /* A named theme re-colours the workbench: inside these two boxes (the middle of the window, and the status bar) the app's colour tokens
    are read from the theme's `--wb-*`, so every part in them, hana-ui's too, follows without knowing. The title bar and everything that
    opens over the window (dialogs, menus, tips) is outside the boxes and keeps Hana's tokens. */
