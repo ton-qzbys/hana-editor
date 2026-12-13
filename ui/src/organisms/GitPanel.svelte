@@ -20,6 +20,12 @@
   let branch = $state("");
   $effect(() => { branch = git.branch; });
   const mark = (s: string) => (s === "?" ? "U" : s);
+  /** One Pull for the whole Editor: the graph's (it asks merge or rebase when the branch has diverged). */
+  async function pull() {
+    const { graph } = await import("../lib/gitGraph.svelte");
+    await graph.open();
+    await graph.pull();
+  }
 </script>
 
 <div class="git" data-testid="git-panel">
@@ -38,7 +44,7 @@
       <div class="row">
         <Button variant="primary" label={t("git.commit")} disabled={!!why || !!git.busy} disabledReason={why} quietReason onclick={() => git.commit()} testid="git-commit">{t("git.commit")}</Button>
         <Button label={t("git.push", { n: ahead })} disabled={!!git.busy} onclick={() => git.push()} testid="git-push">{t("git.push", { n: ahead })} {ahead ? "↑" : ""}</Button>
-        <Button variant="ghost" label={t("git.pull")} disabled={!!git.busy} onclick={() => git.pull()} testid="git-pull">{t("git.pull")}{behind ? ` ↓${behind}` : ""}</Button>
+        <Button variant="ghost" label={t("git.pull")} disabled={!!git.busy} onclick={pull} testid="git-pull">{t("git.pull")}{behind ? ` ↓${behind}` : ""}</Button>
       </div>
       {#if git.error}<p class="err" role="alert" data-testid="git-error">{git.error}</p>{/if}
       {#if git.done}<p class="ok" role="status" data-testid="git-done">{git.done}</p>{/if}

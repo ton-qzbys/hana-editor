@@ -226,3 +226,11 @@ test("Pull on a diverged branch asks merge or rebase instead of only saying it c
   await page.getByTestId("dlg-pull-rebase").click();
   await expect(page.getByTestId("dlg-pull")).toBeHidden();
 });
+
+test("the Git panel's Pull button uses the same dialog when the branch has diverged", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th&diverged");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.click('[data-testid="rail-git"]');
+  await page.getByTestId("git-pull").click();
+  await expect(page.getByTestId("dlg-pull")).toBeVisible();
+});
