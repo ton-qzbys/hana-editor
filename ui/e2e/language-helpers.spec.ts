@@ -125,6 +125,7 @@ test("F12 while the Java helper loads says why at the cursor instead of doing no
 
 test("Ctrl held over a name underlines it as a link and a Ctrl click goes to the source", async ({ page }) => {
   await openController(page);
+  await expect(page.getByTestId("code-lens").first()).toBeVisible(); // the lens lines are in, so nothing moves under the pointer
   const word = page.locator(".cm-line", { hasText: "private final OrderService orderService;" }).getByText("OrderService").first();
   await word.hover();
   await page.keyboard.down("Control");
@@ -138,6 +139,7 @@ test("Ctrl held over a name underlines it as a link and a Ctrl click goes to the
 
 test("hovering a name shows the card with the two ways on", async ({ page }) => {
   await openController(page);
+  await expect(page.getByTestId("code-lens").first()).toBeVisible(); // the lens lines are in, so nothing moves under the pointer
   await page.locator(".cm-line", { hasText: "private final OrderService orderService;" }).getByText("orderService").first().hover();
   const card = page.getByTestId("hover-card");
   await expect(card).toBeVisible();
@@ -161,4 +163,57 @@ test("Shift F12 shows who uses the name as a peek under the line; arrows choose,
   await page.keyboard.press("Shift+F12");
   await page.getByTestId("peek-panel").click();
   await expect(page.getByTestId("usages-count")).toBeVisible();
+});
+
+test("breadcrumbs show where the cursor is in the file and a click lists the neighbours", async ({ page }) => {
+  await openController(page);
+  await page.locator(".cm-line", { hasText: "return orderService.findById(id)" }).click();
+  const crumbs = page.getByTestId("crumb-symbol");
+  await expect(crumbs.first()).toContainText("OrderController");
+  await expect(crumbs.nth(1)).toContainText("get");
+  await crumbs.nth(1).click();
+  await expect(page.getByTestId("crumb-menu")).toContainText("create");
+  await page.screenshot({ path: "e2e/screens/b1-breadcrumbs-1280-dark.png" });
+  await page.getByTestId("crumb-menu").getByText("create").click();
+  await expect(page.getByTestId("status-cursor")).toContainText("25");
+});
+
+test("a code lens above each method shows how many places use it", async ({ page }) => {
+  await openController(page);
+  await expect(page.getByTestId("code-lens").first()).toBeVisible();
+  await expect(page.getByTestId("lens-usages").first()).toContainText("จุดที่ใช้");
+  await page.screenshot({ path: "e2e/screens/b1-code-lens-1280-dark.png" });
+  await page.getByTestId("lens-usages").first().click();
+  await expect(page.getByTestId("peek")).toBeVisible();
+});
+
+test("a light bulb on a line with a problem offers the quick fix and applies it as one change", async ({ page }) => {
+  await openController(page);
+  await page.locator(".cm-line", { hasText: "public ResponseEntity<OrderDto> create(" }).click();
+  await expect(page.getByTestId("quickfix-bulb").last()).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/b1-quick-fix-bulb-1280-dark.png" });
+  await page.keyboard.press("Alt+Enter");
+  const item = page.getByTestId("nav-menu-item").first();
+  await expect(item).toContainText("Import java.util.List");
+  await page.screenshot({ path: "e2e/screens/b1-quick-fix-menu-1280-dark.png" });
+  await item.click();
+  await expect(page.locator(".cm-content")).toContainText("import java.util.List;");
+});
+
+test("the call hierarchy opens in the bottom panel and goes one level deeper on a click", async ({ page }) => {
+  await openController(page);
+  await cursorInOrderService(page);
+  await page.keyboard.press("Shift+Alt+h");
+  await expect(page.getByTestId("hier-incoming")).toBeVisible();
+  await expect(page.getByTestId("hier-row").first()).toBeVisible();
+  await page.getByTestId("hier-row").first().getByRole("button").first().click();
+  await expect(page.getByTestId("hier-row").nth(1)).toContainText("OrderController.create");
+  await page.screenshot({ path: "e2e/screens/b1-hierarchy-1280-dark.png" });
+});
+
+test("Ctrl F12 on an injected variable lands on its implementation (one result opens it)", async ({ page }) => {
+  await openController(page);
+  await cursorInOrderService(page);
+  await page.keyboard.press("Control+F12");
+  await expect(page.getByTestId("tab-OrderService.java")).toHaveAttribute("aria-current", "true");
 });

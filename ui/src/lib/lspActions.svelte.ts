@@ -53,6 +53,18 @@ class LspActions {
     if (!view || !file) return;
     await (await nav()).goToImplementationAt(view, view.state.selection.main.head, file.path);
   }
+  async quickFix() {
+    const view = editorRef.view, file = app.current;
+    if (!view || !file) return;
+    await (await import("./nav/quickfix")).openQuickFix(view, file.path);
+  }
+  /** Call hierarchy / type hierarchy of the name at the cursor, in the bottom panel. */
+  async hierarchyAt(kind: "calls" | "types") {
+    const h = this.here();
+    if (!h) return;
+    if (!h.word) { ops.say({ text: t("nav.noName") }, 3); return; }
+    await (await import("./nav/hierarchy.svelte")).hierarchy.show(kind, h.path, h.line, h.col, h.word);
+  }
   /** Shift F12: who uses the cursor's name, as a peek under the line; "Show in panel" keeps the list in the bottom tab. */
   async findUsages() {
     const view = editorRef.view, file = app.current;
@@ -152,6 +164,9 @@ class LspActions {
     const offs = [
       keymap.on("editor.goToDefinition", () => void this.goToDefinition()),
       keymap.on("editor.findUsages", () => void this.findUsages()),
+      keymap.on("editor.quickFix", () => void this.quickFix()),
+      keymap.on("editor.callHierarchy", () => void this.hierarchyAt("calls")),
+      keymap.on("editor.typeHierarchy", () => void this.hierarchyAt("types")),
       keymap.on("editor.goToImplementation", () => void this.goToImplementation()),
       keymap.on("editor.rename", () => this.startRename()),
       keymap.on("editor.format", () => void this.format()),

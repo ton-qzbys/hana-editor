@@ -14,6 +14,11 @@ export const navTheme = EditorView.baseTheme({
   ".cm-hover-card button:hover": { background: "var(--c-surface-sunken)" },
   ".cm-hover-card kbd": { marginInlineStart: "var(--space-1)", fontFamily: "var(--font-term)", color: "var(--c-text-muted)" },
 
+  ".cm-lens": { padding: "var(--space-1) 0 0 0", fontFamily: "var(--font-ui)", fontSize: "var(--fs-12)", lineHeight: "var(--lh-ui)", color: "var(--c-text-faint)" },
+  ".cm-lens button": { font: "inherit", border: 0, background: "transparent", color: "inherit", padding: 0, cursor: "pointer" },
+  ".cm-lens button:hover": { color: "var(--c-text)", textDecoration: "underline" },
+  ".cm-bulb-gutter": { width: "var(--space-5)" },
+  ".cm-bulb": { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "100%", color: "var(--c-warning-text, var(--c-accent))", cursor: "pointer" },
   ".cm-peek": { margin: "var(--space-1) var(--space-3)", border: "var(--border-w) solid var(--c-border)", borderRadius: "var(--radius-md)", background: "var(--c-surface)", color: "var(--c-text)", fontFamily: "var(--font-ui)", fontSize: "var(--fs-13)", overflow: "hidden" },
   ".cm-peek-head": { display: "flex", alignItems: "center", gap: "var(--space-3)", padding: "var(--space-1) var(--space-3)", borderBottom: "var(--border-w) solid var(--c-border)", background: "var(--c-surface-sunken)" },
   ".cm-peek-title": { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },

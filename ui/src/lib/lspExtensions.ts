@@ -17,6 +17,12 @@ import { peekExtension } from "./nav/peek";
 import { peekHost } from "./nav/actions";
 import { navTheme } from "./nav/theme";
 import { navNote } from "./nav/note.svelte";
+import { codeLens, type LensExtra } from "./nav/codeLens";
+import { quickFix, openQuickFix } from "./nav/quickfix";
+import { tests } from "./tests.svelte";
+import { run } from "./run.svelte";
+import { findTests, isTestFile } from "./testGutter";
+import type { DocSymbol } from "./contract";
 
 // what a peek hands to the bottom panel (wired when the code area's chunk loads, so the first paint does not carry CodeMirror)
 hooks.usages = (word, items) => { lspActions.usages = { word, items }; };
@@ -85,6 +91,19 @@ function hoverCard(view: EditorView, pos: number, path: string, text: string): H
   return dom;
 }
 
+/** The Run and Test links of the code lens: only where the app knows how (a test class or `@Test` method, a `main` method). */
+function lensExtras(path: string, sym: DocSymbol): LensExtra[] {
+  const out: LensExtra[] = [];
+  const service = () => tests.serviceFor(path);
+  if (isTestFile(path) && (sym.kind === "class" || sym.kind === "method")) {
+    const spots = findTests(app.openFiles.find((f) => f.path === path)?.text ?? "");
+    const spot = sym.kind === "class" ? spots.find((x) => !x.method) : spots.find((x) => x.method === sym.name);
+    if (spot) out.push({ label: t("lens.test"), run: () => void tests.start(service(), spot.method ? `${spot.cls}.${spot.method}` : spot.cls) });
+  }
+  if (sym.kind === "method" && sym.name === "main") out.push({ label: t("lens.run"), run: () => void run.start(service() ?? "") });
+  return out;
+}
+
 /** Everything lane L3 puts into the code area of one file: completion, hover, F12 / Ctrl click, underlines, and keeping the helper's copy of the text current. */
 export function lspExtensions(path: string): Extension[] {
   if (!hasHelper(path)) return [];
@@ -96,7 +115,9 @@ export function lspExtensions(path: string): Extension[] {
       if (!h) return null;
       return { pos, above: true, create: (view) => ({ dom: hoverCard(view, pos, path, h.text) }) };
     }, { hideOnChange: true }),
-    navTheme, ctrlLink(path), peekExtension(peekHost),
+    navTheme, ctrlLink(path), peekExtension(peekHost), quickFix(path),
+    codeLens(path, { enabled: () => app.settings.language_helper_mode !== "light", extras: (sym) => lensExtras(path, sym) }),
+    keymap.of([{ key: "Alt-Enter", run: (view) => { void openQuickFix(view, path); return true; } }]),
     keymap.of([{ key: "F12", run: (view) => { void goToDefinitionAt(view, view.state.selection.main.head, path); return true; } }]),
     EditorView.domEventHandlers({
       mousedown(e, view) {

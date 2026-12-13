@@ -1,6 +1,7 @@
 import { app } from "../state.svelte";
 import { detailText, hasHelper, helperOf, lsp } from "../lsp.svelte";
-import { t } from "../i18n";
+import { t, type MsgKey } from "../i18n";
+import { errorWords } from "../fileOps.svelte";
 
 /** Why a language question about this file cannot be answered right now, in words, or null when the helper can be asked.
  *  This is what the note at the pointer says instead of nothing. */
@@ -18,3 +19,10 @@ export function blockedWords(path: string): string | null {
   if (s?.state === "failed" || s?.state === "missing") return t("nav.why.failed", { name, why: detailText(s.detail) || t("lsp.state.failed") });
   return null;
 }
+
+/** The words of an error of a language question: the core's `engine.*` key, else the line of its kind. */
+export const lspWords = (e: unknown): string => {
+  const d = (e as { detail?: string } | null)?.detail;
+  return d?.startsWith("engine.") ? t(d as MsgKey) : errorWords(e) || t("error.language_helper");
+};
+
