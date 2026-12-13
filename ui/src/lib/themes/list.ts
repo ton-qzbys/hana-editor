@@ -1,4 +1,4 @@
-import { EDITOR_THEMES } from "../editorThemes";
+import { EDITOR_THEMES } from "../editorThemeData";
 
 /** The 15 editor themes: id, name, dark/light and the six colours the picker tile paints its sample with. THE one list: the core's
  *  `list_themes` (`crates/editor-core/src/firstrun.rs`) has the same ids in the same order (a vitest checks), L1 builds the real

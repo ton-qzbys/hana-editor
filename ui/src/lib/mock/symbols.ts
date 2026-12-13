@@ -28,7 +28,7 @@ export const implementation = (text: string, path: string, line: number, col: nu
   path.endsWith(".java") && wordAt(text, line, col) ? [{ path: "src/main/java/com/acme/order/service/OrderService.java", line: 12, col: 13 }] : [];
 
 export const codeActions = (text: string, path: string, line: number): CodeAction[] =>
-  path.endsWith(".java") && text.split("\n")[line]?.includes("List<")
+  path.endsWith(".java") && (line === 24 || text.split("\n")[line]?.includes("List<"))
     ? [{ title: "Import java.util.List", kind: "quickfix", preferred: true, edits: { files: [{ path, edits: [{ line: 1, col: 0, end_line: 1, end_col: 0, new_text: "import java.util.List;\n" }] }] } }]
     : [];
 

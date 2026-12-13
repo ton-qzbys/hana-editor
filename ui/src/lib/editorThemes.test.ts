@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { contrast, DEFAULT_EDITOR_THEME, EDITOR_THEMES, themeById, themeStyle, workbenchStyle } from "./editorThemes";
+import { beforeAll, describe, expect, it } from "vitest";
+import { contrast, DEFAULT_EDITOR_THEME, loadThemes, themeById, themeStyle, workbenchStyle } from "./editorThemes";
+import { EDITOR_THEMES } from "./editorThemeData";
 import { DEFAULT_SETTINGS } from "./contract";
 import { THEME_LIST } from "./themes/list";
 import { codeStyle } from "./editorLook";
+
+beforeAll(async () => { await loadThemes(); });
 
 describe("editor themes", () => {
   it("has 12 dark and 3 light themes with unique ids; the default is Hana Dark", () => {

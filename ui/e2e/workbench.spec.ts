@@ -77,3 +77,18 @@ for (const theme of ["hana-dark", "one-dark", "dracula"]) {
     await page.screenshot({ path: `e2e/screens/explorer-${theme}.png` });
   });
 }
+
+test("names are not cut at the default sidebar width; a narrow sidebar cuts them and hover shows the whole path", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "dracula");
+  for (const p of ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/api", "src/main/resources"]) await page.getByTestId(`tree-${p}`).click();
+  const cutNames = () => page.locator('[data-testid="file-tree"] .name').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  expect(await cutNames()).toEqual([]);
+  await page.evaluate(() => localStorage.setItem("editor.sidebarWidth", "200"));
+  await page.reload();
+  await page.waitForSelector('[data-testid="file-tree"]');
+  for (const p of ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/api"]) await page.getByTestId(`tree-${p}`).click();
+  const file = page.locator('[data-path$="OrderController.java"]');
+  await file.hover();
+  await expect(file.locator(".name")).toHaveAttribute("data-tip", /OrderController\.java$/);
+});

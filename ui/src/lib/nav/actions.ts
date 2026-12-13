@@ -8,11 +8,8 @@ import { blockedWords } from "./reason";
 import { closePeek, openPeek, refreshPeek, type PeekHost, type PeekItem, type PeekState } from "./peek";
 import { editorRef } from "../editorView";
 
-/** The words of an error of a language question: the core's `engine.*` key, else the line of its kind. */
-export const lspWords = (e: unknown): string => {
-  const d = (e as { detail?: string } | null)?.detail;
-  return d?.startsWith("engine.") ? t(d as MsgKey) : errorWords(e) || t("error.language_helper");
-};
+export { lspWords } from "./reason";
+import { lspWords } from "./reason";
 
 /** Say something at the pointer (or, for a key, at the cursor): where the person was looking. */
 export function sayAt(view: EditorView, pos: number, text: string, at?: { x: number; y: number }) {
@@ -108,11 +105,27 @@ export async function goToDefinitionAt(view: EditorView, pos: number, path: stri
   showPeek(view, pos, t("nav.definitions", { name: word, n: items.length }), items);
 }
 
+/** Spring: on an injected variable (`orderService`) the classes to look for are those of its declared type, so the lookup moves to the
+ *  type's name in its declaration (a field, or a constructor parameter) in this file. */
+function declaredTypeSpot(view: EditorView, pos: number): { line: number; col: number } | null {
+  const w = view.state.wordAt(pos);
+  const word = w ? view.state.doc.sliceString(w.from, w.to) : "";
+  if (!word || /^[A-Z]/.test(word)) return null;
+  const text = view.state.doc.toString();
+  const m = new RegExp(`\\b([A-Z]\\w*)(?:<[^>]*>)?\\s+${word.replace(/\$/g, "\\$")}\\s*[;=,)]`).exec(text);
+  if (!m) return null;
+  return lineCol(view, m.index);
+}
+
 export async function goToImplementationAt(view: EditorView, pos: number, path: string) {
   const { line, col } = lineCol(view, pos);
   const word = wordAt(view, pos);
-  const spots = await askHelper(view, pos, path, () => app.api.lspImplementation(path, line, col));
+  let spots = await askHelper(view, pos, path, () => app.api.lspImplementation(path, line, col));
   if (!spots) return;
+  if (!spots.length) {
+    const type = declaredTypeSpot(view, pos);
+    if (type) spots = await app.api.lspImplementation(path, type.line, type.col).catch(() => []);
+  }
   if (!spots.length) { sayAt(view, pos, t("nav.noImplementation", { name: word })); return; }
   if (spots.length === 1) { await app.openAt(spots[0].path, spots[0].line + 1, spots[0].col + 1); return; }
   const items = await itemsOf(spots);

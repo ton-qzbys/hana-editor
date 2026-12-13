@@ -57,7 +57,10 @@ class LspState {
   }
 
   /** Ask for problems every two seconds while something shows them (the Problems tab or the editor's underlines). */
+  private watchers = 0;
   watch(on: boolean) {
+    this.watchers = Math.max(0, this.watchers + (on ? 1 : -1));
+    on = this.watchers > 0;
     if (on && !this.timer) { void this.refreshProblems(); this.timer = setInterval(() => void this.refreshProblems(), 2000); }
     if (!on && this.timer) { clearInterval(this.timer); this.timer = undefined; }
   }
