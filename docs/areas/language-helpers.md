@@ -96,3 +96,18 @@ Command: `HANA_JDTLS_DATA=<data folder, empty = download both> HANA_JDTLS_ROOT=<
 - Windows `node.exe` (about 100 MB) is smaller than the Linux `node` (about 147 MB unpacked, as measured in the cloud), so the Linux numbers in the cloud runs overstate Windows. The Java chunk is only fetched when a Java file opens, the web chunk only when a TS/JS/HTML/CSS file opens.
 
 NOT tried (mirror): `release.ps1` helper step (not parsed or run in the cloud), nothing uploaded, so `editor/helpers-*` does not exist on the site yet and every start today falls through to the original source; real network where only our site is reachable.
+
+## Real helpers answer the navigation questions (B1 follow-up)
+
+Ignored tests in `crates/editor-core/tests/real_navigation.rs`, through `Core::handle` only (no UI), with the app's own downloads (jdtls + JRE 25, Node + npm packages) into `HANA_NAV_DATA`:
+
+`HANA_NAV_DATA=/tmp/hana-nav-data cargo test -p editor-core --test real_navigation -- --ignored --nocapture --test-threads=1` (`HANA_NAV_WAIT=<seconds>`, default 420, is how long one question may stay unanswered while the helper imports).
+
+- `real_jdtls_answers_the_navigation_questions_on_the_spring_sample`: copies `tests/fixtures/spring-sample`, adds `Greeter` (interface), `PoliteGreeter` (`@Service`), `GreetingController` and `Broken` (`List<String>` without an import). Checks symbols, definition, references (the code lens count), implementation of the method and of the injected `Greeter` type (Spring), hover (Javadoc text), quick fix "Import 'List' (java.util)", incoming calls and subtypes.
+- `real_typescript_server_answers_the_navigation_questions`: a small TS project; same questions, quick fix = missing import.
+
+Timings in the cloud (Linux, Java 21 project, jdtls 1.64.0 on JRE 25, warm Gradle caches): jdtls first answer (symbols, includes download check + import) 4.9 s; definition 0.4 s; references 5.6 to 6.4 s (first reference search loads the index); implementation 0.13 s (injected type 0.01 s); hover 0.1 s; quick fix 0.4 s; incoming calls 0.07 s; subtypes 0.01 s; whole run 12.6 s. TypeScript (fresh data folder): first answer 19.4 s including downloads; definition 27 ms; references 41 ms; implementation 51 ms; hover 3 ms; code action 529 ms; incoming calls 5 ms.
+
+What the real run taught: jdtls puts its title as `Import 'List' (java.util)` and offers `com.sun…`/`java.awt` first, so the UI shows the list and does not apply the first one; its `edit` uses `changes` (handled), and `convert::action_edit` also reads an edit wrapped in a `java.apply.workspaceEdit` command. A zero-width range at the word with the helper's own diagnostic is enough to get the import fixes.
+
+Organize imports on save: setting `organize_imports_on_save` (off by default, Settings › Editor). `lsp_code_actions` takes an optional `only` kind; the save step asks `source.organizeImports` for the whole file, applies the edit as one change and keeps the file as it is when the helper is not ready or has no such action. NOT tried: organize imports against a real jdtls / tsserver (the fake server and the setting only), Windows.

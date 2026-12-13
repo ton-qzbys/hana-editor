@@ -373,6 +373,8 @@ export const EN: Record<MainKey, string> = {
   "settings.editor.tabSize": "Spaces per indent",
   "settings.editor.tabSizeHelp": "For files opened from now on",
   "settings.editor.formatOnSave": "Format on save",
+  "settings.editor.organizeOnSave": "Organize imports on save",
+  "settings.editor.organizeOnSaveHelp": "Removes unused imports and sorts the rest when the language helper is ready; otherwise the file is saved as it is",
   "settings.editor.formatOnSaveHelp": "Uses the file's language helper; if it is not ready the file is saved as it is",
   "settings.theme.help": "A theme colours only the code area; the rest of the app keeps Hana's colours",
   "settings.theme.sample": "Code sample",

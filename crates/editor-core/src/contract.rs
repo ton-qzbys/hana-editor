@@ -172,6 +172,8 @@ pub struct Settings {
     pub font_size: u32,
     pub tab_size: u32,
     pub format_on_save: bool,
+    /// Organize imports (the helper's `source.organizeImports` action) when a file is saved.
+    pub organize_imports_on_save: bool,
     /// AI ghost text through Hana Harness.
     pub ai_completion: bool,
     /// Languages where ghost text is off.
@@ -202,6 +204,7 @@ impl Default for Settings {
             font_size: 14,
             tab_size: 4,
             format_on_save: false,
+            organize_imports_on_save: false,
             ai_completion: true,
             ai_completion_off_languages: vec![],
             language_helper_mode: "on_open".into(),
