@@ -112,7 +112,7 @@ impl Backend for JavaBackend {
         let plugin = adapters::ensure_java_bundle(&ctx.data_dir, self.mirror.as_deref(), &download_progress(ctx))?;
         let jdk = adapters::ensure_debug_jdk(&ctx.data_dir, self.mirror.as_deref(), &download_progress(ctx))?;
         if plugin || jdk {
-            // a helper that is already running started without the plugin or on the JRE: it restarts to pick them up
+            // a helper that is already running started without the plugin or on another runtime: it restarts to pick them up
             self.lsp.stop_named("java");
         }
         (ctx.progress)(None);
