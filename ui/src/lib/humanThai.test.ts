@@ -54,6 +54,12 @@ const GLUED = new RegExp(`${TH}[A-Za-z]{2,}(?![A-Za-z\\-_.:/(])|(?<![A-Za-z\\-_.
 describe("Thai text sounds like a person", () => {
   const lines = thaiLines();
 
+  it("reads every catalog part under i18n/parts/ (a new lane's lazy catalog is checked without touching this test)", () => {
+    const parts = readdirSync(join(ROOT, "i18n/parts")).filter((n) => n.endsWith(".th.ts"));
+    expect(parts.length).toBeGreaterThan(0);
+    for (const n of parts) expect(lines.some((l) => l.at === `i18n/parts/${n}:${lines.find((x) => x.at.startsWith(`i18n/parts/${n}:`))?.at.split(":")[1]}`), n).toBe(true);
+  });
+
   it("has no stiff or translated phrases", () => {
     const hits: string[] = [];
     for (const { at, line } of lines) for (const s of STIFF) if (s.re.test(line)) hits.push(`${at} → ${s.say}: ${line}`);

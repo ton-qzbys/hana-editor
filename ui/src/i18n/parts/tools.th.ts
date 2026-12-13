@@ -55,13 +55,13 @@ export const TOOLS_TH = {
   "health.helperOff": "ยังไม่ทำงาน จะเริ่มเองเมื่อเปิดไฟล์ชนิดนี้",
   "health.openHelpers": "เปิดตั้งค่าตัวช่วยภาษา",
   "health.nodeOk": "Node ของ Editor พร้อมใช้งาน",
-  "health.nodeIdle": "ยังไม่ได้ใช้ จะดาวน์โหลดและเริ่มเมื่อเปิดไฟล์ TypeScript หรือ JavaScript",
+  "health.nodeIdle": "ยังไม่ได้ใช้ จะ download และเริ่มเมื่อเปิดไฟล์ TypeScript หรือ JavaScript",
   "health.nodeMissing": "ยังไม่ได้ติดตั้ง Node ของ Editor ที่ตัวช่วย TypeScript ใช้",
   "health.gitOk": "อยู่ที่ branch {branch}",
   "health.gitWait": "กำลังอ่านสถานะ Git",
   "health.openGit": "เปิดตั้งค่า Git",
   "health.harnessOk": "เชื่อมกับ Hana Harness แล้ว",
-  "health.harnessWait": "ยังไม่ได้เชื่อมกับ Hana Harness",
+  "health.harnessWait": "ยังไม่ได้เชื่อมกับ Hana Harness", // human-ok: same state, shown on the health page
   "health.openHarness": "เปิดตั้งค่า Hana Harness",
   "health.helperOf": "ตัวช่วย {name}",
 } as const;
