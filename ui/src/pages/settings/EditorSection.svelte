@@ -12,6 +12,9 @@
 <SettingRow title={t("settings.editor.fontSize")} help={t("settings.editor.fontSizeHelp")}>
   <div class="size"><Slider label={t("settings.editor.fontSize")} min={11} max={24} value={app.settings.font_size} onchange={(v) => app.saveSettings({ font_size: v })} /><span data-testid="font-size-value">{app.settings.font_size}</span></div>
 </SettingRow>
+<SettingRow title={t("settings.editor.organizeOnSave")} help={t("settings.editor.organizeOnSaveHelp")}>
+  <Switch label={t("settings.editor.organizeOnSave")} testid="setting-organize-on-save" checked={app.settings.organize_imports_on_save} onchange={(v) => app.saveSettings({ organize_imports_on_save: v })} />
+</SettingRow>
 <SettingRow title={t("settings.editor.fontFamily")} help={t("settings.editor.fontFamilyHelp")}>
   <Input bind:value={family} mono label={t("settings.editor.fontFamily")} placeholder={t("settings.editor.fontFamilyHint")} testid="setting-font-family" onchange={(v) => app.saveSettings({ font_family: v.trim() })} />
 </SettingRow>

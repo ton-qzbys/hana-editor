@@ -137,6 +137,24 @@ class LspActions {
   }
 
   // ---- format
+  /** The helper's `source.organizeImports` action for the whole file, applied as one change (Ctrl Z takes it back). Quiet: any miss keeps the file as it is. */
+  async organizeImports(): Promise<boolean> {
+    const view = editorRef.view;
+    const file = app.current;
+    if (!view || !file || file.content.read_only || !hasHelper(file.path)) return false;
+    try {
+      await this.sync(file.path);
+      const last = view.state.doc.lines - 1;
+      const acts = await app.api.lspCodeActions(file.path, 0, 0, last, view.state.doc.line(last + 1).length, "source.organizeImports");
+      const a = acts.find((x) => x.kind?.startsWith("source.organizeImports"));
+      const edits = a?.edits.files.find((f) => f.path === file.path)?.edits ?? [];
+      if (!edits.length) return false;
+      const text = view.state.doc.toString();
+      view.dispatch({ changes: edits.map((e) => ({ from: offsetOf(text, e.line, e.col), to: offsetOf(text, e.end_line, e.end_col), insert: e.new_text })) });
+      return true;
+    } catch { return false; }
+  }
+
   /** Format the file in front (or only the selected lines). Returns true when the file was changed. */
   async format(quiet = false): Promise<boolean> {
     const view = editorRef.view;
@@ -162,7 +180,9 @@ class LspActions {
 
   register(keymap: { on: (id: string, fn: () => void) => () => void }): () => void {
     ops.beforeSave = async (path) => {
-      if (app.settings.format_on_save && path === app.active) await this.format(true);
+      if (path !== app.active) return;
+      if (app.settings.organize_imports_on_save) await this.organizeImports();
+      if (app.settings.format_on_save) await this.format(true);
     };
     const offs = [
       keymap.on("editor.goToDefinition", () => void this.goToDefinition()),

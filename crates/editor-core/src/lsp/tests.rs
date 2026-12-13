@@ -142,7 +142,7 @@ fn answers_come_back_in_contract_shapes_and_the_server_starts_once() {
         (syms.len(), syms[0].kind.as_str(), syms[1].depth, syms[1].kind.as_str(), syms[1].start_line, syms[1].line),
         (2, "class", 1, "method", 3, 4)
     );
-    let acts = lsp.code_actions(&p, 0, 0, 0, 3).unwrap();
+    let acts = lsp.code_actions(&p, 0, 0, 0, 3, "").unwrap();
     assert_eq!(acts.len(), 1, "an action without an edit is left out");
     assert!(acts[0].preferred && acts[0].edits.files[0].edits[0].new_text.starts_with("import "));
     let calls = lsp.hierarchy(&p, 4, 10, "incoming").unwrap();
