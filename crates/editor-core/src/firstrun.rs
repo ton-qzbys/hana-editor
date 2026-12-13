@@ -47,6 +47,7 @@ pub const VSCODE_COMMANDS: &[(&str, &str)] = &[
     ("editor.action.rename", "editor.rename"),
     ("editor.action.goToReferences", "editor.findUsages"),
     ("editor.action.revealDefinition", "editor.goToDefinition"),
+    ("editor.action.goToImplementation", "editor.goToImplementation"),
     ("editor.action.commentLine", "editor.commentLine"),
     ("editor.action.copyLinesDownAction", "editor.duplicateLine"),
     ("editor.action.deleteLines", "editor.deleteLine"),
