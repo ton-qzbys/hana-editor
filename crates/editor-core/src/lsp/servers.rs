@@ -2,7 +2,7 @@
 //! the state is "missing" with a `words` key that says what is missing (Settings › Language helpers shows it).
 use super::rpc::Client;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 
 /// The four helper families, in the order Settings shows them.
@@ -40,15 +40,10 @@ pub fn command_for(helper: &str, data_dir: &Path, root: &Path) -> Result<(PathBu
 
 /// Start the process and wrap its stdio in a [`Client`].
 pub fn spawn(program: &Path, args: &[String], cwd: &Path, env: &[(String, String)]) -> Result<Arc<Client>, String> {
-    let mut cmd = Command::new(program);
+    let mut cmd = crate::proc::quiet(program);
     cmd.args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     for (k, v) in env {
         cmd.env(k, v);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console flash on the owner's screen
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let stdin = child.stdin.take().ok_or("no stdin")?;
@@ -56,22 +51,7 @@ pub fn spawn(program: &Path, args: &[String], cwd: &Path, env: &[(String, String
     Ok(Client::new(stdout, stdin, Some(child)))
 }
 
-/// Memory of a process in MB (Linux `/proc`, Windows `tasklist`, Mac `ps`); `None` when the system will not say.
-pub fn process_ram_mb(pid: u32) -> Option<f64> {
-    if cfg!(target_os = "linux") {
-        let s = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-        let kb: f64 = s.lines().find(|l| l.starts_with("VmRSS:"))?.split_whitespace().nth(1)?.parse().ok()?;
-        return Some(kb / 1024.0);
-    }
-    if cfg!(windows) {
-        let out = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]).output().ok()?;
-        let text = String::from_utf8_lossy(&out.stdout).to_string();
-        let mem = text.split("\",\"").nth(4)?.trim_end_matches(['"', '\r', '\n', ' ']).replace([',', ' ', 'K'], "");
-        return mem.parse::<f64>().ok().map(|k| k / 1024.0);
-    }
-    let out = Command::new("ps").args(["-o", "rss=", "-p", &pid.to_string()]).output().ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().ok().map(|k| k / 1024.0)
-}
+pub use crate::proc::process_ram_mb;
 
 #[cfg(test)]
 mod tests {

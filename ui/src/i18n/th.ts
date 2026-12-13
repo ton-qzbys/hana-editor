@@ -257,6 +257,7 @@ export const TH = {
   "engine.harnessBadRequest": "Hana Harness อ่านคำขอไม่ได้ ให้อัปเดตทั้งสองแอป",
   "engine.harnessNotFound": "Hana Harness ไม่มีงานนั้น",
   "engine.harnessInternal": "Hana Harness ตอบไม่ได้",
+  "engine.harnessEmpty": "Hana Harness ตอบกลับมาแต่ไม่มีข้อความ ลองดู model ที่ตั้งไว้ใน Harness › ตั้งค่า",
   "engine.harnessKeyShape": "key ของ Hana Harness ขึ้นต้นด้วย hhk_ และไม่มีเว้นวรรค",
   "engine.hunkMoved": "บรรทัดเหล่านั้นเปลี่ยนไปแล้ว จึงไม่ได้ย้อนการแก้ ให้เปิดดูใน Harness",
   "engine.hunkGone": "การแก้นี้ไม่อยู่ในงานแล้ว",
