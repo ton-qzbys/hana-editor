@@ -100,6 +100,8 @@ fn paths(v: &Value) -> Vec<String> {
 const GREETER: &str = "package com.acme.sample;\n\n/** Says hello. */\npublic interface Greeter {\n    /** Builds the greeting for one name. */\n    String greet(String name);\n}\n";
 const POLITE: &str = "package com.acme.sample;\n\nimport org.springframework.stereotype.Service;\n\n@Service\npublic class PoliteGreeter implements Greeter {\n    @Override\n    public String greet(String name) {\n        return \"Good day, \" + name;\n    }\n}\n";
 const CONTROLLER: &str = "package com.acme.sample;\n\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\n@RestController\npublic class GreetingController {\n    private final Greeter greeter;\n\n    public GreetingController(Greeter greeter) {\n        this.greeter = greeter;\n    }\n\n    @GetMapping(\"/greet\")\n    public String hello() {\n        return greeter.greet(\"Somchai\");\n    }\n}\n";
+const UNUSED: &str =
+    "package com.acme.sample;\n\nimport java.util.Map;\nimport java.util.List;\n\npublic class Unused {\n    List<String> names;\n}\n";
 const BROKEN: &str = "package com.acme.sample;\n\npublic class Broken {\n    List<String> names;\n}\n";
 
 #[test]
@@ -109,9 +111,13 @@ fn real_jdtls_answers_the_navigation_questions_on_the_spring_sample() {
     let _ = std::fs::remove_dir_all(&root);
     copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/spring-sample"), &root);
     let pkg = root.join("src/main/java/com/acme/sample");
-    for (name, text) in
-        [("Greeter.java", GREETER), ("PoliteGreeter.java", POLITE), ("GreetingController.java", CONTROLLER), ("Broken.java", BROKEN)]
-    {
+    for (name, text) in [
+        ("Greeter.java", GREETER),
+        ("PoliteGreeter.java", POLITE),
+        ("GreetingController.java", CONTROLLER),
+        ("Broken.java", BROKEN),
+        ("Unused.java", UNUSED),
+    ] {
         std::fs::write(pkg.join(name), text).unwrap();
     }
     let core = Core::new(data_dir());
@@ -187,6 +193,17 @@ fn real_jdtls_answers_the_navigation_questions_on_the_spring_sample() {
     );
     let fix = acts.as_array().unwrap().iter().find(|a| a["title"].as_str().unwrap().contains("(java.util)")).unwrap();
     assert!(fix["edits"]["files"][0]["edits"][0]["new_text"].as_str().unwrap().contains("import java.util.List"), "{fix}");
+
+    // organize imports (the save step): the unused `Map` import goes
+    let unused = rel("Unused.java");
+    let (org, _) = ask_until(
+        &core,
+        "organize imports",
+        "lsp_code_actions",
+        json!({ "path": unused, "line": 0, "col": 0, "endLine": 7, "endCol": 1, "only": "source.organizeImports" }),
+        |v| v.as_array().unwrap().iter().any(|a| a["kind"].as_str().is_some_and(|k| k.starts_with("source.organizeImports"))),
+    );
+    assert!(org.to_string().contains("new_text"), "{org}");
 
     // hierarchies: who calls greet, which classes extend / implement Greeter
     let (calls, _) = ask_until(
