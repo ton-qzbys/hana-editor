@@ -58,6 +58,16 @@ export const COMMANDS = [
   "git_switch",
   "git_blame",
   "git_log",
+  "git_graph",
+  "git_commit_files",
+  "git_commit_diff",
+  "git_action",
+  "git_stashes",
+  "git_merge_preview",
+  "git_conflicts",
+  "git_conflict_file",
+  "git_resolve",
+  "git_history",
   "terminal_profiles",
   "terminal_prestart",
   "terminal_open",
@@ -169,6 +179,16 @@ export const ARGS: Record<Command, readonly string[]> = {
   git_switch: ["branch"],
   git_blame: ["path", "line"],
   git_log: ["limit"],
+  git_graph: ["limit", "filter"],
+  git_commit_files: ["id"],
+  git_commit_diff: ["id", "path"],
+  git_action: ["action", "args"],
+  git_stashes: [],
+  git_merge_preview: ["source", "target"],
+  git_conflicts: [],
+  git_conflict_file: ["path"],
+  git_resolve: ["path", "text"],
+  git_history: ["path", "startLine", "endLine", "limit"],
   terminal_profiles: [],
   terminal_prestart: ["cwd", "cols", "rows"],
   terminal_open: ["profile", "cwd", "cols", "rows"],
@@ -496,6 +516,48 @@ export interface CommitInfo {
   summary: string;
 }
 
+// ---- B3 Git graph, actions, merge preview, conflicts
+export interface GraphRef { name: string; kind: "branch" | "remote" | "tag"; current: boolean }
+export interface GraphCommit {
+  id: string;
+  short: string;
+  parents: string[];
+  refs: GraphRef[];
+  author: string;
+  /** Unix seconds. */
+  at: number;
+  /** The same moment as "2026-12-11 20:04" in Bangkok time. */
+  when: string;
+  summary: string;
+}
+export interface GraphPage { commits: GraphCommit[]; more: boolean }
+export interface GraphFilter { branch?: string; author?: string; text?: string }
+export interface CommitFile { path: string; status: "A" | "M" | "D"; added: number; removed: number }
+export interface StashInfo { index: number; message: string; when: string }
+export interface GitActionResult { ok: boolean; conflicts: boolean; before: string; output: string }
+export interface MergePreview {
+  source: string;
+  target: string;
+  up_to_date: boolean;
+  fast_forward: boolean;
+  commits: GraphCommit[];
+  files: CommitFile[];
+  conflicts: string[];
+}
+export interface ConflictState { operation: "" | "merge" | "rebase" | "cherry-pick" | "revert"; label: string; files: string[] }
+export interface ConflictBlock { kind: "same" | "conflict"; lines: string[]; ours: string[]; theirs: string[]; base: string[] }
+export interface ConflictFile { path: string; ours_label: string; theirs_label: string; blocks: ConflictBlock[] }
+/** Every `git_action`: the action name and its arguments (see docs/areas/git-terminal.md). */
+export type GitActionName =
+  | "fetch" | "pull" | "push"
+  | "branch_create" | "branch_rename" | "branch_delete"
+  | "merge" | "merge_abort" | "merge_continue"
+  | "rebase" | "rebase_continue" | "rebase_abort" | "rebase_skip"
+  | "cherry_pick" | "cherry_pick_continue" | "cherry_pick_abort"
+  | "revert" | "revert_continue" | "revert_abort"
+  | "stash_push" | "stash_apply" | "stash_pop" | "stash_drop"
+  | "reset" | "tag" | "tag_delete" | "resolve_side" | "undo";
+
 // The terminal's shapes are the shared engine's (crates/hana-term, camelCase JSON; hana-ui lib/terminalTypes.ts).
 export type { TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile } from "../hana-ui/lib/terminalTypes";
 
@@ -770,6 +832,16 @@ export interface Api {
   gitSwitch(branch: string): Promise<void>;
   gitBlame(path: string, line: number): Promise<BlameLine>;
   gitLog(limit: number): Promise<CommitInfo[]>;
+  gitGraph(limit: number, filter: GraphFilter | null): Promise<GraphPage>;
+  gitCommitFiles(id: string): Promise<CommitFile[]>;
+  gitCommitDiff(id: string, path: string): Promise<FileDiff>;
+  gitAction(action: GitActionName, args: Record<string, unknown>): Promise<GitActionResult>;
+  gitStashes(): Promise<StashInfo[]>;
+  gitMergePreview(source: string, target: string): Promise<MergePreview>;
+  gitConflicts(): Promise<ConflictState>;
+  gitConflictFile(path: string): Promise<ConflictFile>;
+  gitResolve(path: string, text: string): Promise<void>;
+  gitHistory(path: string, startLine: number | null, endLine: number | null, limit: number): Promise<GraphCommit[]>;
   terminalProfiles(): Promise<TerminalProfile[]>;
   terminalPrestart(cwd: string|null, cols: number, rows: number): Promise<void>;
   terminalOpen(profile: string|null, cwd: string|null, cols: number, rows: number): Promise<TerminalInfo>;

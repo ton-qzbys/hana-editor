@@ -67,6 +67,16 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `git_switch(branch)` → `void`: Switch branch.
 - `git_blame(path, line)` → `BlameLine`: Who changed this line.
 - `git_log(limit)` → `CommitInfo[]`: Recent commits.
+- `git_graph(limit, filter)` → `GraphPage`: Commits of all branches (or `filter.branch`), newest first, with parents + branch/tag labels; filter by author and message text.
+- `git_commit_files(id)` → `CommitFile[]`: The files a commit changed (against its first parent), with +/- counts.
+- `git_commit_diff(id, path)` → `FileDiff`: One file of a commit.
+- `git_action(action, args)` → `GitActionResult`: Fetch, pull (merge/rebase/fast-forward), push, branch create/rename/delete, merge, rebase, cherry-pick, revert, stash, reset, tag, resolve side, undo; stops on conflicts without an error.
+- `git_stashes()` → `StashInfo[]`: The stash list.
+- `git_merge_preview(source, target)` → `MergePreview`: Commits, files and predicted conflicts of a merge, without touching anything.
+- `git_conflicts()` → `ConflictState`: The merge/rebase/cherry-pick/revert in progress and its conflicted files.
+- `git_conflict_file(path)` → `ConflictFile`: A conflicted file split into same / conflict blocks.
+- `git_resolve(path, text)` → `void`: Write the chosen result and mark the file resolved.
+- `git_history(path, startLine, endLine, limit)` → `GraphCommit[]`: History of a file, or of a line range.
 - `terminal_profiles()` → `TerminalProfile[]`: The shells this computer has (a missing one is greyed with its reason).
 - `terminal_prestart(cwd, cols, rows)` → `void`: Start the next shell in the background so the panel opens at once.
 - `terminal_open(profile, cwd, cols, rows)` → `TerminalInfo`: A shell in the project folder with the project's JAVA_HOME; then `terminal_attach`.
