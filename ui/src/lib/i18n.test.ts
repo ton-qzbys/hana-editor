@@ -49,8 +49,10 @@ describe("catalogs", () => {
   it("hold every word the core sends (words.rs) and every error kind", () => {
     const rs = readFileSync(new URL("../../../crates/editor-core/src/words.rs", import.meta.url), "utf8");
     for (const m of rs.matchAll(/\("(engine\.[A-Za-z.]+)", "([^"]*)"\)/g)) {
-      expect(Object.keys(TH), m[1]).toContain(m[1]);
-      expect(EN[m[1] as keyof typeof EN], m[1]).toBe(m[2]);
+      // the Debug words are a lazy part (the first paint stays small)
+      const lazy = m[1].startsWith("engine.debug.");
+      expect(Object.keys(lazy ? DEBUG_TH : TH), m[1]).toContain(m[1]);
+      expect(((lazy ? DEBUG_EN : EN) as Record<string, string>)[m[1]], m[1]).toBe(m[2]);
     }
     for (const kind of ["not_built", "not_found", "file", "settings", "language_helper", "java", "git", "harness", "bad_pattern", "cancelled", "internal"]) expect(Object.keys(TH)).toContain(`error.${kind}`);
   });

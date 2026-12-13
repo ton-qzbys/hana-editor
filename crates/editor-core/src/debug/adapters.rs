@@ -62,8 +62,8 @@ pub fn ensure_java_bundle(data: &Path, mirror_base: Option<&str>, progress: &dyn
     Ok(true)
 }
 
-/// The JDK that the Java helper runs on while Debug is in use (java-debug needs `jdk.jdi`, which the JRE build lacks). `Ok(true)` =
-/// installed now, so a running helper must restart to move onto it.
+/// The private JDK (also the Java helper's runtime; java-debug needs `jdk.jdi`). Normally the first Java file has downloaded it
+/// already; it is fetched here only when the owner chose a runtime by hand. `Ok(true)` = installed now, so a running helper must restart.
 pub fn ensure_debug_jdk(data: &Path, mirror_base: Option<&str>, progress: &dyn Fn(u64)) -> Result<bool, EditorError> {
     if java::jdk_java(data).is_some() {
         return Ok(false);

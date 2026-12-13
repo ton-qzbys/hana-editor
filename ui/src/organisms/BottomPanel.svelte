@@ -20,7 +20,7 @@
     { id: "run", label: t("bottom.run") },
     ...(app.requestTab || app.bottom === "request" ? [{ id: "request", label: t("bottom.request") }] : []),
     ...(app.bottom === "health" ? [{ id: "health", label: t("bottom.health") }] : []),
-    ...(debugLite.status !== "off" || app.bottom === "debug" ? [{ id: "debug", label: t("debug.console") }] : []),
+    ...(debugLite.status !== "off" || app.bottom === "debug" ? [{ id: "debug", label: debugLite.consoleLabel }] : []),
     { id: "tests", label: t("bottom.tests") },
     { id: "terminal", label: t("bottom.terminal") },
   ]);

@@ -1,8 +1,6 @@
 <script lang="ts">
   import Button from "../hana-ui/atoms/Button.svelte";
   import FileTree from "./FileTree.svelte";
-  import SearchView from "./SearchView.svelte";
-  import GitPanel from "./GitPanel.svelte";
   import ServiceList from "./ServiceList.svelte";
   import { app } from "../lib/state.svelte";
   import { ops } from "../lib/fileOps.svelte";
@@ -21,9 +19,9 @@
       <div class="empty"><p>{t("side.empty")}</p><Button variant="primary" onclick={() => (ops.folderDialog = true)} testid="side-open-folder">{t("side.openFolder")}</Button></div>
     {/if}
   {:else if app.side === "search"}
-    {#if app.project}<SearchView />{:else}<p class="note">{t("search.noProject")}</p>{/if}
+    {#if app.project}{#await import("./SearchView.svelte") then m}<m.default />{/await}{:else}<p class="note">{t("search.noProject")}</p>{/if}
   {:else if app.side === "git"}
-    <GitPanel />
+    {#await import("./GitPanel.svelte") then m}<m.default />{/await}
   {:else if app.side === "run"}
     <!-- Debug is loaded when the run view opens: its panel sits above the services while a session is open, below them otherwise -->
     {#snippet dbg()}{#await import("./DebugPanel.svelte") then m}<m.default />{/await}{/snippet}

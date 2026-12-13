@@ -2,8 +2,8 @@ import type { DebugBreakpoint, DebugOutput, DebugState, DebugStartRequest, Debug
 import { app } from "./state.svelte";
 import { run } from "./run.svelte";
 import { debugLite } from "./debugLite.svelte";
-import { t, type MsgKey } from "./i18n";
 import { baseName } from "./files";
+import { dt, type DebugKey } from "./debugWords";
 
 const OFF: DebugState = { status: "off", session_id: null, name: "", kind: "", detail: null, reason: null, frames: [], frame_id: null, scopes: [], exit_code: null, run_id: null };
 const WATCH_KEY = "editor.debug.watches";
@@ -17,7 +17,7 @@ export function debugWords(detail: string | null | undefined): string {
   if (detail.startsWith("raw:")) return detail.slice(4);
   const [key, ...rest] = detail.split(":");
   const arg = rest.join(":");
-  return t(key as MsgKey, { text: arg, percent: arg, host: arg.split(",").join(", ") });
+  return dt(key as DebugKey, { text: arg, percent: arg, host: arg.split(",").join(", ") });
 }
 
 /** B5 Debug: the one session (starting, running, paused, ended), the breakpoints of the open folder, the variables of the selected
@@ -25,7 +25,7 @@ export function debugWords(detail: string | null | undefined): string {
 class DebugStore {
   private current = $state<DebugState>({ ...OFF });
   get state(): DebugState { return this.current; }
-  set state(v: DebugState) { this.current = v; debugLite.status = v.status; debugLite.headline = this.headline(); }
+  set state(v: DebugState) { this.current = v; debugLite.status = v.status; debugLite.headline = this.headline(); debugLite.consoleLabel = dt("debug.console"); }
   /** Project-relative path → breakpoints (kept by the core per folder). */
   breakpoints = $state<Record<string, DebugBreakpoint[]>>({});
   /** Bumped when breakpoints or the paused spot changed: the editors draw their gutter again. */
@@ -203,10 +203,10 @@ class DebugStore {
   headline(): string {
     const s = this.state;
     const top = this.top;
-    if (s.status === "paused" && top) return t("debug.status.paused", { name: `${baseName(top.path ?? "") || top.name}:${top.line}` });
-    if (s.status === "running") return t("debug.status.running");
-    if (s.status === "starting") return s.detail ? debugWords(s.detail) : t("debug.status.starting");
-    if (s.status === "ended") return s.detail ? debugWords(s.detail) : t("debug.status.ended");
+    if (s.status === "paused" && top) return dt("debug.status.paused", { name: `${baseName(top.path ?? "") || top.name}:${top.line}` });
+    if (s.status === "running") return dt("debug.status.running");
+    if (s.status === "starting") return s.detail ? debugWords(s.detail) : dt("debug.status.starting");
+    if (s.status === "ended") return s.detail ? debugWords(s.detail) : dt("debug.status.ended");
     return "";
   }
 }

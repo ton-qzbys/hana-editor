@@ -19,7 +19,7 @@
   import { run } from "./lib/run.svelte";
   import { git } from "./lib/git.svelte";
   import { tests } from "./lib/tests.svelte";
-  import { debugLite, debugActive, loadDebug } from "./lib/debugLite.svelte";
+  import { debugLite, debugActive } from "./lib/debugLite.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EntryDialog from "./organisms/EntryDialog.svelte";
   import OpenFolderDialog from "./organisms/OpenFolderDialog.svelte";
@@ -89,16 +89,7 @@
       keymap.on("editor.find", () => app.openFind("find")),
       keymap.on("replace.inFile", () => app.openFind("replace")),
       // lane B5: Debug (F5 starts or continues, F10 / F11 / Shift F11 step, F9 sets a Breakpoint on the cursor line)
-      keymap.on("debug.start", async () => (await loadDebug()).startOrContinue()),
-      keymap.on("debug.continue", async () => { if (debugLite.status === "paused") (await loadDebug()).control("continue"); }),
-      keymap.on("debug.stepOver", async () => { if (debugLite.status === "paused") (await loadDebug()).control("next"); }),
-      keymap.on("debug.stepInto", async () => { if (debugLite.status === "paused") (await loadDebug()).control("step_in"); }),
-      keymap.on("debug.stepOut", async () => { if (debugLite.status === "paused") (await loadDebug()).control("step_out"); }),
-      keymap.on("debug.restart", async () => { if (debugActive()) (await loadDebug()).control("restart"); }),
-      keymap.on("debug.pause", async () => { if (debugLite.status === "running") (await loadDebug()).control("pause"); }),
-      keymap.on("debug.toggleBreakpoint", async () => { if (app.current && !app.current.diff) (await loadDebug()).toggleBreakpoint(app.current.path, app.cursor.line); }),
-      keymap.on("run.start", () => { if (run.selected && !run.running(run.selected)) void run.start(run.selected); else app.side = "run"; }),
-      keymap.on("run.stop", async () => { if (debugActive()) (await loadDebug()).control("stop"); else if (run.selected) void run.stop(run.selected); }),
+      ...["debug.start", "debug.continue", "debug.stepOver", "debug.stepInto", "debug.stepOut", "debug.restart", "debug.pause", "debug.toggleBreakpoint", "run.start", "run.stop"].map((id) => keymap.on(id, () => void import("./lib/debugKeys").then((m) => m.debugKey(id)))),
       // lane L6: the AI chat (Ctrl L asks about the selection, Ctrl Shift L opens the chat)
       keymap.on("ai.selection", () => ai.askAboutSelection()),
       keymap.on("ai.chat", () => { app.rightOpen = !app.rightOpen; if (app.rightOpen) ai.open(); }),

@@ -1,5 +1,5 @@
 //! The Java helper: Eclipse JDT LS, downloaded once into the data folder, run by a PRIVATE Java runtime the Editor downloads next to
-//! it (Eclipse Temurin JRE 25, like vscode-java's embedded JRE), so the helper never depends on which Java is installed. The
+//! it (Eclipse Temurin JDK 25: the full JDK, because java-debug needs `jdk.jdi`; one runtime for the helper and for Debug), so the helper never depends on which Java is installed. The
 //! project's own Java (the L4 chip) is only the project runtime and Gradle's Java, passed in `initializationOptions`. Lombok is a
 //! `-javaagent` when the project uses it.
 use crate::jdk;
@@ -14,32 +14,15 @@ pub const JDTLS_VERSION: &str = "1.64.0";
 pub const JDTLS_URL: &str = "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz";
 pub const JDTLS_SHA256: &str = "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd";
 
-/// The private runtime: Eclipse Temurin JRE 25, one pinned build per platform from the Adoptium GitHub release, with the SHA-256
+/// The private runtime: Eclipse Temurin JDK 25 (the full JDK, so Debug needs no second download), one pinned build per platform from the Adoptium GitHub release, with the SHA-256
 /// Adoptium publishes in the `.sha256.txt` file beside each archive.
 pub const RUNTIME_VERSION: &str = "25.0.5+8";
 pub struct Asset {
     pub url: &'static str,
     pub sha256: &'static str,
 }
-macro_rules! jre {
-    ($file:literal, $sha:literal) => {
-        Asset { url: concat!("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5%2B8/", $file), sha256: $sha }
-    };
-}
 pub fn runtime_asset() -> Asset {
-    if cfg!(windows) {
-        jre!("OpenJDK25U-jre_x64_windows_hotspot_25.0.5_8.zip", "da78d54a2fcdbba1e92d5e3f07dd30236f96297891c4a21a781c3f38f5c0beae")
-    } else if cfg!(target_os = "macos") {
-        if cfg!(target_arch = "aarch64") {
-            jre!("OpenJDK25U-jre_aarch64_mac_hotspot_25.0.5_8.tar.gz", "72ebd76b502c849e88dea39afae51baf5f82f2b5b1b6389c28ea707b20451bce")
-        } else {
-            jre!("OpenJDK25U-jre_x64_mac_hotspot_25.0.5_8.tar.gz", "806902c796c670969b7b27df73b8f0fe0924a61bd65083aa53064115e49cab2d")
-        }
-    } else if cfg!(target_arch = "aarch64") {
-        jre!("OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5_8.tar.gz", "963931723891302ebb2687178532c3d793d71e2577cd058061c7efb396140a86")
-    } else {
-        jre!("OpenJDK25U-jre_x64_linux_hotspot_25.0.5_8.tar.gz", "6fac98f0c8202efc3135a9e9e42aa61963ec42d1c5cbb40caf231e7b14a24ef6")
-    }
+    jdk_asset()
 }
 
 macro_rules! jdk {
@@ -47,8 +30,8 @@ macro_rules! jdk {
         Asset { url: concat!("https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5%2B8/", $file), sha256: $sha }
     };
 }
-/// The full JDK build of the same Temurin release, for Debug: java-debug needs `jdk.jdi`, which the JRE build does not have.
-/// Downloaded on the first debug session only (about 80 MB more than the JRE); once it is there the Java helper runs on it.
+/// The Temurin JDK of this platform: the one private runtime of the Java helper and of Debug (java-debug needs `jdk.jdi`, which the JRE
+/// build lacks). Downloaded by the first Java question.
 pub fn jdk_asset() -> Asset {
     jdk_assets()
         .into_iter()
@@ -103,28 +86,7 @@ pub fn jdk_java(data_dir: &Path) -> Option<PathBuf> {
 
 /// The pinned runtime of every platform with its platform name, for the helper manifest and the site mirror.
 pub fn runtime_assets() -> Vec<(&'static str, Asset)> {
-    vec![
-        (
-            "windows",
-            jre!("OpenJDK25U-jre_x64_windows_hotspot_25.0.5_8.zip", "da78d54a2fcdbba1e92d5e3f07dd30236f96297891c4a21a781c3f38f5c0beae"),
-        ),
-        (
-            "linux",
-            jre!("OpenJDK25U-jre_x64_linux_hotspot_25.0.5_8.tar.gz", "6fac98f0c8202efc3135a9e9e42aa61963ec42d1c5cbb40caf231e7b14a24ef6"),
-        ),
-        (
-            "linux",
-            jre!(
-                "OpenJDK25U-jre_aarch64_linux_hotspot_25.0.5_8.tar.gz",
-                "963931723891302ebb2687178532c3d793d71e2577cd058061c7efb396140a86"
-            ),
-        ),
-        ("mac", jre!("OpenJDK25U-jre_x64_mac_hotspot_25.0.5_8.tar.gz", "806902c796c670969b7b27df73b8f0fe0924a61bd65083aa53064115e49cab2d")),
-        (
-            "mac",
-            jre!("OpenJDK25U-jre_aarch64_mac_hotspot_25.0.5_8.tar.gz", "72ebd76b502c849e88dea39afae51baf5f82f2b5b1b6389c28ea707b20451bce"),
-        ),
-    ]
+    jdk_assets()
 }
 
 /// What an archive holds: the helper itself or a Java runtime.
@@ -151,7 +113,22 @@ pub fn launcher_jar(dir: &Path) -> Option<PathBuf> {
 
 /// `<data>/jdtls-runtime/<version>/`; a runtime the owner chose by hand (another build) goes to `custom`.
 pub fn runtime_dir(data_dir: &Path, version: &str) -> PathBuf {
+    if version == RUNTIME_VERSION {
+        return jdk_dir(data_dir);
+    }
     data_dir.join("jdtls-runtime").join(version.replace('+', "_"))
+}
+
+/// The folder of the JRE that earlier builds downloaded (`<data>/jdtls-runtime/25.0.5_8/`): gone once the JDK is in place.
+fn old_jre_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("jdtls-runtime").join(RUNTIME_VERSION.replace('+', "_"))
+}
+
+/// Deletes the old JRE folder, but only when the JDK that replaces it has been checked (it holds a `java`).
+pub fn drop_old_jre(data_dir: &Path) {
+    if jdk_java(data_dir).is_some() {
+        let _ = std::fs::remove_dir_all(old_jre_dir(data_dir));
+    }
 }
 
 /// The `java` program inside an unpacked runtime (`bin/java`, or `Contents/Home/bin/java` on a Mac), searched a few levels down.
@@ -170,17 +147,17 @@ pub fn find_java(dir: &Path) -> Option<PathBuf> {
     walk(dir, exe, 3)
 }
 
-/// The private runtime's `java`: the debug JDK when Debug has downloaded it (it can do everything the JRE can, and Debug needs it),
-/// else the pinned JRE, else one the owner chose by hand.
+/// The private runtime's `java`: the pinned JDK, else one the owner chose by hand. An old JRE install does not count: the JDK is
+/// downloaded and the JRE folder is deleted afterwards (`drop_old_jre`).
 pub fn runtime_java(data_dir: &Path) -> Option<PathBuf> {
-    jdk_java(data_dir)
-        .or_else(|| find_java(&runtime_dir(data_dir, RUNTIME_VERSION)))
-        .or_else(|| find_java(&runtime_dir(data_dir, "custom")))
+    jdk_java(data_dir).or_else(|| find_java(&runtime_dir(data_dir, "custom")))
 }
 
 /// Installs the debug JDK from an archive into its own folder.
 pub fn install_jdk(archive: &Path, data_dir: &Path) -> Result<(), &'static str> {
-    install_archive_as(archive, &jdk_dir(data_dir), Kind::Runtime)
+    install_archive_as(archive, &jdk_dir(data_dir), Kind::Runtime)?;
+    drop_old_jre(data_dir);
+    Ok(())
 }
 
 /// The pinned helper (or one the owner chose by hand) is unpacked. An install from before this version has no marker and counts as
@@ -335,7 +312,9 @@ pub fn install_jdtls(archive: &Path, data_dir: &Path, pinned: bool) -> Result<()
 
 /// The private runtime from an archive, into the pinned folder (`pinned`) or `custom`.
 pub fn install_runtime(archive: &Path, data_dir: &Path, pinned: bool) -> Result<(), &'static str> {
-    install_archive_as(archive, &runtime_dir(data_dir, if pinned { RUNTIME_VERSION } else { "custom" }), Kind::Runtime)
+    install_archive_as(archive, &runtime_dir(data_dir, if pinned { RUNTIME_VERSION } else { "custom" }), Kind::Runtime)?;
+    drop_old_jre(data_dir);
+    Ok(())
 }
 
 /// Install either kind by looking inside the archive; a wrong file answers `engine.lsp.badArchive`.
@@ -607,11 +586,16 @@ mod tests {
         make_runtime_tar_gz(&jre);
         assert_eq!(archive_kind(&jre), Some(Kind::Runtime));
         install_any(&tgz, &d, true).unwrap();
+        // a JRE that an earlier build downloaded is not a runtime any more: the JDK comes, then the old folder goes
+        let old = d.join("jdtls-runtime").join("25.0.5_8");
+        std::fs::create_dir_all(old.join("bin")).unwrap();
+        std::fs::write(old.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" }), "x").unwrap();
         assert!(!installed(&d), "the helper alone is not enough");
         assert!(launch(&d, Path::new("/p/svc"), None).is_none(), "no runtime, no launch");
         assert_eq!(install_any(&jre, &d, true), Ok(Kind::Runtime));
         assert!(installed(&d));
-        assert!(runtime_java(&d).unwrap().starts_with(d.join("jdtls-runtime").join("25.0.5_8")));
+        assert!(!old.exists(), "the old JRE folder is deleted once the JDK is in place");
+        assert!(runtime_java(&d).unwrap().starts_with(d.join("jdtls-runtime").join("jdk-25.0.5_8")));
         let (exe, args) = launch(&d, Path::new("/p/svc"), Some(Path::new("/g/lombok.jar"))).unwrap();
         assert_eq!(exe, runtime_java(&d).unwrap());
         assert!(args.contains(&"-javaagent:/g/lombok.jar".to_string()));

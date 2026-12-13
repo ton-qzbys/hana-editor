@@ -2,7 +2,6 @@
   import Input from "../hana-ui/atoms/Input.svelte";
   import { debug } from "../lib/debug.svelte";
   import { dt } from "../lib/debugWords";
-  import { t } from "../lib/i18n";
   import { composing } from "../hana-ui/lib/keys";
 
   /** The Debug console (bottom tab): what the program prints, and a box to ask for the value of an expression while it is stopped. */
@@ -18,13 +17,13 @@
 
 <div class="console" data-testid="debug-console">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex: a scrolling log must be reachable with the keyboard -->
-  <div class="lines" bind:this={list} role="log" tabindex="0" aria-label={t("debug.console")}>
+  <div class="lines" bind:this={list} role="log" tabindex="0" aria-label={dt("debug.console")}>
     {#if !debug.console.length}<p class="empty">{dt("debug.consoleEmpty")}</p>{/if}
     {#each debug.console as l, i (i)}<div class="line {l.kind}" data-testid="console-line">{#if l.kind === "input"}<span class="prompt">&gt;</span>{/if}{l.text}</div>{/each}
   </div>
   <div class="in">
     {#if debug.paused}
-      <div role="presentation" onkeydown={(e) => { if (e.key === "Enter" && !composing(e)) { e.preventDefault(); submit(); } }}><Input bind:value={text} mono placeholder={dt("debug.consolePlaceholder")} label={t("debug.console")} testid="console-input" /></div>
+      <div role="presentation" onkeydown={(e) => { if (e.key === "Enter" && !composing(e)) { e.preventDefault(); submit(); } }}><Input bind:value={text} mono placeholder={dt("debug.consolePlaceholder")} label={dt("debug.console")} testid="console-input" /></div>
     {:else}
       <p class="off" data-testid="console-off">{dt("debug.consoleOff")}</p>
     {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "../lib/debugIcons";
   import Button from "../hana-ui/atoms/Button.svelte";
   import { debug } from "../lib/debug.svelte";
   import { dt } from "../lib/debugWords";
