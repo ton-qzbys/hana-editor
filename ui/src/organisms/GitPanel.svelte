@@ -30,6 +30,7 @@
   {:else if git.status}
     <div class="row">
       <Dropdown value={branch} options={branchOptions} label={t("git.branch")} search={t("git.branchSearch")} onopen={() => git.loadBranches()} onchange={(b) => git.switchTo(b)} fill testid="git-branch" />
+      <Button variant="ghost" size="sm" icon="branch" label={t("git.g.open")} onclick={() => void import("../lib/gitGraph.svelte").then((m) => m.graph.open())} testid="git-open-graph" />
       <Button variant="ghost" size="sm" icon="refresh" label={t("git.refresh")} onclick={() => git.refresh()} testid="git-refresh" />
     </div>
     <div class="box">

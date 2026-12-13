@@ -1,11 +1,12 @@
-import type { MsgKey } from "./th";
+import type { MainKey } from "./th";
 /** English catalog of Hana Editor. The same keys as `th.ts`; counts are written `{n} {n#file|files}`. */
 import { MCP_EN } from "./parts/mcp.en";
 import { AI_EN } from "./parts/ai.en";
 
-export const EN: Record<MsgKey, string> = {
+export const EN: Record<MainKey, string> = {
   ...MCP_EN,
   ...AI_EN,
+  "git.g.open": "Open the Git graph",
   "app.name": "Hana Editor",
   "app.mock": "Sample data (not a real project)",
   "nav.explorer": "Files in project",

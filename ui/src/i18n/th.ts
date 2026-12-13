@@ -1,10 +1,12 @@
 /** Thai catalog of Hana Editor. Tech terms (Java, Gradle, Git, Spring Boot, JDK, Lombok) stay English. English: `en.ts` has the same keys. */
 import { MCP_TH } from "./parts/mcp.th";
 import { AI_TH } from "./parts/ai.th";
+import type { GIT_TH } from "./parts/git.th";
 
 export const TH = {
   ...MCP_TH,
   ...AI_TH,
+  "git.g.open": "เปิด Git graph",
   "app.name": "Hana Editor",
   "app.mock": "ข้อมูลตัวอย่าง (ไม่ใช่โปรเจกต์จริง)",
   "nav.explorer": "ไฟล์ในโปรเจกต์",
@@ -624,4 +626,6 @@ export const TH = {
   "bottom.health": "สถานะโปรเจกต์",
   "run.taskStop": "หยุด task นี้",
 } as const;
-export type MsgKey = keyof typeof TH;
+/** Words that load with their screen (the Git graph): `i18n/gitWords.ts` adds them to the catalogs when the graph opens, so first paint stays small. */
+export type MainKey = keyof typeof TH;
+export type MsgKey = MainKey | keyof typeof GIT_TH;

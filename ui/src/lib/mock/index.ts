@@ -115,6 +115,7 @@ export function createMockApi(): Api {
   const live = new Map<string, { id: string; timers: number[] }>();
   let runCount = 0;
   let lastTests: TestResult[] = [];
+  let graphMock: Promise<Partial<Api>> | null = null;
   const base: Partial<Api> = {
     listEndpoints: async () => (await import("./tools")).listEndpoints(),
     httpFiles: async () => (await import("./tools")).httpFiles(),
@@ -331,6 +332,8 @@ export function createMockApi(): Api {
   return new Proxy(base as Api, {
     get(target, prop: string) {
       if (prop in target) return (target as unknown as Record<string, unknown>)[prop];
+      // the Git graph's sample history is its own chunk: it loads the first time the graph asks (first paint stays small)
+      if (/^git(Graph|Commit[FD]|Hist|Stash|Merge|Confl|Action)/.test(prop)) return (...a: unknown[]) => (graphMock ??= import("./gitGraph").then((m) => m.gitGraphMock({ get: () => branch, set: (b) => { branch = b; } })).then((m) => m))!.then((m) => (m as never as Record<string, (...x: unknown[]) => unknown>)[prop](...a));
       if (/^on[A-Z]/.test(prop)) return on(prop.slice(2).replace(/^./, (c) => c.toLowerCase()).replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()) as EventName);
       return notBuilt;
     },

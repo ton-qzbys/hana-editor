@@ -7,6 +7,18 @@ import { TOOLS_EN } from "../i18n/parts/tools.en";
 
 const names = (s: string) => [...new Set([...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]))].sort();
 
+describe("lazy catalogs (loaded with their screen)", () => {
+  it("have the same keys and {names} in Thai and English, and no key of the main catalog", async () => {
+    const { GIT_TH } = await import("../i18n/parts/git.th");
+    const { GIT_EN } = await import("../i18n/parts/git.en");
+    expect(Object.keys(GIT_EN).sort()).toEqual(Object.keys(GIT_TH).sort());
+    for (const k of Object.keys(GIT_TH) as (keyof typeof GIT_TH)[]) {
+      expect(names(GIT_EN[k]), k).toEqual(names(GIT_TH[k]));
+      expect(Object.keys(TH), k).not.toContain(k);
+    }
+  });
+});
+
 describe("project tools catalogs (lazy, lane B6)", () => {
   it("have the same keys and {names}, none repeated in the main catalogs", () => {
     expect(Object.keys(TOOLS_EN).sort()).toEqual(Object.keys(TOOLS_TH).sort());
