@@ -5,6 +5,7 @@ pub mod diag;
 pub mod error;
 pub mod firstrun;
 pub mod git;
+pub mod git_graph;
 pub mod handlers;
 pub mod handoff;
 pub mod harness;
