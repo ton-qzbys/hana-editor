@@ -130,7 +130,7 @@ export const EN: Record<MainKey, string> = {
   "report.factErrors": "Last errors shown on the screen",
   "palette.report": "Report a problem",
   "search.tip": "Search everything",
-  "status.branch": "Branch {name}",
+  "status.branch": "{name}",
   "status.java": "Java {version}",
   "status.javaTip": "The Java this project uses",
   "java.title": "Project Java",

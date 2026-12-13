@@ -125,6 +125,8 @@
   }
 
   // ---- drag and drop
+  /** The row whose name is cut by a narrow sidebar: only then does hovering show the whole path. */
+  let cut = $state<string | null>(null);
   let dragging = $state<string | null>(null);
   let over = $state<string | null>(null);
   const dropDir = (n: FileNode) => (n.is_dir ? n.path : dirName(n.path));
@@ -155,20 +157,23 @@
       data-path={node.path} data-dir={node.is_dir} data-name={baseName(node.path)} data-git={tone ?? undefined} style:--depth={depth} data-testid="tree-{node.path}"
       draggable="true" ondragstart={(e) => { dragging = node.path; e.dataTransfer?.setData("text/plain", node.path); if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"; }}
       ondragend={() => (dragging = over = null)} ondragover={(e) => ondragover(e, node)} ondrop={(e) => ondrop(e, node)}
+      onpointerenter={(e) => { const el = e.currentTarget.querySelector<HTMLElement>(".name"); cut = el && el.scrollWidth > el.clientWidth ? node.path : null; }}
       onclick={() => void activate(node)}>
       {#each { length: depth } as _, g}<span class="guide" style:--lvl={g} aria-hidden="true"></span>{/each}
       {#if node.is_dir}<span class="chev" aria-hidden="true"><Icon name={open ? "chevron-down" : "chevron-right"} size="sm" /></span>{:else}<span class="chev"></span>{/if}
       <FileIcon name={node.name} path={node.path} dir={node.is_dir} {open} />
-      <span class="name">{#each label as part, k}{#if k}<span class="sep">/</span>{/if}{part}{/each}</span>
-      {#if errs}<span class="err" use:tip={t("tree.errors", { n: errs })} data-testid="tree-errors-{node.path}">{errs}</span>{/if}
-      {#if mark}<span class="git" data-mark={mark} use:tip={markWords(mark)} aria-label={markWords(mark)}>{mark}</span>{:else if tone === "dir"}<span class="dot" aria-hidden="true"></span>{/if}
+      <span class="name" use:tip={cut === node.path ? node.path : ""}>{#each label as part, k}{#if k}<span class="sep">/</span>{/if}{part}{/each}</span>
+      {#if errs || mark || tone === "dir"}<span class="marks">
+        {#if errs}<span class="err" use:tip={t("tree.errors", { n: errs })} data-testid="tree-errors-{node.path}">{errs}</span>{/if}
+        {#if mark}<span class="git" data-mark={mark} use:tip={markWords(mark)} aria-label={markWords(mark)}>{mark}</span>{:else if tone === "dir"}<span class="dot" aria-hidden="true"></span>{/if}
+      </span>{/if}
     </button>
   {/each}
 </div>
 
 <style>
   .tree { display: flex; flex-direction: column; padding: var(--space-1) var(--space-2) var(--space-4); }
-  .row { position: relative; display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--h-control-sm); padding: 0 var(--space-2) 0 calc(var(--space-1) + var(--depth) * var(--w-tree-indent)); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); font: inherit; font-size: var(--fs-14); line-height: var(--lh-ui); text-align: left; cursor: pointer; }
+  .row { position: relative; display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: var(--h-control-sm); padding: 0 var(--space-2) 0 calc(var(--space-1) + var(--depth) * var(--w-tree-indent)); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); font: inherit; font-size: var(--fs-14); line-height: var(--lh-ui); text-align: left; cursor: pointer; }
   .row:hover { background: var(--c-surface-sunken); }
   .row.on { background: var(--c-accent-soft); color: var(--c-accent-text); }
   .row:focus-visible { outline: var(--border-w-focus) solid var(--c-focus); outline-offset: calc(var(--border-w) * -1); }
@@ -178,10 +183,11 @@
   /* a quiet line under each level, so the eye can follow a deep tree */
   .guide { position: absolute; top: 0; bottom: 0; left: calc(var(--space-1) + var(--lvl) * var(--w-tree-indent) + var(--space-2)); width: var(--border-w); background: color-mix(in srgb, var(--c-border) 70%, transparent); pointer-events: none; }
   .chev { flex: none; display: inline-grid; place-items: center; width: var(--space-4); color: var(--c-text-faint); }
-  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { flex: 1; margin-left: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sep { color: var(--c-text-faint); }
+  .marks { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
   .err { flex: none; min-width: var(--space-4); padding: 0 var(--space-1); border-radius: var(--radius-full); background: color-mix(in srgb, var(--wb-err) 22%, transparent); color: var(--wb-err); font-size: var(--fs-12); line-height: var(--lh-ui); text-align: center; }
-  .git { flex: none; width: var(--space-4); font-size: var(--fs-12); font-weight: var(--fw-medium); text-align: center; }
+  .git { flex: none; width: var(--space-3); font-size: var(--fs-12); font-weight: var(--fw-medium); text-align: center; }
   .dot { flex: none; width: var(--space-2); height: var(--space-2); margin-inline: var(--space-1); border-radius: var(--radius-full); background: var(--c-syn-type); opacity: 0.8; }
   /* a name takes the colour of its Git state: changed, new, deleted */
   .row[data-git="M"]:not(.on) .name, .row[data-git="R"]:not(.on) .name, .row[data-git="dir"]:not(.on) .name { color: var(--c-syn-type); }

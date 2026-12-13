@@ -12,16 +12,17 @@ async function openController(page: Page) {
   await page.waitForSelector(".cm-content");
 }
 
-test("first paint ships under 460 kB of script; CodeMirror and the Java mode load when a Java file opens", async ({ page }) => {
+test("first paint ships under 420 kB of script; CodeMirror and the Java mode load when a Java file opens", async ({ page }) => {
   const js: { url: string; size: number }[] = [];
   page.on("response", async (r) => {
-    if (r.url().endsWith(".js")) js.push({ url: r.url(), size: (await r.body()).length });
+    // the browser mock is its own chunk (vite.config.ts): the real app never loads it, so it is not first-paint script
+    if (r.url().endsWith(".js") && !/\/assets\/mock-/.test(r.url())) js.push({ url: r.url(), size: (await r.body()).length });
   });
   await page.goto("/?theme=dark&lang=th");
   await page.waitForSelector('[data-testid="file-tree"]');
   await page.waitForLoadState("networkidle");
   const first = js.reduce((n, f) => n + f.size, 0);
-  expect(first, `first paint script: ${(first / 1024).toFixed(0)} kB`).toBeLessThan(460 * 1024);
+  expect(first, `first paint script: ${(first / 1024).toFixed(0)} kB`).toBeLessThan(420 * 1024);
   expect(await page.locator(".cm-content").count()).toBe(0);
   const before = js.length;
   await openController(page);

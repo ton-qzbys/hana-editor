@@ -1,7 +1,7 @@
 /* Hana Editor's own sizes and colours, on top of hana-ui's tokens.css (Harness's, unchanged). Raw values live only in token files. */
 :root {
   /* the sidebar's usual width (lib/layout.ts SIDEBAR_W mirrors it) */
-  --w-side-editor: 280px;
+  --w-side-editor: 340px;
   /* the activity rail on the far left, the right panel (AI chat, Harness edits) and the bottom panel */
   --w-activity: 48px;
   --w-right-panel: 380px;
@@ -32,7 +32,7 @@
   /* the active editor tab: a line under it */
   --ring-tab: inset 0 -2px 0 var(--c-accent);
   /* the file tree: indent per level */
-  --w-tree-indent: 16px;
+  --w-tree-indent: 12px;
   /* the app mark: sakura + a code bracket (placeholder until the icon pack) */
   --c-brand-bracket: #fffaf3;
   /* editor code colours (Hana Light); the code area only, the app frame keeps Hana's tokens */
