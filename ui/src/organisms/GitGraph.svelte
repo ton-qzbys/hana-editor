@@ -134,6 +134,10 @@
     ];
   }
 
+  /** A label being dragged (a branch, local or remote) and the local branch it is over. */
+  let dragName = $state("");
+  let dropOn = $state("");
+  const canDrop = (r: GraphRef) => !!dragName && r.kind === "branch" && r.name !== dragName && r.name !== "HEAD";
   const chipTip = (r: GraphRef) => t(`git.g.chip.${r.kind}` as MsgKey, { name: r.name });
   const fileTone = (s: string) => (s === "A" ? "add" : s === "D" ? "del" : "mod");
   const conflictOp = $derived(graph.op);
@@ -155,6 +159,7 @@
       <Button size="sm" disabled={!!graph.busy} onclick={() => (graph.dialog = { kind: "stash" })} testid="graph-stash" label={t("git.g.stashTip")}>{t("git.g.stash")}{graph.stashes.length ? ` ${graph.stashes.length}` : ""}</Button>
       <Button size="sm" disabled={!!graph.busy || !!noCommit || headRow?.id === graph.selected || (graph.commit?.parents.length ?? 0) > 1} disabledReason={noCommit || (headRow?.id === graph.selected ? t("git.g.why.isHead") : (graph.commit?.parents.length ?? 0) > 1 ? t("git.g.why.isMerge") : "")} quietReason onclick={() => graph.commit && graph.cherryPick(graph.commit.id, graph.commit.short)} testid="graph-cherry" label={t("git.g.cherryTip")}>{t("git.g.cherry")}</Button>
       <span class="grow"></span>
+      <span class="hint">{t("git.g.dragHint")}</span>
       <Dropdown value={graph.filter.branch} options={branchOptions} label={t("git.g.filterBranch")} onchange={(b) => graph.setFilter({ branch: b })} search={t("git.branchSearch")} wide testid="graph-filter-branch" />
       <span class="count" aria-live="polite" data-testid="graph-count">{t("git.g.count", { n: graph.page?.commits.length ?? 0 })}{graph.page?.more ? "+" : ""}</span>
     </div>
@@ -168,6 +173,8 @@
         <Icon name="info" size="sm" />
         <span>{conflictOp.files.length ? t("git.g.opConflicts", { op: graph.opWord(conflictOp.operation), n: conflictOp.files.length }) : t("git.g.opWaiting", { op: graph.opWord(conflictOp.operation) })}</span>
         <span class="grow"></span>
+        {#each conflictOp.files.slice(0, 3) as f (f)}<Button size="sm" onclick={() => graph.openConflict(f)} testid="graph-resolve-{baseName(f)}">{t("git.g.resolve", { name: baseName(f) })}</Button>{/each}
+        {#if !conflictOp.files.length}<Button size="sm" variant="primary" onclick={() => graph.run(`${conflictOp.operation.replace("-", "_")}_continue` as never, {}, t("git.c.finished", { op: graph.opWord(conflictOp.operation) }))} testid="graph-op-continue">{t("git.g.carryOn", { op: graph.opWord(conflictOp.operation) })}</Button>{/if}
         <Button size="sm" variant="ghost" onclick={() => graph.run(`${conflictOp.operation.replace("-", "_")}_abort` as never, {}, t("git.g.did.aborted"))} testid="graph-op-abort">{t("git.g.abort")}</Button>
       </div>
     {/if}
@@ -202,7 +209,12 @@
                 </svg>
                 <span class="msg">
                   {#each c.refs as ref (ref.kind + ref.name)}
-                    <span class="ref {ref.kind}" class:cur={ref.current} style="--chip: var(--c-graph-{r.color + 1})" data-ref={ref.name} data-kind={ref.kind} data-current={ref.current} data-testid="graph-ref-{ref.name}" use:tip={chipTip(ref)}>
+                    <span class="ref {ref.kind}" class:cur={ref.current} class:drop={dropOn === ref.name} draggable={ref.kind !== "tag"} role="presentation"
+                      ondragstart={(e) => { dragName = ref.name; e.dataTransfer?.setData("text/plain", ref.name); if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"; }}
+                      ondragend={() => { dragName = ""; dropOn = ""; }}
+                      ondragover={(e) => { if (canDrop(ref)) { e.preventDefault(); dropOn = ref.name; } }}
+                      ondragleave={() => { if (dropOn === ref.name) dropOn = ""; }}
+                      ondrop={(e) => { if (!canDrop(ref)) return; e.preventDefault(); const src = dragName; dragName = ""; dropOn = ""; graph.dialog = { kind: "merge", source: src, target: ref.name, how: "merge" }; }} style="--chip: var(--c-graph-{r.color + 1})" data-ref={ref.name} data-kind={ref.kind} data-current={ref.current} data-testid="graph-ref-{ref.name}" use:tip={chipTip(ref)}>
                       {#if ref.current}<Icon name="check" size="sm" />{:else if ref.kind === "tag"}<Icon name="pin" size="sm" />{/if}{ref.name}
                     </span>
                   {/each}
@@ -249,6 +261,7 @@
   .bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--c-border); }
   .sep { width: var(--border-w); align-self: stretch; margin: 0 var(--space-1); background: var(--c-border); }
   .grow { flex: 1; }
+  .hint { color: var(--c-text-muted); font-size: var(--fs-12); }
   .count { color: var(--c-text-muted); font-size: var(--fs-13); white-space: nowrap; }
   .filters { flex: none; display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: var(--border-w) solid var(--c-border); }
   .f { flex: 1; min-width: 0; }
@@ -269,6 +282,8 @@
   .msg { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
   .sum { flex: 1 1 6em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ref { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: var(--border-w) solid var(--chip); border-radius: var(--radius-sm); color: var(--c-text); font-size: var(--fs-12); line-height: var(--lh-ui); max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ref.drop { outline: var(--border-w-focus) solid var(--c-accent); outline-offset: var(--border-w); }
+  .ref[draggable="true"] { cursor: grab; }
   .ref.remote { border-style: dashed; color: var(--c-text-muted); border-color: var(--c-border-strong); }
   .ref.cur { background: color-mix(in srgb, var(--chip) 30%, var(--c-bg)); font-weight: var(--fw-medium); }
   .author, .time, .hash { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-muted); font-size: var(--fs-13); }

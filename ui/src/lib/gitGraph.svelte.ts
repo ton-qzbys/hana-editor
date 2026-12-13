@@ -69,6 +69,18 @@ class GraphState {
     void this.load();
   }
 
+  /** Opens one conflicted file in the three-column view (its own tab). */
+  async openConflict(file: string) {
+    await import("../i18n/gitWords");
+    const path = `conflict:${file}`;
+    if (!app.openFiles.some((f) => f.path === path)) {
+      const content = { path, text: "", encoding: "UTF-8", line_ending: "LF", read_only: true, size: 0 };
+      app.openFiles = [...app.openFiles, { view: "conflict", path, name: `${file.split("/").pop()} · ${t("git.c.tab")}`, content, text: "" }];
+    }
+    app.active = path;
+    app.page = "editor";
+  }
+
   async load() {
     if (!app.project) return;
     const n = ++this.loadN;

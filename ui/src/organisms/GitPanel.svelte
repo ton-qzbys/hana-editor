@@ -48,7 +48,7 @@
       {#each files as f (f.path + f.staged)}
         <li class="file" class:on={app.active === `diff:${f.staged ? "staged" : "head"}:${f.path}`}>
           <Checkbox checked={f.staged} label={t("git.stage", { name: baseName(f.path) })} onchange={(on) => git.setStaged(f.path, on)} testid="git-stage-{baseName(f.path)}" />
-          <button type="button" class="name" onclick={() => git.openDiff(f.path, f.staged)} data-testid="git-file-{baseName(f.path)}" use:tip={f.path}>{baseName(f.path)}</button>
+          <button type="button" class="name" onclick={() => (f.status === "U" ? void import("../lib/gitGraph.svelte").then((m) => m.graph.openConflict(f.path)) : git.openDiff(f.path, f.staged))} data-testid="git-file-{baseName(f.path)}" use:tip={f.path}>{baseName(f.path)}</button>
           <span class="st s-{f.status}" use:tip={t(`git.status.${f.status}` as MsgKey)} aria-label={t(`git.status.${f.status}` as MsgKey)}>{mark(f.status)}</span>
         </li>
       {/each}

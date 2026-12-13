@@ -156,6 +156,16 @@ export function gitGraphMock(cur: { get: () => string; set: (b: string) => void 
     gitStashes: async () => stashes.map((s) => ({ ...s })),
     gitMergePreview: async (s, t) => preview(s, t),
     gitConflicts: async () => op ?? { operation: "", label: "", files: [] },
+    gitConflictFile: async (path) => ({
+      path, ours_label: "main", theirs_label: "feature/payment",
+      blocks: [
+        { kind: "same", lines: ["package com.acme.order;", "", "import java.util.List;", "", "@Service", "public class OrderService {", "    private final PaymentClient payments;", "", "    public Order create(CreateOrderRequest request) {", "        Order order = new Order(request.customerId());"], ours: [], theirs: [], base: [] },
+        { kind: "conflict", lines: [], theirs: ["        payments.authorize(order.total(), request.card());"], ours: ["        payments.authorize(order.total());"], base: [] },
+        { kind: "conflict", lines: [], theirs: ["        return retry.run(() -> repository.save(order));"], ours: ['        audit.record("order.created", order.id());', "        return repository.save(order);"], base: [] },
+        { kind: "same", lines: ["    }", "", "    public void cancel(String id) {", "        repository.deleteById(id);", "    }", "}"], ours: [], theirs: [], base: [] },
+      ],
+    }),
+    gitResolve: async (path) => { if (op) op = { ...op, files: op.files.filter((f) => f !== path) }; },
     gitAction: act,
   };
 }
