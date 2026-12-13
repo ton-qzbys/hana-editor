@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TH } from "../i18n/th";
 import { EN } from "../i18n/en";
+import { TOOLS_TH } from "../i18n/parts/tools.th";
+import { TOOLS_EN } from "../i18n/parts/tools.en";
 
 const names = (s: string) => [...new Set([...s.matchAll(/\{(\w+)(?:#[^}]*)?\}/g)].map((m) => m[1]))].sort();
 
@@ -12,6 +14,16 @@ describe("lazy catalogs (loaded with their screen)", () => {
     expect(Object.keys(GIT_EN).sort()).toEqual(Object.keys(GIT_TH).sort());
     for (const k of Object.keys(GIT_TH) as (keyof typeof GIT_TH)[]) {
       expect(names(GIT_EN[k]), k).toEqual(names(GIT_TH[k]));
+      expect(Object.keys(TH), k).not.toContain(k);
+    }
+  });
+});
+
+describe("project tools catalogs (lazy, lane B6)", () => {
+  it("have the same keys and {names}, none repeated in the main catalogs", () => {
+    expect(Object.keys(TOOLS_EN).sort()).toEqual(Object.keys(TOOLS_TH).sort());
+    for (const k of Object.keys(TOOLS_TH) as (keyof typeof TOOLS_TH)[]) {
+      expect(names(TOOLS_EN[k]), k).toEqual(names(TOOLS_TH[k]));
       expect(Object.keys(TH), k).not.toContain(k);
     }
   });

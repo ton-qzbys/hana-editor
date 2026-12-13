@@ -22,19 +22,19 @@ test("no chip when this is the newest version; the card says so after a check", 
 test("an offer: chip in the status bar opens Settings with the notes, Install shows progress", async ({ page }) => {
   await open(page, "&update=offer");
   const chip = page.getByTestId("status-update");
-  await expect(chip).toHaveText(/อัปเดต 0\.1\.1/, { timeout: 10_000 }); // the check starts 3 s after the first paint
+  await expect(chip).toHaveText(/update 0\.1\.1/, { timeout: 10_000 }); // the check starts 3 s after the first paint
   await chip.click();
   await expect(page.getByTestId("settings-page")).toBeVisible();
   await expect(page.getByTestId("update-card")).toBeInViewport();
   await expect(page.getByTestId("update-notes")).toContainText("เปิดโปรเจกต์ใหญ่ได้เร็วขึ้น");
   await page.screenshot({ path: "e2e/screens/update-offer-1280-dark.png" });
   await page.getByTestId("update-install").click();
-  await expect(page.getByTestId("update-state")).toContainText("กำลังดาวน์โหลดและติดตั้ง");
+  await expect(page.getByTestId("update-state")).toContainText("กำลัง download และติดตั้ง");
 });
 
 test("a failed last install is said once on the chip and the card", async ({ page }) => {
   await open(page, "&update=failed");
-  await expect(page.getByTestId("status-update")).toHaveText(/ติดตั้งอัปเดตไม่สำเร็จ/, { timeout: 10_000 });
+  await expect(page.getByTestId("status-update")).toHaveText(/ติดตั้ง update ไม่สำเร็จ/, { timeout: 10_000 });
   await page.getByTestId("status-update").click();
   await expect(page.getByTestId("update-state")).toContainText("ติดตั้งเวอร์ชัน 0.1.1 ไม่สำเร็จ");
 });

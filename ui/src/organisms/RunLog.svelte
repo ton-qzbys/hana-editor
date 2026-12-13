@@ -6,6 +6,8 @@
 
   const sel = $derived(run.selected ? run.runs[run.selected] : undefined);
   const service = $derived(run.service(run.selected));
+  /** A Gradle task run from the Gradle list ("bootJar · order-service"), not a service. */
+  const task = $derived(run.taskTitle(run.selected));
   let box: HTMLElement | undefined = $state();
   // follow the end of the log unless the reader scrolled up
   $effect(() => {
@@ -15,7 +17,13 @@
 </script>
 
 <div class="log" data-testid="run-log">
-  {#if service && sel}
+  {#if task && sel}
+    <div class="bar"><p class="head" data-testid="task-head">{task} · Gradle{sel.exited !== null ? ` · ${t("run.ended", { code: sel.exited })}` : ""}</p>
+      {#if sel.exited === null}<Button variant="ghost" size="sm" icon="square" label={t("run.taskStop")} onclick={() => run.stop(run.selected!)} testid="task-stop" />{/if}</div>
+    <div class="lines" bind:this={box} role="log" aria-label={t("run.logLabel")}>
+      {#each sel.lines as l, i (i)}<div class="l {l.level}">{l.text}</div>{/each}
+    </div>
+  {:else if service && sel}
     <div class="bar"><p class="head">{service.name} · bootRun · {java.project ? `Java ${javaLabel(java.project)}` : ""}{service.chosen.length ? ` · ${t("run.profile", { names: service.chosen.join(", ") })}` : ""}{sel.exited !== null ? ` · ${t("run.ended", { code: sel.exited })}` : ""}</p>
       {#if sel.exited === null}<Button variant="ghost" size="sm" icon="square" label={t("run.stop", { name: service.name })} onclick={() => run.stop(service.id)} testid="log-stop" />{:else}<Button variant="ghost" size="sm" icon="play" label={t("run.start", { name: service.name })} onclick={() => run.start(service.id)} testid="log-start" />{/if}</div>
     <div class="lines" bind:this={box} role="log" aria-label={t("run.logLabel")}>

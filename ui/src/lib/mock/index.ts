@@ -25,25 +25,6 @@ function mockWordSpots(path: string, line: number, col: number): [number, number
   return out;
 }
 
-/** Symbols of a demo Java file found by a light scan: the class, then its methods (the mock has no helper). */
-function mockSymbols(path: string): import("../contract").DocSymbol[] {
-  if (!path.endsWith(".java")) return [];
-  const lines = mockText(path).split("\n");
-  const out: import("../contract").DocSymbol[] = [];
-  let cls = -1;
-  lines.forEach((l, i) => {
-    const c = l.match(/^(public\s+)?(final\s+)?(class|interface|enum|record)\s+(\w+)/);
-    if (c) { cls = out.length; out.push({ name: c[4], kind: c[3] === "interface" ? "interface" : "class", detail: null, depth: 0, start_line: i, line: i, col: l.indexOf(c[4]), end_line: lines.length - 1, end_col: 1 }); return; }
-    const m = cls >= 0 && l.match(/^\s{2,4}(public|private|protected)?\s*(static\s+)?[\w<>\[\], ?]+\s+(\w+)\s*\([^;]*$/);
-    if (m && !/\b(new|return|else|if|for|while)\b/.test(l)) {
-      let end = i; let depth = 0; let seen = false;
-      for (let j = i; j < lines.length; j++) { for (const ch of lines[j]) { if (ch === "{") { depth++; seen = true; } else if (ch === "}") depth--; } if (seen && depth <= 0) { end = j; break; } }
-      out.push({ name: m[3], kind: "method", detail: null, depth: 1, start_line: i, line: i, col: l.indexOf(m[3] + "("), end_line: end, end_col: 3 });
-    }
-  });
-  return out;
-}
-
 /** One level of the demo tree under `dir` (a path relative to the root), folders first. */
 const emptyDirs = new Set<string>();
 const encodings = new Map<string, string>();
@@ -136,6 +117,11 @@ export function createMockApi(): Api {
   let lastTests: TestResult[] = [];
   let graphMock: Promise<Partial<Api>> | null = null;
   const base: Partial<Api> = {
+    listEndpoints: async () => (await import("./tools")).listEndpoints(),
+    httpFiles: async () => (await import("./tools")).httpFiles(),
+    httpSend: async (req) => (await import("./tools")).httpSend(req),
+    gradleTasks: async () => (await import("./tools")).gradleTasks(),
+    runGradleTask: async (serviceId, task) => (await import("./tools")).runGradleTask(serviceId, task, ++runCount, emit),
     listServices: async () => services.map((s) => ({ ...s })),
     runService: async (serviceId, profiles) => {
       const s = services.find((x) => x.id === serviceId);
@@ -229,9 +215,12 @@ export function createMockApi(): Api {
     },
     lspSync: async () => {},
     lspStatus: async () => {
-      const blocked = new URLSearchParams(location.search).get("scene") === "java-blocked";
+      const scene = new URLSearchParams(location.search).get("scene");
+      const blocked = scene === "java-blocked";
       return [
-        blocked
+        scene === "java-loading"
+          ? { language: "java", state: "starting", detail: "engine.lsp.downloading:60", ram_mb: null, idle_seconds: null }
+          : blocked
           ? { language: "java", state: "failed", detail: "engine.lsp.downloadFailed:hana-harness.cortexboxai.com,github.com", ram_mb: null, idle_seconds: null }
           : { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
         { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
@@ -252,10 +241,10 @@ export function createMockApi(): Api {
       const len = mockWord(path, line, col).length;
       return { files: [{ path, edits: spots.map(([l, c]) => ({ line: l, col: c, end_line: l, end_col: c + len, new_text: newName })) }] };
     },
-    lspSymbols: async (path) => mockSymbols(path),
-    lspImplementation: async (path, line, col) => path.endsWith(".java") && mockWord(path, line, col) ? [{ path: "src/main/java/com/acme/order/service/OrderService.java", line: 12, col: 13 }] : [],
-    lspCodeActions: async (path, line) => path.endsWith(".java") && mockText(path).split("\n")[line]?.includes("List<") ? [{ title: "Import java.util.List", kind: "quickfix", preferred: true, edits: { files: [{ path, edits: [{ line: 1, col: 0, end_line: 1, end_col: 0, new_text: "import java.util.List;\n" }] }] } }] : [],
-    lspHierarchy: async (path, line, col, direction) => (direction === "incoming" || direction === "subtypes") && mockWord(path, line, col) ? [{ name: "OrderController.create", detail: "OrderController", kind: "method", path: "src/main/java/com/acme/order/api/OrderController.java", line: 30, col: 14 }] : [],
+    lspImplementation: async (path, line, col) => (await import("./symbols")).implementation(mockText(path), path, line, col),
+    lspCodeActions: async (path, line) => (await import("./symbols")).codeActions(mockText(path), path, line),
+    lspHierarchy: async (path, line, col, d) => (await import("./symbols")).hierarchy(mockText(path), path, line, col, d),
+    lspSymbols: async (path) => (await import("./symbols")).mockSymbols(path, mockText(path)),
     lspFormat: async (path) => ({ files: [{ path, edits: [{ line: 10, col: 0, end_line: 11, end_col: 0, new_text: "" }] }] }),
     lspInstall: async (_l, archive, accept) => {
       if (archive.includes("wrong")) return fail("language_helper", "engine.lsp.badArchive");
