@@ -3,11 +3,14 @@ import type { AiChatChunk, ContextChip } from "./contract";
 import { app } from "./state.svelte";
 import { editorRef } from "./editorView";
 import { errorKind } from "./api";
+import { t as tr } from "./i18n";
 
 /** A piece of the project the next question carries. `text` is what is in the editor now (the file may have unsaved typing). */
 export interface Chip { kind: "file" | "selection"; path: string; name: string; from: number | null; to: number | null; text: string }
 export interface Msg { role: "user" | "assistant"; text: string; chips: Chip[]; /** a words key when the answer ended with an error */ error: string | null; done: boolean }
-export interface Session { id: string; title: string; messages: Msg[]; busy: boolean }
+export interface Session { id: string; title: string; messages: Msg[]; busy: boolean; /** the model picked for this chat (null = Harness's main-chat model) */ model: string | null; createdAt: number; /** when the last question was sent: the "still waiting" line reads it */ askedAt: number }
+/** What "Apply to file" would change: the lines now in the file at that place and the lines of the code block. */
+export interface ApplyPlan { path: string; line: number; removed: string[]; added: string[]; code: string }
 
 const TITLE_CHARS = 28;
 /** A project-relative path as an absolute one (the core only reads inside a known folder). */
@@ -49,7 +52,10 @@ class Ai {
   }
 
   newSession(): Session {
-    const s: Session = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: "", messages: [], busy: false };
+    // an empty chat is already a new one: do not pile up empty chats
+    const empty = this.active;
+    if (empty && !empty.messages.length && !empty.busy) { empty.createdAt = Date.now(); return empty; }
+    const s: Session = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: "", messages: [], busy: false, model: null, createdAt: Date.now(), askedAt: 0 };
     this.sessions = [...this.sessions, s];
     this.activeId = s.id;
     return s;
@@ -101,15 +107,44 @@ class Ai {
     const s = this.active ?? this.newSession();
     if (s.busy) return;
     const chips = this.chips();
+    this.draft = "";
+    this.selection = null;
+    await this.ask(s, text, chips);
+  }
+
+  /** The three questions a new chat offers about the file in front (empty when no file is open). */
+  suggestions(): string[] {
+    const f = app.current;
+    return f ? ["ai.suggest.explain", "ai.suggest.bugs", "ai.suggest.tests"] : [];
+  }
+
+  /** A suggestion chip: asks at once about the open file. */
+  async askSuggestion(key: string) {
+    const s = this.active ?? this.newSession();
+    if (s.busy || !app.current) return;
+    this.useFile = true;
+    await this.ask(s, tr(key as never, { name: app.current.name }), this.chips());
+  }
+
+  /** The last question again, after an answer that failed (the failed answer is dropped first). */
+  async retry(s: Session) {
+    if (s.busy) return;
+    const last = s.messages[s.messages.length - 1];
+    const q = s.messages[s.messages.length - 2];
+    if (!last || last.role !== "assistant" || !last.error || !q || q.role !== "user") return;
+    s.messages.splice(s.messages.length - 2, 2);
+    await this.ask(s, q.text, q.chips);
+  }
+
+  private async ask(s: Session, text: string, chips: Chip[]) {
     this.sendError = null;
     const ctx: ContextChip[] = chips.map((c) => ({ kind: c.kind, path: absolute(c.path), from_line: c.from, to_line: c.to, text: c.text }));
     s.messages.push({ role: "user", text, chips, error: null, done: true }, { role: "assistant", text: "", chips: [], error: null, done: false });
     if (!s.title) s.title = text.length > TITLE_CHARS ? text.slice(0, TITLE_CHARS) + "…" : text;
     s.busy = true;
-    this.draft = "";
-    this.selection = null;
+    s.askedAt = Date.now();
     try {
-      await app.api.aiChatSend({ session_id: s.id, text, context: ctx });
+      await app.api.aiChatSend({ session_id: s.id, text, context: ctx, model: s.model });
     } catch (e) {
       const k = errorKind(e);
       s.busy = false;
@@ -119,17 +154,48 @@ class Ai {
     }
   }
 
+  rename(id: string, title: string) {
+    const s = this.sessions.find((x) => x.id === id);
+    const v = title.trim();
+    if (s && v) s.title = v;
+  }
+
+  setModel(id: string, model: string | null) {
+    const s = this.sessions.find((x) => x.id === id);
+    if (s) s.model = model;
+  }
+
   async cancel(id: string | null = this.activeId) {
     if (id) await app.api.aiChatCancel(id).catch(() => {});
   }
 
-  /** "ใส่ในไฟล์": the code replaces the selection in the file in front, or goes in at the cursor. */
-  insertIntoFile(code: string): boolean {
+  /** What "Apply to file" would do with `code`: replace the selected lines, or add at the cursor line. Null when no file can take it. */
+  planApply(code: string): ApplyPlan | null {
+    const v = editorRef.view;
+    const f = app.current;
+    if (!v || !f || f.content.read_only) return null;
+    const r = v.state.selection.main;
+    const a = v.state.doc.lineAt(r.from);
+    const b = v.state.doc.lineAt(r.to);
+    const removed = r.empty ? [] : v.state.sliceDoc(r.from, r.to).split("\n");
+    return { path: f.path, line: r.empty ? a.number : a.number, removed, added: code.replace(/\n$/, "").split("\n"), code };
+  }
+
+  /** Puts the code in: one change in the editor, so one Ctrl Z takes it back (and the Undo button of the chat does the same). */
+  applyToFile(code: string): boolean {
     const v = editorRef.view;
     if (!v || app.current?.content.read_only) return false;
     v.dispatch(v.state.changeByRange((r) => ({ changes: { from: r.from, to: r.to, insert: code }, range: EditorSelection.cursor(r.from + code.length) })), { scrollIntoView: true, userEvent: "input.paste" });
     v.focus();
     return true;
+  }
+
+  /** Ctrl Z of the editor (loaded when needed, so CodeMirror's commands stay out of the first paint). */
+  async undoApply(): Promise<boolean> {
+    const v = editorRef.view;
+    if (!v) return false;
+    const { undo } = await import("@codemirror/commands");
+    return undo(v);
   }
 
   /** "ส่งให้ Harness": this question and its answer become a new ask task in Harness (hand-off v1). */

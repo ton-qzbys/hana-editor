@@ -473,10 +473,19 @@ pub struct CommitInfo {
 pub use hana_term::{TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile};
 
 // ---- L6 AI + Harness link
+/// One model Harness offers for a chat: the id goes back in `AiChatRequest.model`, the label is what the person reads.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HarnessModel {
+    pub id: String,
+    pub label: String,
+}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HarnessStatus {
     pub running: bool,
     pub chat_model: Option<String>,
+    /// Models the person may pick for a chat (from Harness `/v1/status` `chat.models`); empty on an older Harness.
+    #[serde(default)]
+    pub models: Vec<HarnessModel>,
     pub completion_model: Option<String>,
     pub used_today: Option<String>,
     /// A Harness key (`hhk_`) is saved in the credential store.
@@ -527,6 +536,9 @@ pub struct AiChatRequest {
     pub session_id: String,
     pub text: String,
     pub context: Vec<ContextChip>,
+    /// The model chosen for this chat session (one of `HarnessStatus.models`); `None` = Harness's main-chat model.
+    #[serde(default)]
+    pub model: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AiCompleteRequest {

@@ -180,3 +180,27 @@ test("English words and no accessibility violations in the search box and the Se
   r = await new AxeBuilder({ page }).disableRules(["color-contrast"]).exclude(".cm-scroller").analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
+
+test("Search view: pills show on / off, a summary line says how it searches, the match is marked, no sideways scroll at the narrowest side width", async ({ page }) => {
+  await start(page);
+  await page.keyboard.press("Control+Shift+f");
+  await page.getByTestId("search-query").fill("orderservice");
+  await expect(page.getByTestId("search-status")).toContainText("ผลลัพธ์");
+  await expect(page.getByTestId("search-summary")).toContainText("ไม่สนตัวพิมพ์เล็กใหญ่");
+  await expect(page.getByTestId("search-summary")).toContainText("ตรงส่วนหนึ่งของคำก็ได้");
+  const off = await page.getByTestId("search-word").evaluate((e) => getComputedStyle(e).backgroundColor);
+  await page.getByTestId("search-word").click();
+  await expect(page.getByTestId("search-summary")).toContainText("ตรงทั้งคำ");
+  const on = await page.getByTestId("search-word").evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(on).not.toBe(off);
+  await expect(page.getByTestId("search-word")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("search-word").click();
+  await expect(page.getByTestId("search-results").locator(".hit mark").first()).toBeVisible();
+  // the narrowest side width: nothing scrolls sideways, long paths end with an ellipsis
+  await page.evaluate(() => document.documentElement.style.setProperty("--w-side-editor", "200px"));
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const res = page.getByTestId("search-results");
+  const [sw, cw] = await res.evaluate((e) => [e.scrollWidth, e.clientWidth]);
+  expect(sw).toBeLessThanOrEqual(cw);
+  await page.screenshot({ path: "e2e/screens/b4-search-1280-dark.png" });
+});

@@ -502,9 +502,13 @@ export type { TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile } fro
 /** Pairing v1: where the Editor's ask to Harness stands (`engine.pairing`). */
 export type HarnessPairState = "idle" | "waiting" | "allowed" | "denied" | "expired" | "unreachable" | "no_harness";
 export interface HarnessPairing { state: HarnessPairState }
+/** One model Harness offers for a chat: `id` goes back in `AiChatRequest.model`, `label` is what the person reads. */
+export interface HarnessModel { id: string; label: string }
 export interface HarnessStatus {
   running: boolean;
   chat_model: string | null;
+  /** Models the person may pick for a chat (Harness `/v1/status` `chat.models`); empty on an older Harness. */
+  models: HarnessModel[];
   completion_model: string | null;
   used_today: string | null;
   /** A Harness key (`hhk_`) is saved in the credential store. */
@@ -538,6 +542,8 @@ export interface AiChatRequest {
   session_id: string;
   text: string;
   context: ContextChip[];
+  /** The model chosen for this chat session (one of `HarnessStatus.models`); null = Harness's main-chat model. */
+  model: string | null;
 }
 
 export interface AiCompleteRequest {
