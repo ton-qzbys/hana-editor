@@ -1,5 +1,5 @@
 //! LSP JSON ⇄ contract types. Lines and columns are 0-based, columns count UTF-16 units (what CodeMirror and LSP both use).
-use crate::contract::{CompletionItem, FileEdit, HoverInfo, Location, Problem, TextEdit, TextEdits};
+use crate::contract::{CodeAction, CompletionItem, DocSymbol, FileEdit, HierarchyItem, HoverInfo, Location, Problem, TextEdit, TextEdits};
 use serde_json::Value;
 use std::path::Path;
 
@@ -188,6 +188,104 @@ pub fn workspace_edit(v: &Value) -> TextEdits {
     }
     files.retain(|f| !f.edits.is_empty());
     TextEdits { files }
+}
+
+/// `textDocument/documentSymbol` (nested `DocumentSymbol[]` or flat `SymbolInformation[]`) as one flat list in reading order.
+pub fn doc_symbols(v: &Value) -> Vec<DocSymbol> {
+    fn walk(list: &[Value], depth: u32, out: &mut Vec<DocSymbol>) {
+        for s in list {
+            let (range, sel) = if s["location"].is_object() {
+                (&s["location"]["range"], &s["location"]["range"])
+            } else {
+                (&s["range"], if s["selectionRange"].is_object() { &s["selectionRange"] } else { &s["range"] })
+            };
+            let n = |v: &Value| v.as_u64().map(|x| x as u32);
+            if let (Some(line), Some(col), Some(end_line), Some(end_col)) =
+                (n(&sel["start"]["line"]), n(&sel["start"]["character"]), n(&range["end"]["line"]), n(&range["end"]["character"]))
+            {
+                out.push(DocSymbol {
+                    name: s["name"].as_str().unwrap_or("").to_string(),
+                    kind: kind_name(s["kind"].as_u64().map(symbol_kind).unwrap_or(1)).into(),
+                    detail: s["detail"].as_str().filter(|d| !d.is_empty()).map(str::to_string),
+                    depth,
+                    start_line: n(&range["start"]["line"]).unwrap_or(line),
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                });
+            }
+            if let Some(c) = s["children"].as_array() {
+                walk(c, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(a) = v.as_array() {
+        walk(a, 0, &mut out);
+    }
+    out
+}
+
+/// LSP `SymbolKind` numbers differ from `CompletionItemKind`; map them onto the same names the UI already has icons for.
+fn symbol_kind(k: u64) -> u64 {
+    match k {
+        2..=4 => 9,  // module / namespace / package
+        5 | 23 => 7, // class / struct
+        6 => 2,      // method
+        7 | 8 => 5,  // property / field
+        9 => 4,      // constructor
+        10 => 13,    // enum
+        11 => 8,     // interface
+        12 => 3,     // function
+        13 => 6,     // variable
+        14 => 21,    // constant
+        22 => 20,    // enum member
+        26 => 25,    // type parameter
+        _ => 1,
+    }
+}
+
+/// `CodeAction[]` of the helper (commands without an edit are left out: this client runs no server commands).
+pub fn code_actions(v: &Value) -> Vec<CodeAction> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|c| c["title"].is_string() && c["edit"].is_object())
+                .map(|c| CodeAction {
+                    title: c["title"].as_str().unwrap_or("").to_string(),
+                    kind: c["kind"].as_str().map(str::to_string),
+                    preferred: c["isPreferred"].as_bool().unwrap_or(false),
+                    edits: workspace_edit(&c["edit"]),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// One item of a call or type hierarchy answer (`from` / `to` wrappers of call hierarchy are looked through).
+pub fn hierarchy_items(v: &Value, wrapper: Option<&str>) -> Vec<HierarchyItem> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let it = match wrapper {
+                        Some(w) => &x[w],
+                        None => x,
+                    };
+                    let start = &it["selectionRange"]["start"];
+                    Some(HierarchyItem {
+                        name: it["name"].as_str()?.to_string(),
+                        detail: it["detail"].as_str().filter(|d| !d.is_empty()).map(str::to_string),
+                        kind: kind_name(symbol_kind(it["kind"].as_u64().unwrap_or(1))).into(),
+                        path: uri_to_path(it["uri"].as_str()?),
+                        line: start["line"].as_u64()? as u32,
+                        col: start["character"].as_u64()? as u32,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub fn file_edits(path: &str, list: &Value) -> TextEdits {

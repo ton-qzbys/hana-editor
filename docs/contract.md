@@ -42,6 +42,10 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `lsp_rename(path, line, col, newName)` → `TextEdits`: Rename symbol across files.
 - `lsp_format(path)` → `TextEdits`: Format the file.
 - `lsp_sync(path, text)` → `void`: Tell the helper the current (unsaved) text of an open file; later answers use it. Lines and columns in L3 commands are 0-based, columns in UTF-16 units.
+- `lsp_symbols(path)` → `DocSymbol[]`: The symbols of a file in reading order with depth, name place and whole range (breadcrumbs, sticky headers, code lens).
+- `lsp_implementation(path, line, col)` → `Location[]`: Go to implementation (interface method → the classes that implement it).
+- `lsp_code_actions(path, line, col, endLine, endCol)` → `CodeAction[]`: Quick fixes at a place (import, create method…); only actions that carry an edit; the UI applies `edits`.
+- `lsp_hierarchy(path, line, col, direction)` → `HierarchyItem[]`: One level of calls (`incoming` / `outgoing`) or types (`supertypes` / `subtypes`); ask again at an item's place for the next level.
 - `list_problems()` → `Problem[]`: Diagnostics of every open file (Problems tab).
 
 ## L4
