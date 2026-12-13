@@ -1,5 +1,6 @@
 import type { DebugBreakpoint, DebugOutput, DebugState, DebugStartRequest, DebugVariable } from "./contract";
 import { app } from "./state.svelte";
+import { run } from "./run.svelte";
 import { t, type MsgKey } from "./i18n";
 import { baseName } from "./files";
 
@@ -42,9 +43,16 @@ class DebugStore {
   get top() { return this.state.frames.find((f) => f.id === this.state.frame_id) ?? this.state.frames[0] ?? null; }
   get count(): number { return Object.values(this.breakpoints).reduce((n, l) => n + l.length, 0); }
 
+  private folder: string | undefined;
+  /** Starts listening the first time and reads the Breakpoints again when another folder is open. */
   async init() {
-    if (this.started) return;
+    const folder = app.project?.path;
+    if (this.started) {
+      if (folder !== this.folder) { this.folder = folder; await this.loadBreakpoints(); }
+      return;
+    }
     this.started = true;
+    this.folder = folder;
     try { this.watches = JSON.parse(localStorage.getItem(WATCH_KEY) ?? "[]").map((e: string) => ({ expr: e })); } catch { this.watches = []; }
     await app.api.onDebugState((s) => void this.onState(s));
     await app.api.onDebugOutput((o) => this.onOutput(o));
@@ -79,7 +87,7 @@ class DebugStore {
   }
 
   private onOutput(o: DebugOutput) {
-    const kind = o.category === "stdout" || o.category === "stderr" || o.category === "error" || o.category === "result" ? o.category : "console";
+    const kind: ConsoleLine["kind"] = o.category === "stdout" || o.category === "stderr" || o.category === "error" || o.category === "result" ? o.category : "console";
     this.console = [...this.console, { kind, text: o.text }].slice(-3000);
   }
 
@@ -131,7 +139,19 @@ class DebugStore {
     try {
       app.side = "run";
       this.state = await app.api.debugStart(req);
+      if (!app.bottom || app.bottom === "problems") app.bottom = "debug";
     } catch (e) { this.error = (e as { detail?: string })?.detail ?? "engine.debug.badRequest"; }
+  }
+
+  /** F5: continue when stopped; else start the selected service under the debugger, or the JavaScript file in front; else show where Debug starts. */
+  async startOrContinue() {
+    if (this.paused) { await this.control("continue"); return; }
+    if (this.active) return;
+    const svc = run.selected && !run.running(run.selected) ? run.service(run.selected) : undefined;
+    if (svc) { await this.start({ kind: "service", service_id: svc.id, profiles: svc.chosen }); return; }
+    const f = app.current;
+    if (f && !f.diff && /\.(?:c|m)?js$/.test(f.path)) { await this.start({ kind: "node", script: f.path }); return; }
+    app.side = "run";
   }
 
   async control(action: string) {
@@ -172,13 +192,16 @@ class DebugStore {
     return r && !r.error ? r.value : null;
   }
 
+  /** The last failure to start or control, in words. */
+  errorWords(): string { return this.error ? debugWords(this.error) : ""; }
+
   /** The words for the status bar and the panel header. */
   headline(): string {
     const s = this.state;
     const top = this.top;
-    if (s.status === "paused" && top) return t("debug.status.paused", { file: baseName(top.path ?? "") || top.name, line: top.line });
-    if (s.status === "running") return t("debug.status.running", { name: s.name });
-    if (s.status === "starting") return s.detail ? debugWords(s.detail) : t("debug.status.starting", { name: s.name });
+    if (s.status === "paused" && top) return t("debug.status.paused", { name: `${baseName(top.path ?? "") || top.name}:${top.line}` });
+    if (s.status === "running") return t("debug.status.running");
+    if (s.status === "starting") return s.detail ? debugWords(s.detail) : t("debug.status.starting");
     if (s.status === "ended") return s.detail ? debugWords(s.detail) : t("debug.status.ended");
     return "";
   }

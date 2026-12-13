@@ -27,6 +27,7 @@
         </button>
         <div class="acts">
           <button type="button" class="prof dw-ellipsis" onclick={() => (run.profileFor = run.profileFor === s.id ? null : s.id)} aria-expanded={run.profileFor === s.id} data-testid="profile-{s.id}">{t("run.profile", { names: profileWords(s.id) })}</button>
+          {#await import("./DebugStartButton.svelte") then m}<m.default service={s} busy={run.running(s.id)} />{/await}
           {#if run.running(s.id)}
             <Button variant="ghost" size="sm" icon="square" label={t("run.stop", { name: s.name })} onclick={() => run.stop(s.id)} testid="stop-{s.id}" />
           {:else}

@@ -51,7 +51,13 @@ public class OrderService {
     /** Creates a new order and saves it to the database. */
     public OrderDto create(CreateOrderCommand cmd) {
         // TODO: check stock before saving
-        return null;
+        var lines = cmd.productIds().stream()
+                .map(id -> new OrderLine(id, 1))
+                .toList();
+        var total = pricing.total(lines);
+        var order = new Order(cmd.customerId(), lines, total);
+        orderRepository.save(order);
+        return OrderDto.from(order);
     }
 }
 `,

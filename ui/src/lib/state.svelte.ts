@@ -7,7 +7,7 @@ import { theme } from "../hana-ui/lib/theme.svelte";
 export type Page = "editor" | "settings" | "onboarding";
 export type SideView = "explorer" | "search" | "git" | "run" | "tools";
 export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
-export type BottomTab = "problems" | "usages" | "run" | "tests" | "terminal" | "request" | "health";
+export type BottomTab = "problems" | "usages" | "run" | "tests" | "terminal" | "request" | "health" | "debug";
 
 /** A diff opened as a tab (L5): the file it is about, which side, and per document line what it is and which number to show. */
 export interface OpenDiff { source: string; staged: boolean; kinds: ("add" | "remove" | "context" | "gap")[]; numbers: (number | null)[] }

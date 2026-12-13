@@ -70,7 +70,7 @@
 
 /* B5 Debug: the paused line, a breakpoint dot, the values written after a line, the breakpoint box */
 :root {
-  --c-debug-line: color-mix(in srgb, var(--c-warning) 20%, transparent);
+  --c-debug-line: color-mix(in srgb, var(--c-warning) 12%, transparent);
   --c-debug-bp: var(--c-danger);
   --size-bp-dot: 12px;
   --w-debug-gutter: 28px;

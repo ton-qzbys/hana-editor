@@ -139,9 +139,7 @@ impl Backend for JavaBackend {
                 (ctx.progress)(Some("engine.debug.building".into()));
                 let waited = self.wait_for_jvm(ctx, &id);
                 let _ = std::fs::remove_file(&script);
-                if let Err(e) = waited {
-                    return Err(e);
-                }
+                waited?;
                 (port, Some(id))
             }
         };

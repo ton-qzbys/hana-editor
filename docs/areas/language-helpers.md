@@ -76,7 +76,7 @@ Command: `HANA_JDTLS_DATA=<data folder, empty = download both> HANA_JDTLS_ROOT=<
 ## Site mirror first, original second (`lsp/mirror.rs`)
 - The company blocks GitHub for sure, other hosts maybe, but our site works. Every helper archive (jdtls, Temurin JRE, Node, the 35 npm tarballs) is tried at `https://hana-harness.cortexboxai.com/editor/helpers-<file>` first (flat name, one folder deep), then at its original address. The pinned hash (SHA-256, npm sha512 SRI) is the same either way, so the mirror is trusted only through the hash: a wrong file from the mirror falls through to the original.
 - A failed install says which hosts failed: detail `engine.lsp.downloadFailed:<host,host>` / `engine.lsp.hashMismatch:<host>` (`{host}` in both catalogs and `words.rs`). "Choose a zip" still works as before.
-- `hana-editor --helpers-manifest` prints the full pinned list as JSON (`what`, `platform`, `url`, `name`, `hashKind`, `hash`; 46 entries). `scripts/release.ps1` reads it (see release-update.md). Tests: `lsp/mirror.rs` (names, manifest size, mirror/original/hash fallback against local servers) and `lsp/tests.rs` (mirror serves jdtls, wrong JRE, original serves JRE).
+- `hana-editor --helpers-manifest` prints the full pinned list as JSON (`what`, `platform`, `url`, `name`, `hashKind`, `hash`; 53 entries: 46 + the two debug adapters + five Temurin JDK archives for Debug, see debug.md). `scripts/release.ps1` reads it (see release-update.md). Tests: `lsp/mirror.rs` (names, manifest size, mirror/original/hash fallback against local servers) and `lsp/tests.rs` (mirror serves jdtls, wrong JRE, original serves JRE).
 
 ## Real sizes on Windows x64 (measured from the pinned files)
 | Helper | Download | On disk after unpack |

@@ -56,8 +56,16 @@ pub const VSCODE_COMMANDS: &[(&str, &str)] = &[
     ("actions.find", "editor.find"),
     ("workbench.action.gotoLine", "editor.goToLine"),
     ("editor.action.addSelectionToNextFindMatch", "editor.selectNext"),
-    ("workbench.action.debug.start", "run.start"),
+    ("workbench.action.debug.start", "debug.start"),
+    ("workbench.action.debug.run", "run.start"),
     ("workbench.action.debug.stop", "run.stop"),
+    ("workbench.action.debug.continue", "debug.continue"),
+    ("workbench.action.debug.stepOver", "debug.stepOver"),
+    ("workbench.action.debug.stepInto", "debug.stepInto"),
+    ("workbench.action.debug.stepOut", "debug.stepOut"),
+    ("workbench.action.debug.restart", "debug.restart"),
+    ("workbench.action.debug.pause", "debug.pause"),
+    ("editor.debug.action.toggleBreakpoint", "debug.toggleBreakpoint"),
 ];
 
 /// Where VS Code keeps the user's settings (`HANA_VSCODE_USER_DIR` wins: tests and a portable VS Code).

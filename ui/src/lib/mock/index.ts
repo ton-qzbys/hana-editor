@@ -112,6 +112,7 @@ export function createMockApi(): Api {
     const [name, port] = x.split(":");
     return { id: name, name, path: `${ROOT}/${name}`, port: Number(port), profiles: ["local", "dev", "sit", "uat"], chosen: [] as string[] };
   });
+  let debugApi: Partial<Api> | undefined;
   const live = new Map<string, { id: string; timers: number[] }>();
   let runCount = 0;
   let lastTests: TestResult[] = [];
@@ -301,6 +302,11 @@ export function createMockApi(): Api {
       recent: ["c:/work/order-service", "c:/work/payment-service", "c:/work/gateway", "c:/work/web-shop", "c:/work/notify", "c:/work/docs"],
       keys: [{ command: "file.quickOpen", key: "Mod+Alt+P" }, { command: "editor.duplicateLine", key: "Mod+Shift+D" }], keys_skipped: 12, extensions: 23,
     }),
+    // Debug (B5): the scripted session loads when the first Debug call comes
+    ...Object.fromEntries(["debugState", "debugBreakpoints", "debugSetBreakpoints", "debugStart", "debugControl", "debugVariables", "debugSelectFrame", "debugEvaluate"].map((m) => [m, async (...a: unknown[]) => {
+      debugApi ??= (await import("./debug")).debugMock((name, payload) => emit(name as EventName, payload as never));
+      return (debugApi as unknown as Record<string, (...x: unknown[]) => unknown>)[m](...a);
+    }])),
     ...harnessMock((name, payload) => emit(name as EventName, payload as never), scene),
     takeOpenLinks: async () => { linkUiReady = true; return pendingLinks.splice(0); },
     mcpStatus: async () => mcpStatus(),

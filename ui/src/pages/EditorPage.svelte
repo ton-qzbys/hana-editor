@@ -4,6 +4,7 @@
   import RightPanel from "../organisms/RightPanel.svelte";
   import HarnessBanner from "../organisms/HarnessBanner.svelte";
   import NoticeBar from "../organisms/NoticeBar.svelte";
+  import DebugToolbar from "../organisms/DebugToolbar.svelte";
   import { ops } from "../lib/fileOps.svelte";
   import Icon from "../hana-ui/atoms/Icon.svelte";
   import { app } from "../lib/state.svelte";
@@ -32,6 +33,7 @@
   <div class="main">
     {#if app.openFiles.length}<EditorTabs />{/if}
     <HarnessBanner />
+    <DebugToolbar />
     {#if app.current}
       <nav class="crumb" aria-label={app.current.name} data-testid="breadcrumb-file">
         {#each [...dirName(app.current.diff?.source ?? app.current.path).split("/").filter(Boolean), app.current.name] as part, i (i)}

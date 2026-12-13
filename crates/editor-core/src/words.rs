@@ -76,7 +76,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.debug.badRequest", "Hana Editor does not know how to debug that"),
     ("engine.debug.cancelled", "Debugging was stopped before it started"),
     ("engine.debug.noPort", "Hana Editor could not find a free port for the debugger"),
-    ("engine.debug.downloading", "Downloading the debugger"),
+    ("engine.debug.downloading", "Downloading the debugger: {text}%"),
     ("engine.debug.building", "Gradle is building the program, waiting for it to start"),
     ("engine.debug.javaStarting", "Waiting for the Java helper to get ready"),
     ("engine.debug.attaching", "Connecting the debugger to the program"),
