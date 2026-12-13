@@ -14,7 +14,10 @@ export const hanaTheme: Extension = [
     ".cm-gutters": { backgroundColor: "var(--c-bg)", color: "var(--c-text-faint)", border: "none" },
     ".cm-activeLine": { backgroundColor: "var(--c-code-line)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--c-text)" },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--c-code-selection)" },
+    // CodeMirror's base theme paints the focused selection with `&light.cm-focused > .cm-scroller > .cm-selectionLayer ...` (pale
+    // lavender), more specific than a plain `.cm-selectionBackground` rule: the focused rule must have the same shape (review 1, bug 1).
+    ".cm-selectionBackground": { backgroundColor: "var(--c-code-selection)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: "var(--c-code-selection)" },
     "&.cm-focused": { outline: "none" },
     ".cm-matchingBracket": { backgroundColor: "var(--c-code-match)", outline: "none" },
     ".cm-ghost": { color: "var(--c-code-ghost)", fontStyle: "italic" },

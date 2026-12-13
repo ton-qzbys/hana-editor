@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -109,10 +109,14 @@ pub fn parse_port(line: &str) -> Option<u16> {
 
 fn kill_tree(pid: u32) {
     if cfg!(windows) {
-        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = crate::proc::quiet("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     } else {
         // the child leads its own process group (`process_group(0)`): one signal reaches gradle and the java it started
-        let _ = Command::new("kill").args(["-TERM", "--", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = crate::proc::quiet("kill").args(["-TERM", "--", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }
 
@@ -155,8 +159,8 @@ fn pump<R: Read + Send + 'static>(r: R, state: Shared, sink: Sink, run_id: Strin
 
 /// The process for a spec: program, args, folder, project Java and profile env, its own process group (Unix) and no console window
 /// (Windows). Run, test and the Gradle task list all start their process through here.
-pub fn command_for(spec: &Spec) -> Command {
-    let mut cmd = Command::new(&spec.program);
+pub fn command_for(spec: &Spec) -> std::process::Command {
+    let mut cmd = crate::proc::quiet(&spec.program);
     cmd.args(&spec.args).current_dir(&spec.cwd);
     for (k, v) in &spec.env {
         cmd.env(k, v);
@@ -178,11 +182,6 @@ pub fn command_for(spec: &Spec) -> Command {
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console window on the user's screen
     }
     cmd
 }

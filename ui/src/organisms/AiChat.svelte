@@ -18,6 +18,16 @@
   let box: HTMLDivElement | undefined = $state();
   let copied = $state<string | null>(null);
 
+  // a clock that ticks once a second while an answer is awaited: "Thinking… 3 s", then the "no answer yet" line
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!ai.active?.busy) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const waited = (m: { startedAt?: number }) => Math.max(0, Math.floor((now - (m.startedAt ?? now)) / 1000));
+
   const session = $derived(ai.active);
   const chips = $derived(ai.chips());
   const lastLength = $derived(session?.messages.at(-1)?.text.length ?? 0);
@@ -76,7 +86,13 @@
           </div>
         {:else}
           <div class="answer" data-testid="ai-answer">
-            {#if !m.text && !m.done}<p class="thinking">{t("ai.thinking")}</p>{/if}
+            {#if !m.text && !m.done}
+              <p class="thinking" data-testid="ai-thinking" role="status">{waited(m) >= 2 ? t("ai.thinkingFor", { s: waited(m) }) : t("ai.thinking")}</p>
+              {#if waited(m) * 1000 >= ai.slowAfterMs}
+                <p class="err" data-testid="ai-slow">{t("ai.slow", { s: waited(m) })}</p>
+                <div class="msgacts"><Button variant="ghost" size="sm" icon="refresh" testid="ai-retry" label={t("ai.retryTip")} onclick={() => ai.retry(i)}>{t("ai.retry")}</Button></div>
+              {/if}
+            {/if}
             {#each parse(m.text) as p, j (j)}
               {#if p.kind === "code"}
                 <div class="code">
@@ -90,7 +106,10 @@
                 <p>{#each p.parts as part, k (k)}{#if part.code}<code>{part.text}</code>{:else}{part.text}{/if}{/each}</p>
               {/if}
             {/each}
-            {#if m.error}<p class="err" data-testid="ai-error">{t("ai.answerFailed", { why: words(m.error, "error.harness") })}</p>{/if}
+            {#if m.error}
+              <p class="err" data-testid="ai-error">{t(m.text ? "ai.answerFailed" : "ai.answerNone", { why: words(m.error, "error.harness") })}</p>
+              <div class="msgacts"><Button variant="ghost" size="sm" icon="refresh" testid="ai-retry" label={t("ai.retryTip")} onclick={() => ai.retry(i)}>{t("ai.retry")}</Button></div>
+            {/if}
             {#if m.done && m.text}
               <div class="msgacts">
                 <Button variant="ghost" size="sm" icon="arrow-right" testid="ai-to-harness" label={t("ai.toHarnessTip")} disabled={!app.current && !session.messages[i - 1]?.chips.length} disabledReason={t("ai.toHarnessWhyNoFile")} onclick={() => ai.sendToHarness(session, i)}>{t("ai.toHarness")}</Button>

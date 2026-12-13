@@ -8,7 +8,6 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy } from "svelte";
   import { tx } from "../lib/uiText";
   import { boxFromDrag } from "../lib/reportCapture";
   import Modal from "../molecules/Modal.svelte";
@@ -43,9 +42,18 @@
   let overlay: HTMLDivElement | undefined = $state();
   let start: { x: number; y: number } | null = null;
 
-  // svelte-ignore state_referenced_locally
-  const url = picture ? URL.createObjectURL(picture) : "";
-  onDestroy(() => { if (url) URL.revokeObjectURL(url); });
+  // The picture is shown as a `data:` URL, not a `blob:` one: the apps' CSP is `img-src 'self' data:` and a blob: picture was a broken
+  // image in five apps (review 1). FileReader keeps it inside the CSP with nothing to revoke.
+  let url = $state("");
+  $effect(() => {
+    url = "";
+    if (!picture) return;
+    let dead = false;
+    const reader = new FileReader();
+    reader.onload = () => { if (!dead && typeof reader.result === "string") url = reader.result; };
+    reader.readAsDataURL(picture);
+    return () => { dead = true; };
+  });
 
   const dirty = $derived(text.trim() !== "" || boxes.length > 0);
   const why = $derived(sending ? tx("ui.report.whySending") : text.trim() === "" ? tx("ui.report.whyNoText") : sendPicture ? tx("ui.report.checkPicture") : tx("ui.report.readyTextOnly"));
@@ -102,7 +110,7 @@
         </div>
         {#if sendPicture}
           <div class="shot" class:drawing={cover}>
-            <img src={url} alt={tx("ui.report.picture")} draggable="false" data-testid="report-picture" />
+            <img src={url || undefined} alt={tx("ui.report.picture")} draggable="false" data-testid="report-picture" />
             <div class="over" bind:this={overlay} role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { start = null; draft = null; }} data-testid="report-overlay">
               {#each boxes as b, i (i)}
                 <button type="button" class="box" style={style(b)} aria-label={tx("ui.report.removeBox", { n: i + 1 })} onpointerdown={(e) => e.stopPropagation()} onclick={() => (boxes = boxes.filter((_, j) => j !== i))} data-testid="report-box"></button>
@@ -147,6 +155,8 @@
 <style>
   .lead { margin: 0; color: var(--c-text-muted); font-size: var(--fs-14); line-height: var(--lh-prose); }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; padding-top: var(--space-3); border-top: var(--border-w) solid var(--c-border); }
+  /* a narrow window (Hana Monitor's 404 px panel): one column, the picture first */
+  @media (max-width: 40rem) { .cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }
   .pic, .form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .sw { display: inline-flex; align-items: center; font-size: var(--fs-14); }

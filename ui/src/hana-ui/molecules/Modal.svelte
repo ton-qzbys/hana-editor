@@ -47,6 +47,7 @@
 <style>
   .scrim { position: fixed; inset: 0; z-index: var(--z-overlay); display: grid; place-items: center; padding: var(--space-4); background: var(--c-scrim); }
   .card { width: min(100%, calc(var(--w-content) * 3 / 4)); max-height: calc(calc(var(--vh) * 100) - var(--space-8)); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-6) var(--space-8); background: var(--c-surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-raised); }
+  @media (max-width: 40rem) { .card { padding: var(--space-4); } }
   .card.wide { width: min(100%, calc(var(--w-content) * 1.4)); }
   .card:focus { outline: none; }
   h2 { margin: 0; font-size: var(--fs-20); font-weight: var(--fw-semibold); line-height: var(--lh-prose); }

@@ -5,6 +5,22 @@ import { linter, type Diagnostic } from "@codemirror/lint";
 import type { CompletionItem } from "./contract";
 import { app } from "./state.svelte";
 import { lsp, hasHelper } from "./lsp.svelte";
+import { parse } from "./markdownLite";
+import { keymap as appKeymap, label as keyLabel } from "./keymap/keymap.svelte";
+import { t } from "./i18n";
+import { findUsagesAt, goToDefinitionAt, hooks } from "./nav/actions";
+import { lspActions } from "./lspActions.svelte";
+import { closePeek } from "./nav/peek";
+import { editorRef } from "./editorView";
+import { ctrlLink } from "./nav/ctrlLink";
+import { peekExtension } from "./nav/peek";
+import { peekHost } from "./nav/actions";
+import { navTheme } from "./nav/theme";
+import { navNote } from "./nav/note.svelte";
+
+// what a peek hands to the bottom panel (wired when the code area's chunk loads, so the first paint does not carry CodeMirror)
+hooks.usages = (word, items) => { lspActions.usages = { word, items }; };
+hooks.toPanel = (s) => { lspActions.usages = { word: s.title, items: s.items }; app.bottom = "usages"; editorRef.view?.dispatch({ effects: closePeek.of(null) }); };
 
 const TYPE: Record<string, string> = { method: "method", function: "function", constructor: "class", field: "property", variable: "variable", class: "class", interface: "interface", module: "namespace", property: "property", enum: "enum", enum_member: "constant", keyword: "keyword", constant: "constant", struct: "class", type_parameter: "type", value: "text", file: "text", folder: "text" };
 
@@ -35,13 +51,38 @@ async function complete(path: string, ctx: CompletionContext): Promise<Completio
   return { from: isKey || afterDot < 0 ? word.from : word.from + afterDot + 1, options: items.map(toCompletion), validFor: /^[\w$.\-]*$/ };
 }
 
-async function goToDefinition(view: EditorView, pos: number, path: string): Promise<boolean> {
-  const { line, col } = lineCol(view.state, pos);
-  const spots = await app.api.lspDefinition(path, line, col).catch(() => []);
-  const spot = spots[0];
-  if (!spot) return false;
-  await app.openAt(spot.path, spot.line + 1, spot.col + 1);
-  return true;
+/** The card over a name: the signature, the doc as text, and the two ways on (go to the source, see who uses it). */
+function hoverCard(view: EditorView, pos: number, path: string, text: string): HTMLElement {
+  const dom = document.createElement("div");
+  dom.className = "cm-hover-card";
+  dom.dataset.testid = "hover-card";
+  for (const piece of parse(text)) {
+    if (piece.kind === "code") { const pre = document.createElement("pre"); pre.textContent = piece.code; dom.append(pre); }
+    else {
+      const p = document.createElement("p");
+      for (const part of piece.parts) { if (part.code) { const c = document.createElement("code"); c.textContent = part.text; p.append(c); } else p.append(part.text); }
+      dom.append(p);
+    }
+  }
+  const actions = document.createElement("div");
+  actions.className = "cm-hover-actions";
+  const mk = (label: string, id: string, run: () => void, testid: string) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.testid = testid;
+    b.textContent = label;
+    const k = keyLabel(appKeymap.keyOf(id));
+    if (k) { const kb = document.createElement("kbd"); kb.textContent = k; b.append(kb); }
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = run;
+    return b;
+  };
+  actions.append(
+    mk(t("cmd.editor.goToDefinition"), "editor.goToDefinition", () => void goToDefinitionAt(view, pos, path), "hover-definition"),
+    mk(t("cmd.editor.findUsages"), "editor.findUsages", () => void findUsagesAt(view, pos, path), "hover-usages"),
+  );
+  dom.append(actions);
+  return dom;
 }
 
 /** Everything lane L3 puts into the code area of one file: completion, hover, F12 / Ctrl click, underlines, and keeping the helper's copy of the text current. */
@@ -53,18 +94,21 @@ export function lspExtensions(path: string): Extension[] {
       const { line, col } = lineCol(view.state, pos);
       const h = await app.api.lspHover(path, line, col).catch(() => null);
       if (!h) return null;
-      return { pos, above: true, create: () => { const dom = document.createElement("div"); dom.className = "cm-lsp-hover"; dom.textContent = h.text; return { dom }; } };
+      return { pos, above: true, create: (view) => ({ dom: hoverCard(view, pos, path, h.text) }) };
     }, { hideOnChange: true }),
-    keymap.of([{ key: "F12", run: (view) => { void goToDefinition(view, view.state.selection.main.head, path); return true; } }]),
+    navTheme, ctrlLink(path), peekExtension(peekHost),
+    keymap.of([{ key: "F12", run: (view) => { void goToDefinitionAt(view, view.state.selection.main.head, path); return true; } }]),
     EditorView.domEventHandlers({
       mousedown(e, view) {
+        navNote.hide();
         if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos == null) return false;
-        void goToDefinition(view, pos, path).then((ok) => { if (!ok) view.focus(); });
+        void goToDefinitionAt(view, pos, path, { x: e.clientX, y: e.clientY }).then(() => view.focus());
         e.preventDefault();
         return true;
       },
+      keydown() { navNote.hide(); return false; },
     }),
     linter((view): Diagnostic[] => lsp.forFile(path).map((p) => {
       const doc = view.state.doc;

@@ -42,6 +42,10 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `lsp_rename(path, line, col, newName)` → `TextEdits`: Rename symbol across files.
 - `lsp_format(path)` → `TextEdits`: Format the file.
 - `lsp_sync(path, text)` → `void`: Tell the helper the current (unsaved) text of an open file; later answers use it. Lines and columns in L3 commands are 0-based, columns in UTF-16 units.
+- `lsp_symbols(path)` → `DocSymbol[]`: The symbols of a file in reading order with depth, name place and whole range (breadcrumbs, sticky headers, code lens).
+- `lsp_implementation(path, line, col)` → `Location[]`: Go to implementation (interface method → the classes that implement it).
+- `lsp_code_actions(path, line, col, endLine, endCol)` → `CodeAction[]`: Quick fixes at a place (import, create method…); only actions that carry an edit; the UI applies `edits`.
+- `lsp_hierarchy(path, line, col, direction)` → `HierarchyItem[]`: One level of calls (`incoming` / `outgoing`) or types (`supertypes` / `subtypes`); ask again at an item's place for the next level.
 - `list_problems()` → `Problem[]`: Diagnostics of every open file (Problems tab).
 
 ## L4
@@ -67,6 +71,16 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `git_switch(branch)` → `void`: Switch branch.
 - `git_blame(path, line)` → `BlameLine`: Who changed this line.
 - `git_log(limit)` → `CommitInfo[]`: Recent commits.
+- `git_graph(limit, filter)` → `GraphPage`: Commits of all branches (or `filter.branch`), newest first, with parents + branch/tag labels; filter by author and message text.
+- `git_commit_files(id)` → `CommitFile[]`: The files a commit changed (against its first parent), with +/- counts.
+- `git_commit_diff(id, path)` → `FileDiff`: One file of a commit.
+- `git_action(action, args)` → `GitActionResult`: Fetch, pull (merge/rebase/fast-forward), push, branch create/rename/delete, merge, rebase, cherry-pick, revert, stash, reset, tag, resolve side, undo; stops on conflicts without an error.
+- `git_stashes()` → `StashInfo[]`: The stash list.
+- `git_merge_preview(source, target)` → `MergePreview`: Commits, files and predicted conflicts of a merge, without touching anything.
+- `git_conflicts()` → `ConflictState`: The merge/rebase/cherry-pick/revert in progress and its conflicted files.
+- `git_conflict_file(path)` → `ConflictFile`: A conflicted file split into same / conflict blocks.
+- `git_resolve(path, text)` → `void`: Write the chosen result and mark the file resolved.
+- `git_history(path, startLine, endLine, limit)` → `GraphCommit[]`: History of a file, or of a line range.
 - `terminal_profiles()` → `TerminalProfile[]`: The shells this computer has (a missing one is greyed with its reason).
 - `terminal_prestart(cwd, cols, rows)` → `void`: Start the next shell in the background so the panel opens at once.
 - `terminal_open(profile, cwd, cols, rows)` → `TerminalInfo`: A shell in the project folder with the project's JAVA_HOME; then `terminal_attach`.

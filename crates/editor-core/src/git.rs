@@ -5,29 +5,56 @@ use crate::contract::{BlameLine, BranchInfo, ChangedFile, CommitInfo, DiffHunk, 
 use crate::error::EditorError;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// A command that talks to the network gets this long; the rest are local and quick.
-const NET_LIMIT: Duration = Duration::from_secs(120);
-const LOCAL_LIMIT: Duration = Duration::from_secs(30);
+pub(crate) const NET_LIMIT: Duration = Duration::from_secs(120);
+pub(crate) const LOCAL_LIMIT: Duration = Duration::from_secs(30);
 
-fn git_err(s: impl Into<String>) -> EditorError {
+pub(crate) fn git_err(s: impl Into<String>) -> EditorError {
     EditorError::Git(s.into())
 }
 
 /// Runs `git <args>` in `root`. `input` goes to its stdin. Returns stdout; a non-zero exit is an error carrying git's own words.
-fn run(root: &Path, args: &[&str], input: Option<&str>, limit: Duration) -> Result<String, EditorError> {
-    let mut cmd = Command::new("git");
+pub(crate) fn run(root: &Path, args: &[&str], input: Option<&str>, limit: Duration) -> Result<String, EditorError> {
+    let o = raw(root, args, input, limit)?;
+    if o.ok {
+        return Ok(o.stdout);
+    }
+    Err(o.error())
+}
+
+/// What a finished git command said, whatever its exit code (a merge with conflicts exits 1 and is not a failure).
+pub(crate) struct Out {
+    pub ok: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Out {
+    /// The error git's words make: our own key for "not a repository", else git's text as written.
+    pub(crate) fn error(&self) -> EditorError {
+        let said = if self.stderr.trim().is_empty() { self.stdout.trim() } else { self.stderr.trim() };
+        if said.contains("not a git repository") {
+            return git_err("engine.gitNoRepo");
+        }
+        git_err(said.to_string())
+    }
+}
+
+/// Like `run`, but a non-zero exit is returned, not turned into an error. Only a missing git or a timeout is an `Err`.
+pub(crate) fn raw(root: &Path, args: &[&str], input: Option<&str>, limit: Duration) -> Result<Out, EditorError> {
+    let mut cmd = crate::proc::quiet("git");
     cmd.arg("-c").arg("core.quotepath=off").arg("-c").arg("color.ui=false").args(args).current_dir(root);
     // never wait for a prompt nobody can answer; the credential helper of the machine still works
-    cmd.env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE");
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true")
+        .env("LC_ALL", "C")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE");
     cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             git_err("engine.gitMissing")
@@ -65,17 +92,10 @@ fn run(root: &Path, args: &[&str], input: Option<&str>, limit: Duration) -> Resu
     };
     let stdout = String::from_utf8_lossy(&t_out.join().unwrap_or_default()).into_owned();
     let stderr = String::from_utf8_lossy(&t_err.join().unwrap_or_default()).into_owned();
-    if status.success() {
-        return Ok(stdout);
-    }
-    let said = if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() };
-    if said.contains("not a git repository") {
-        return Err(git_err("engine.gitNoRepo"));
-    }
-    Err(git_err(said.to_string()))
+    Ok(Out { ok: status.success(), stdout, stderr })
 }
 
-fn quick(root: &Path, args: &[&str]) -> Result<String, EditorError> {
+pub(crate) fn quick(root: &Path, args: &[&str]) -> Result<String, EditorError> {
     run(root, args, None, LOCAL_LIMIT)
 }
 
@@ -389,7 +409,7 @@ mod tests {
     use super::*;
 
     fn g(root: &Path, args: &[&str]) {
-        let ok = Command::new("git").args(args).current_dir(root).output().unwrap();
+        let ok = std::process::Command::new("git").args(args).current_dir(root).output().unwrap();
         assert!(ok.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&ok.stderr));
     }
 

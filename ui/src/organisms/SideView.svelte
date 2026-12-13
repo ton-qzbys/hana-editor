@@ -33,7 +33,7 @@
 </div>
 
 <style>
-  .side { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
+  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; overflow-x: hidden; overflow-y: auto; }
   .head { padding: var(--space-3) var(--space-4) var(--space-2); }
   h2 { margin: 0; font-size: var(--fs-13); font-weight: var(--fw-medium); color: var(--c-text-muted); }
   .svc { padding: 0 var(--space-3) var(--space-3); }
