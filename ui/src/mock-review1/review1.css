@@ -3,11 +3,11 @@ html, body { margin: 0; overflow: hidden; }
 .win { --line-h: 1.5rem; width: 100vw; height: 100vh; display: flex; flex-direction: column; background: var(--c-bg); color: var(--c-text); font-family: var(--font-ui); font-size: var(--fs-13); line-height: var(--lh-ui); }
 .win * { box-sizing: border-box; }
 /* One Dark (default for the scenes) */
-.win, .theme-onedark { --wb-bg: #282c34; --wb-side: #21252b; --wb-tab: #21252b; --wb-tab-on: #282c34; --wb-line: #181a1f; --wb-text: #abb2bf; --wb-text-hi: #d7dae0; --wb-muted: #636d83; --wb-accent: #61afef; --wb-sel: #3e4451; --wb-status: #21252b; --wb-hover: #2c313a; --wb-active-line: #2c313c; --wb-input: #1d1f23;
+.win, .theme-onedark { --wb-bg: #282c34; --wb-side: #21252b; --wb-tab: #21252b; --wb-tab-on: #282c34; --wb-line: #181a1f; --wb-text: #abb2bf; --wb-text-hi: #d7dae0; --wb-muted: #636d83; --wb-accent: #61afef; --wb-sel: #3e4451; --wb-status: #21252b; --wb-hover: #2c313a; --wb-active-line: #2c313c; --wb-input: #1d1f23; --wb-rail: #21252b; --wb-tabbar: #21252b; --wb-scroll: #4e566666; --wb-folder: #8fa1c4; --wb-folder-src: #61afef; --wb-folder-test: #98c379; --wb-folder-res: #d19a66; --wb-folder-dim: #4b5263;
   --sx-k: #c678dd; --sx-s: #98c379; --sx-n: #d19a66; --sx-c: #5c6370; --sx-t: #e5c07b; --sx-f: #61afef; --sx-a: #e5c07b; --wb-err: #e06c75; --wb-warn: #e5c07b; --wb-add: #98c379; --wb-mod: #e5c07b; --wb-del: #e06c75;
   --ft-java: #e5883c; --ft-ts: #61afef; --ft-js: #e5c07b; --ft-json: #e5c07b; --ft-yaml: #e06c75; --ft-md: #56b6c2; --ft-gradle: #56b6c2; --ft-props: #c678dd; --ft-env: #98c379; --ft-docker: #61afef; --ft-folder: #8b93a3;
   --lane-0: #61afef; --lane-1: #c678dd; --lane-2: #98c379; --lane-3: #e5c07b; }
-.theme-dracula { --wb-bg: #282a36; --wb-side: #21222c; --wb-tab: #21222c; --wb-tab-on: #282a36; --wb-line: #191a21; --wb-text: #f8f8f2; --wb-text-hi: #ffffff; --wb-muted: #6272a4; --wb-accent: #bd93f9; --wb-sel: #44475a; --wb-status: #191a21; --wb-hover: #343746; --wb-active-line: #2f3142; --wb-input: #1e1f29;
+.theme-dracula { --wb-bg: #282a36; --wb-side: #21222c; --wb-tab: #191a21; --wb-tab-on: #282a36; --wb-line: #191a21; --wb-text: #f8f8f2; --wb-text-hi: #ffffff; --wb-muted: #6272a4; --wb-accent: #bd93f9; --wb-sel: #44475a; --wb-status: #191a21; --wb-hover: #343746; --wb-active-line: #2f3142; --wb-input: #1e1f29; --wb-rail: #191a21; --wb-tabbar: #191a21; --wb-scroll: #6272a466; --wb-folder: #bd93f9; --wb-folder-src: #8be9fd; --wb-folder-test: #50fa7b; --wb-folder-res: #ffb86c; --wb-folder-dim: #44475a;
   --sx-k: #ff79c6; --sx-s: #f1fa8c; --sx-n: #bd93f9; --sx-c: #6272a4; --sx-t: #8be9fd; --sx-f: #50fa7b; --sx-a: #50fa7b; --wb-err: #ff5555; --wb-warn: #ffb86c; --wb-add: #50fa7b; --wb-mod: #ffb86c; --wb-del: #ff5555;
   --ft-java: #ffb86c; --ft-ts: #8be9fd; --ft-js: #f1fa8c; --ft-json: #f1fa8c; --ft-yaml: #ff79c6; --ft-md: #8be9fd; --ft-gradle: #50fa7b; --ft-props: #bd93f9; --ft-env: #50fa7b; --ft-docker: #8be9fd; --ft-folder: #9aa5ce;
   --lane-0: #bd93f9; --lane-1: #ff79c6; --lane-2: #50fa7b; --lane-3: #ffb86c; }
@@ -20,7 +20,7 @@ html, body { margin: 0; overflow: hidden; }
 .tb .find kbd { margin-left: auto; font: inherit; font-size: var(--fs-12); border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
 .tb .ctl { display: flex; gap: var(--space-5); color: var(--c-text-muted); }
 .shell { flex: 1; min-height: 0; display: flex; background: var(--wb-bg); color: var(--wb-text); }
-.rail { flex: none; width: var(--w-activity); background: var(--wb-side); border-right: 1px solid var(--wb-line); display: flex; flex-direction: column; align-items: center; padding: var(--space-2) 0; gap: var(--space-1); color: var(--wb-muted); }
+.rail { flex: none; width: var(--w-activity); background: var(--wb-rail); border-right: 1px solid var(--wb-line); display: flex; flex-direction: column; align-items: center; padding: var(--space-2) 0; gap: var(--space-1); color: var(--wb-muted); }
 .rail .ri { position: relative; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: var(--radius-md); }
 .rail .ri.on { color: var(--wb-text-hi); background: var(--wb-hover); box-shadow: inset 2px 0 0 var(--wb-accent); }
 .rail .ri .n { position: absolute; top: 2px; right: 2px; min-width: 1rem; height: 1rem; padding: 0 3px; border-radius: var(--radius-full); background: var(--wb-accent); color: var(--wb-bg); font-size: var(--fs-12); line-height: 1rem; text-align: center; }
@@ -50,7 +50,7 @@ html, body { margin: 0; overflow: hidden; }
 .fold { flex: none; width: 1.125rem; color: var(--ft-folder); display: grid; place-items: center; }
 
 /* tabs, crumbs */
-.tabs { flex: none; display: flex; background: var(--wb-tab); border-bottom: 1px solid var(--wb-line); height: var(--h-editor-tab); }
+.tabs { flex: none; display: flex; background: var(--wb-tabbar); border-bottom: 1px solid var(--wb-line); height: var(--h-editor-tab); }
 .tab { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); border-right: 1px solid var(--wb-line); color: var(--wb-muted); white-space: nowrap; }
 .tab.on { background: var(--wb-tab-on); color: var(--wb-text-hi); box-shadow: inset 0 -2px 0 var(--wb-accent); }
 .tab .x { color: var(--wb-muted); } .tab .m { color: var(--wb-mod); } .tab .e { color: var(--wb-err); font-size: var(--fs-12); }
@@ -117,7 +117,7 @@ html, body { margin: 0; overflow: hidden; }
 .glist { flex: 1; min-width: 0; position: relative; overflow: hidden; }
 .gh { display: flex; align-items: center; height: 1.75rem; padding: 0 var(--space-3); color: var(--wb-muted); font-size: var(--fs-12); border-bottom: 1px solid var(--wb-line); }
 .gr { position: relative; display: flex; align-items: center; height: 2rem; padding-right: var(--space-3); white-space: nowrap; }
-.gr.sel { background: var(--wb-sel); } .gr .gg { flex: none; width: 7.5rem; } .gr .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: var(--space-2); }
+.gr.sel { background: var(--wb-sel); } .gr .gg { flex: none; width: 7.5rem; } .gr .msg .hi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gr .msg .ref { flex: none; } .gr .au, .gr .tm, .gr .hs { flex: none; } .gr .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: var(--space-2); }
 .gr .au { width: 7rem; color: var(--wb-muted); overflow: hidden; text-overflow: ellipsis; } .gr .tm { width: 5.5rem; color: var(--wb-muted); text-align: right; font-size: var(--fs-12); } .gr .hs { width: 4.5rem; color: var(--wb-muted); font-family: var(--font-term); font-size: var(--fs-12); text-align: right; }
 .gsvg { position: absolute; left: 0; top: 1.75rem; pointer-events: none; z-index: 1; }
 .gsvg path { fill: none; stroke-width: 2; } .gsvg circle { stroke: var(--wb-bg); stroke-width: 2; }
@@ -198,3 +198,12 @@ html, body { margin: 0; overflow: hidden; }
 .sect { padding: var(--space-1) var(--space-3); font-size: var(--fs-12); font-weight: var(--fw-semibold); color: var(--wb-muted); letter-spacing: 0.04em; text-transform: uppercase; display: flex; align-items: center; gap: var(--space-1); background: var(--wb-tab); border-top: 1px solid var(--wb-line); }
 .frame { display: flex; align-items: center; gap: var(--space-2); height: 1.625rem; padding: 0 var(--space-3); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; } .frame.on { background: var(--wb-sel); color: var(--wb-text-hi); }
 .m-ghost { text-decoration: underline dashed var(--wb-muted); text-underline-offset: 3px; }
+
+.fold svg { display: block; }
+.fold .fc { fill: var(--fc, var(--wb-folder)); }
+.sbar { position: absolute; z-index: 3; right: 2px; width: 10px; border-radius: var(--radius-full); background: var(--wb-scroll); }
+.tree .sbar { top: 6rem; height: 14rem; }
+.status > .it:first-child { align-self: stretch; margin-left: calc(var(--space-3) * -1); padding: 0 var(--space-3); background: var(--wb-accent); color: var(--wb-bg); font-weight: var(--fw-medium); }
+.row.sel { box-shadow: inset 2px 0 0 var(--wb-accent); }
+.tab.on { box-shadow: inset 0 2px 0 var(--wb-accent); }
+.bottom .bt .on { color: var(--wb-accent); }

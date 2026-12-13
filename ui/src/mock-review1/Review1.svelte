@@ -93,10 +93,15 @@
   {/each}
 {/snippet}
 
+{#snippet folderIcon(name: string, open: boolean | undefined, dim: boolean)}
+  {@const c = dim ? "var(--wb-folder-dim)" : /(^|\/)test/.test(name) ? "var(--wb-folder-test)" : /resources/.test(name) ? "var(--wb-folder-res)" : /^src/.test(name) ? "var(--wb-folder-src)" : "var(--wb-folder)"}
+  <span class="fold" style="--fc: {c}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">{#if open}<path class="fc" d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8a1.5 1.5 0 0 1 1.5 1.5V10H6.2a1.5 1.5 0 0 0-1.4 1L3 16.5z" opacity="0.65"/><path class="fc" d="M6.2 10.5H22l-2.3 7.3a1.5 1.5 0 0 1-1.4 1.1H4.6a1 1 0 0 1-.9-1.3z"/>{:else}<path class="fc" d="M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>{/if}</svg></span>
+{/snippet}
+
 {#snippet fileIcon(ext: string)}<span class="ft" style="background: {KIND[ext].c}">{KIND[ext].mark}</span>{/snippet}
 
 {#snippet tabs(items: { name: string; ext: string; on?: boolean; mod?: boolean; err?: number }[])}
-  <div class="tabs">{#each items as t}<div class="tab" class:on={t.on}>{@render fileIcon(t.ext)}<span>{t.name}</span>{#if t.mod}<span class="m">●</span>{/if}{#if t.err}<span class="e">{t.err} error</span>{/if}<span class="x"><Icon name="x" size="sm" /></span></div>{/each}</div>
+  <div class="tabs">{#each items as t}<div class="tab" class:on={t.on}>{@render fileIcon(t.ext)}<span>{t.name}</span>{#if t.mod}<span class="m">●</span>{/if}{#if t.err}<span class="e">{t.err} ข้อผิดพลาด</span>{/if}<span class="x"><Icon name="x" size="sm" /></span></div>{/each}</div>
 {/snippet}
 
 {#snippet crumbs(parts: string[])}
@@ -105,12 +110,12 @@
 
 {#snippet explorerSide()}
   <h3><span>ไฟล์ในโปรเจกต์</span><span>···</span></h3>
-  <div class="tree">
+  <div class="tree"><i class="sbar"></i>
     {#each TREE as r}
       <div class="row {r.st ?? ''}" class:sel={r.sel} class:err={!!r.err && !r.sel} style="padding-left: calc(var(--space-2) + {r.d} * var(--w-tree-indent))">
         {#each Array(r.d) as _, g}<i class="guide" style="left: calc(var(--space-2) + {g} * var(--w-tree-indent) + 0.5rem)"></i>{/each}
         <span class="chev">{#if r.folder}<Icon name={r.open ? "chevron-down" : "chevron-right"} size="sm" />{/if}</span>
-        {#if r.folder}<span class="fold"><Icon name="folder" size="sm" /></span>{:else}{@render fileIcon(r.ext!)}{/if}
+        {#if r.folder}{@render folderIcon(r.name, r.open, r.st === "ign")}{:else}{@render fileIcon(r.ext!)}{/if}
         <span class="nm">{r.name}</span>
         <span class="bd">{#if r.err}<span class="cnt">{r.err}</span>{/if}{#if r.st && r.st !== "ign"}<span class="git">{mark(r.st)}</span>{/if}</span>
       </div>
@@ -356,7 +361,7 @@
   {#snippet m4()}
     {@render tabs([{ name: "OrderService.java", ext: "java", on: true, mod: true }])}
     {@render crumbs(["order-service", "OrderService.java"])}
-    <div class="code">{@render code(list)}</div>
+    <div class="code"><i class="sbar" style="top: 2rem; height: 9rem; right: 3px"></i>{@render code(list)}</div>
   {/snippet}
   <Win rail="search" side={side4} sideWide main={m4} />
 {:else if s === "5" || s === "5b" || s === "5c"}
@@ -364,7 +369,7 @@
   {#snippet m5()}
     {@render tabs([{ name: "OrderService.java", ext: "java", on: true, mod: true }, { name: "OrderController.java", ext: "java" }])}
     {@render crumbs(["order-service", "OrderService.java", "cancel(UUID)"])}
-    <div class="code">{@render code(list)}</div>
+    <div class="code"><i class="sbar" style="top: 2rem; height: 9rem; right: 3px"></i>{@render code(list)}</div>
   {/snippet}
   {#snippet right5()}
     <aside class="right" style="width: 28rem">
@@ -373,7 +378,7 @@
         <span class="ttl"><Icon name="spark" size="sm" />{s === "5c" ? "แชทใหม่" : "ยกเลิกออเดอร์ที่ชำระแล้ว"}<Icon name="chevron-down" size="sm" /></span>
         <span class="btn sm"><Icon name="plus" size="sm" />New chat</span><Icon name="x" size="sm" />
       </div>
-      <div class="rsub"><span class="chip" style="border-color: var(--wb-sel); color: var(--wb-text)"><i class="dot"></i>Harness · ทำงานอยู่</span><span class="chip" style="border-color: var(--wb-sel); color: var(--wb-text-hi)">claude-sonnet-5-5<Icon name="chevron-down" size="sm" /></span><span class="muted" style="margin-left:auto; font-size: var(--fs-12)">{s === "5c" ? "0 ข้อความ" : "6 ข้อความ"}</span></div>
+      <div class="rsub"><span class="chip" style="border-color: var(--wb-sel); color: var(--wb-text)"><i class="dot"></i>Harness · ทำงานอยู่</span><span class="chip" style="border-color: var(--wb-sel); color: var(--wb-text-hi)">Claude Sonnet 5.5<Icon name="chevron-down" size="sm" /></span><span class="muted" style="margin-left:auto; font-size: var(--fs-12)">{s === "5c" ? "0 ข้อความ" : "6 ข้อความ"}</span></div>
       {#if s === "5c"}
         <div class="msgs" style="justify-content:center">
           <div style="text-align:center; display:flex; flex-direction:column; gap: var(--space-2); align-items:center; margin-bottom: var(--space-3)"><span style="color: var(--wb-accent)"><Icon name="spark" size="lg" /></span><span class="hi" style="font-size: var(--fs-16); font-weight: var(--fw-medium)">แชทใหม่ ยังไม่มีข้อความ</span><span class="muted">แชทก่อนหน้าเก็บไว้ในรายการแล้ว เปิดกลับมาได้จากชื่อด้านบน</span></div>
@@ -443,7 +448,7 @@
       <span class="db"><Icon name="arrow-up" size="sm" />Step out <span class="kbd">Shift F11</span></span>
       <span class="db st"><Icon name="stop" size="sm" />Stop <span class="kbd">Shift F5</span></span>
     </div>
-    <div class="code">{@render code(list)}</div>
+    <div class="code"><i class="sbar" style="top: 2rem; height: 9rem; right: 3px"></i>{@render code(list)}</div>
   {/snippet}
   {#snippet st6()}
     <span class="it"><Icon name="branch" size="sm" />feature/ORD-412-create-order</span><span class="it"><span class="dot warn"></span>Debug · หยุดที่ OrderService.java:22</span><span class="it"><span class="dot"></span>order-service :8081</span><span class="sp"></span><span class="it">Java 17 (Temurin)</span>
