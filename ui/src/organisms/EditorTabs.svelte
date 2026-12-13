@@ -39,7 +39,7 @@
     {@const on = f.path === app.active}
     <div class="tab" class:on data-tab-path={f.path}>
       <button type="button" class="pick" aria-current={on ? "true" : undefined} data-testid="tab-{f.name}" onclick={() => (app.active = f.path)}>
-        <span class="badge" aria-hidden="true">{badgeOf(f.name)}</span>
+        <span class="badge" aria-hidden="true">{#if f.view}<Icon name="branch" size="sm" />{:else}{badgeOf(f.name)}{/if}</span>
         <span class="name">{f.name}</span>
         {#if app.isDirty(f)}<i class="dot" aria-label={t("tab.unsaved")} use:tip={t("tab.unsaved")}></i>{/if}
       </button>
