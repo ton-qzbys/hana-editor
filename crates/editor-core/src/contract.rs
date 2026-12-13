@@ -121,6 +121,12 @@ pub const COMMANDS: &[&str] = &[
     "check_update",
     "install_update",
     "update_last_failure",
+    // B6
+    "list_endpoints",
+    "http_files",
+    "http_send",
+    "gradle_tasks",
+    "run_gradle_task",
 ];
 
 /// Every event the core may send to the UI.
@@ -425,6 +431,65 @@ pub struct Service {
     pub port: Option<u16>,
     pub profiles: Vec<String>,
     pub chosen: Vec<String>,
+}
+/// One Spring endpoint found in the source of a service. `method` is `GET` | `POST` | `PUT` | `DELETE` | `PATCH` | ... | `ANY`;
+/// `file` is project-relative and `line` is 1-based (the mapping annotation).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Endpoint {
+    pub service_id: String,
+    pub service_name: String,
+    pub method: String,
+    pub path: String,
+    pub file: String,
+    pub line: u32,
+    pub handler: String,
+}
+/// One request of a `.http` file (`index` counts from 0 inside the file; `line` is 1-based).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpRequestInfo {
+    pub index: u32,
+    pub name: String,
+    pub method: String,
+    pub url: String,
+    pub line: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpFile {
+    pub path: String,
+    pub requests: Vec<HttpRequestInfo>,
+}
+/// What to send: a saved file's request (`path` + `index`) or a draft (`text`, its first request). `service_id` + `profile` choose
+/// the variables (`baseUrl`, the profile's `.env` and properties).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpSend {
+    pub path: Option<String>,
+    pub index: Option<u32>,
+    pub text: Option<String>,
+    pub profile: Option<String>,
+    pub service_id: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpHeader {
+    pub name: String,
+    pub value: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HttpResponse {
+    pub method: String,
+    pub url: String,
+    pub status: u16,
+    pub status_text: String,
+    pub headers: Vec<HttpHeader>,
+    pub body: String,
+    pub size: u64,
+    pub truncated: bool,
+    pub millis: u64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GradleTask {
+    pub name: String,
+    pub group: String,
+    pub description: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RunInfo {
@@ -955,6 +1020,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
         ),
         ("L7", &["mcp_status", "mcp_set_enabled", "mcp_new_key", "mcp_read_log", "publish_state"]),
         ("L8", &["import_vscode", "list_themes", "check_update", "install_update", "update_last_failure"]),
+        ("B6", &["list_endpoints", "http_files", "http_send", "gradle_tasks", "run_gradle_task"]),
     ];
     LANES.iter().find(|(_, names)| names.contains(&command)).map(|(l, _)| *l)
 }

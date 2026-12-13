@@ -11,6 +11,7 @@
     { id: "search", icon: "search", word: "nav.search" },
     { id: "git", icon: "branch", word: "nav.git" },
     { id: "run", icon: "play", word: "nav.run" },
+    { id: "tools", icon: "route", word: "nav.tools" },
   ];
   function pick(id: SideView) { app.side = id; app.page = "editor"; }
 </script>

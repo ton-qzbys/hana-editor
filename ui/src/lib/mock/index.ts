@@ -116,6 +116,11 @@ export function createMockApi(): Api {
   let runCount = 0;
   let lastTests: TestResult[] = [];
   const base: Partial<Api> = {
+    listEndpoints: async () => (await import("./tools")).listEndpoints(),
+    httpFiles: async () => (await import("./tools")).httpFiles(),
+    httpSend: async (req) => (await import("./tools")).httpSend(req),
+    gradleTasks: async () => (await import("./tools")).gradleTasks(),
+    runGradleTask: async (serviceId, task) => (await import("./tools")).runGradleTask(serviceId, task, ++runCount, emit),
     listServices: async () => services.map((s) => ({ ...s })),
     runService: async (serviceId, profiles) => {
       const s = services.find((x) => x.id === serviceId);

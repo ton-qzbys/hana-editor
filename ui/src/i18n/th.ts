@@ -619,5 +619,9 @@ export const TH = {
   "terminal.helpFor": "ให้ช่วยดูคำสั่งที่ไม่ผ่านใน {name} (exit code {code})",
   "terminal.help": "ให้ช่วยดู",
   "terminal.helpFailed": "ส่งให้ช่วยดูไม่ได้: {detail}",
+  "nav.tools": "เครื่องมือโปรเจกต์",
+  "bottom.request": "Request",
+  "bottom.health": "สถานะโปรเจกต์",
+  "run.taskStop": "หยุด task นี้",
 } as const;
 export type MsgKey = keyof typeof TH;
