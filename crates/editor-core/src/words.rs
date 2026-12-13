@@ -15,6 +15,10 @@ pub const WORDS: &[(&str, &str)] = &[
     ("engine.gitTimeout", "Git did not answer in time (the network may be blocked)"),
     ("engine.gitUncommitted", "Not committed yet"),
     ("engine.gitNeedConfirm", "This cannot be undone, so Git needs your confirmation first"),
+    (
+        "engine.gitDiverged",
+        "Your branch and the remote branch each have new commits, so Pull cannot just move forward. Choose merge or rebase",
+    ),
     ("engine.gitBusy", "Finish or abort the merge, rebase, cherry-pick or revert in progress first"),
     ("engine.gitBadAction", "Hana Editor does not know that Git action"),
     ("engine.gitMarkersLeft", "The text still has conflict markers (<<<<<<<, =======, >>>>>>>)"),

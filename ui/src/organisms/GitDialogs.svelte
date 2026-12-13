@@ -108,6 +108,18 @@
       {/if}
     {/snippet}
   </Modal>
+{:else if d?.kind === "pull"}
+  <Modal title={t("git.g.dlg.pullTitle")} onclose={close} testid="dlg-pull">
+    <p class="note">{t("engine.gitDiverged")}</p>
+    <p class="note">{t("git.g.pull.merge.about")}</p>
+    <p class="note">{t("git.g.pull.rebase.about")}</p>
+    {#if err}<p class="err" role="alert">{err}</p>{/if}
+    {#snippet actions()}
+      <Button variant="ghost" onclick={close}>{t("file.cancel")}</Button>
+      <Button onclick={() => act("pull", { mode: "rebase" }, t("git.done.pull"), true)} testid="dlg-pull-rebase">{t("git.g.pull.rebase")}</Button>
+      <Button variant="primary" onclick={() => act("pull", { mode: "merge" }, t("git.done.pull"), true)} testid="dlg-pull-merge">{t("git.g.pull.merge")}</Button>
+    {/snippet}
+  </Modal>
 {:else if d?.kind === "stash"}
   <Modal title={t("git.g.dlg.stashTitle")} onclose={close} testid="dlg-stash" wide>
     <p class="note">{t("git.g.dlg.stashAbout", { n: git.changedCount })}</p>
