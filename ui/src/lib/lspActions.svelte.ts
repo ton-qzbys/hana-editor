@@ -4,6 +4,8 @@ import { ops, errorWords } from "./fileOps.svelte";
 import { hasHelper } from "./lsp.svelte";
 import { applyEdits, changedLines, offsetOf } from "./textEdits";
 import { t, type MsgKey } from "./i18n";
+/** The navigation parts hold CodeMirror: they load with the first code area, not with the first paint. */
+const nav = () => import("./nav/actions");
 import type { FileEdit, TextEdit } from "./contract";
 
 export interface RenameFile { path: string; count: number; lines: { line: number; before: string; after: string }[]; oldText: string; newText: string; encoding: string; lineEnding: string }
@@ -40,35 +42,22 @@ class LspActions {
     if (view) await app.api.lspSync(path, view.state.doc.toString()).catch(() => {});
   }
 
+  /** F12: the cursor's name. Every answer, empty ones too, is said at the cursor (nav/actions). */
   async goToDefinition() {
-    const h = this.here();
-    if (!h || !hasHelper(h.path)) return;
-    try {
-      await this.sync(h.path);
-      const spot = (await app.api.lspDefinition(h.path, h.line, h.col))[0];
-      if (spot) await app.openAt(spot.path, spot.line + 1, spot.col + 1);
-      else ops.say({ text: t("lsp.noDefinition") }, 3);
-    } catch (e) { ops.say({ text: words(e, "error.language_helper") }); }
+    const view = editorRef.view, file = app.current;
+    if (!view || !file) return;
+    await (await nav()).goToDefinitionAt(view, view.state.selection.main.head, file.path);
   }
-
+  async goToImplementation() {
+    const view = editorRef.view, file = app.current;
+    if (!view || !file) return;
+    await (await nav()).goToImplementationAt(view, view.state.selection.main.head, file.path);
+  }
+  /** Shift F12: who uses the cursor's name, as a peek under the line; "Show in panel" keeps the list in the bottom tab. */
   async findUsages() {
-    const h = this.here();
-    if (!h || !hasHelper(h.path)) return;
-    try {
-      await this.sync(h.path);
-      const spots = await app.api.lspReferences(h.path, h.line, h.col);
-      const texts = new Map<string, string[]>();
-      const items: Usage[] = [];
-      for (const s of spots.slice(0, 500)) {
-        if (!texts.has(s.path)) {
-          const open = app.openFiles.find((f) => f.path === s.path);
-          texts.set(s.path, (open ? open.text : (await app.api.readFile(s.path).catch(() => null))?.text ?? "").split("\n"));
-        }
-        items.push({ path: s.path, line: s.line + 1, col: s.col + 1, text: (texts.get(s.path)![s.line] ?? "").trim() });
-      }
-      this.usages = { word: h.word, items };
-      app.bottom = "usages";
-    } catch (e) { ops.say({ text: words(e, "error.language_helper") }); }
+    const view = editorRef.view, file = app.current;
+    if (!view || !file) return;
+    await (await nav()).findUsagesAt(view, view.state.selection.main.head, file.path);
   }
 
   // ---- rename
@@ -163,6 +152,7 @@ class LspActions {
     const offs = [
       keymap.on("editor.goToDefinition", () => void this.goToDefinition()),
       keymap.on("editor.findUsages", () => void this.findUsages()),
+      keymap.on("editor.goToImplementation", () => void this.goToImplementation()),
       keymap.on("editor.rename", () => this.startRename()),
       keymap.on("editor.format", () => void this.format()),
     ];

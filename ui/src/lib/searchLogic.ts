@@ -35,3 +35,22 @@ export function trimHit(h: TextHit): { text: string; from: number } {
 
 /** The directory part of a project path ("" for a file at the top). */
 export const folderOf = (path: string): string => path.split("/").slice(0, -1).join("/");
+
+/** How many characters the match at `start` (0-based, in `text`) covers: the typed text, or what the regular expression takes there. */
+export function matchLength(text: string, start: number, q: { query: string; regex: boolean; matchCase: boolean }): number {
+  if (!q.regex) return q.query.length;
+  try {
+    const re = new RegExp(q.query, q.matchCase ? "uy" : "iuy");
+    re.lastIndex = start;
+    return re.exec(text)?.[0].length ?? 0;
+  } catch { return 0; }
+}
+
+/** A result line cut into plain and matched pieces. `from` is where the match starts in `text` (what `trimHit` gives). Long lines start a little before the match so it stays in view. */
+export function hitParts(text: string, from: number, _h: TextHit, q: { query: string; regex: boolean; matchCase: boolean }): { text: string; hit: boolean }[] {
+  const len = matchLength(text, from, q);
+  const cut = from > 15 ? from - 12 : 0;
+  const lead = cut ? "…" : "";
+  const a = text.slice(cut, from), m = text.slice(from, from + len), b = text.slice(from + len);
+  return [{ text: lead + a, hit: false }, ...(m ? [{ text: m, hit: true }] : []), { text: b, hit: false }].filter((p) => p.text);
+}

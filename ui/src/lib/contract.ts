@@ -37,6 +37,10 @@ export const COMMANDS = [
   "lsp_rename",
   "lsp_format",
   "lsp_sync",
+  "lsp_symbols",
+  "lsp_implementation",
+  "lsp_code_actions",
+  "lsp_hierarchy",
   "list_problems",
   "java_overview",
   "set_project_java",
@@ -58,6 +62,16 @@ export const COMMANDS = [
   "git_switch",
   "git_blame",
   "git_log",
+  "git_graph",
+  "git_commit_files",
+  "git_commit_diff",
+  "git_action",
+  "git_stashes",
+  "git_merge_preview",
+  "git_conflicts",
+  "git_conflict_file",
+  "git_resolve",
+  "git_history",
   "terminal_profiles",
   "terminal_prestart",
   "terminal_open",
@@ -99,6 +113,11 @@ export const COMMANDS = [
   "debug_variables",
   "debug_select_frame",
   "debug_evaluate",
+  "list_endpoints",
+  "http_files",
+  "http_send",
+  "gradle_tasks",
+  "run_gradle_task",
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -159,10 +178,19 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_rename: ["path", "line", "col", "newName"],
   lsp_format: ["path"],
   lsp_sync: ["path", "text"],
+  lsp_symbols: ["path"],
+  lsp_implementation: ["path", "line", "col"],
+  lsp_code_actions: ["path", "line", "col", "endLine", "endCol"],
+  lsp_hierarchy: ["path", "line", "col", "direction"],
   list_problems: [],
   java_overview: [],
   set_project_java: ["jdkPath"],
   list_services: [],
+  list_endpoints: [],
+  http_files: [],
+  http_send: ["request"],
+  gradle_tasks: ["serviceId", "refresh"],
+  run_gradle_task: ["serviceId", "task"],
   run_service: ["serviceId", "profiles"],
   stop_service: ["runId"],
   run_log: ["runId", "from"],
@@ -188,6 +216,16 @@ export const ARGS: Record<Command, readonly string[]> = {
   git_switch: ["branch"],
   git_blame: ["path", "line"],
   git_log: ["limit"],
+  git_graph: ["limit", "filter"],
+  git_commit_files: ["id"],
+  git_commit_diff: ["id", "path"],
+  git_action: ["action", "args"],
+  git_stashes: [],
+  git_merge_preview: ["source", "target"],
+  git_conflicts: [],
+  git_conflict_file: ["path"],
+  git_resolve: ["path", "text"],
+  git_history: ["path", "startLine", "endLine", "limit"],
   terminal_profiles: [],
   terminal_prestart: ["cwd", "cols", "rows"],
   terminal_open: ["profile", "cwd", "cols", "rows"],
@@ -373,6 +411,40 @@ export interface Location {
   col: number;
 }
 
+/** One symbol of a file in reading order (`depth` 0 = top level); `kind` uses the completion kind names. `start_line` is where the
+ *  whole symbol begins, `line`/`col` its name, `end_line`/`end_col` its end. */
+export interface DocSymbol {
+  name: string;
+  kind: string;
+  detail: string | null;
+  depth: number;
+  start_line: number;
+  line: number;
+  col: number;
+  end_line: number;
+  end_col: number;
+}
+
+/** A quick fix the helper offers; `edits` is what it would change (nothing is written until the UI applies it). */
+export interface CodeAction {
+  title: string;
+  kind: string | null;
+  preferred: boolean;
+  edits: TextEdits;
+}
+
+export type HierarchyDirection = "incoming" | "outgoing" | "supertypes" | "subtypes";
+
+/** A class or method of a call or type hierarchy; ask `lsp_hierarchy` again at its place for the next level. */
+export interface HierarchyItem {
+  name: string;
+  detail: string | null;
+  kind: string;
+  path: string;
+  line: number;
+  col: number;
+}
+
 export interface TextEdit {
   line: number;
   col: number;
@@ -427,6 +499,62 @@ export interface Service {
   port: number | null;
   profiles: string[];
   chosen: string[];
+}
+
+/** A Spring endpoint found in the source: `method` is GET | POST | PUT | DELETE | PATCH | ... | ANY; `file` is project-relative, `line` 1-based. */
+export interface Endpoint {
+  service_id: string;
+  service_name: string;
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  handler: string;
+}
+
+export interface HttpRequestInfo {
+  index: number;
+  name: string;
+  method: string;
+  url: string;
+  line: number;
+}
+
+export interface HttpFile {
+  path: string;
+  requests: HttpRequestInfo[];
+}
+
+/** A saved file's request (`path` + `index`) or a draft (`text`); `service_id` + `profile` choose the variables. */
+export interface HttpSend {
+  path: string | null;
+  index: number | null;
+  text: string | null;
+  profile: string | null;
+  service_id: string | null;
+}
+
+export interface HttpHeader {
+  name: string;
+  value: string;
+}
+
+export interface HttpResponse {
+  method: string;
+  url: string;
+  status: number;
+  status_text: string;
+  headers: HttpHeader[];
+  body: string;
+  size: number;
+  truncated: boolean;
+  millis: number;
+}
+
+export interface GradleTask {
+  name: string;
+  group: string;
+  description: string;
 }
 
 export interface RunInfo {
@@ -515,15 +643,61 @@ export interface CommitInfo {
   summary: string;
 }
 
+// ---- B3 Git graph, actions, merge preview, conflicts
+export interface GraphRef { name: string; kind: "branch" | "remote" | "tag"; current: boolean }
+export interface GraphCommit {
+  id: string;
+  short: string;
+  parents: string[];
+  refs: GraphRef[];
+  author: string;
+  /** Unix seconds. */
+  at: number;
+  /** The same moment as "2026-12-11 20:04" in Bangkok time. */
+  when: string;
+  summary: string;
+}
+export interface GraphPage { commits: GraphCommit[]; more: boolean }
+export interface GraphFilter { branch?: string; author?: string; text?: string }
+export interface CommitFile { path: string; status: "A" | "M" | "D"; added: number; removed: number }
+export interface StashInfo { index: number; message: string; when: string }
+export interface GitActionResult { ok: boolean; conflicts: boolean; before: string; output: string }
+export interface MergePreview {
+  source: string;
+  target: string;
+  up_to_date: boolean;
+  fast_forward: boolean;
+  commits: GraphCommit[];
+  files: CommitFile[];
+  conflicts: string[];
+}
+export interface ConflictState { operation: "" | "merge" | "rebase" | "cherry-pick" | "revert"; label: string; files: string[] }
+export interface ConflictBlock { kind: "same" | "conflict"; lines: string[]; ours: string[]; theirs: string[]; base: string[] }
+export interface ConflictFile { path: string; ours_label: string; theirs_label: string; blocks: ConflictBlock[] }
+/** Every `git_action`: the action name and its arguments (see docs/areas/git-terminal.md). */
+export type GitActionName =
+  | "fetch" | "pull" | "push"
+  | "branch_create" | "branch_rename" | "branch_delete"
+  | "merge" | "merge_abort" | "merge_continue"
+  | "rebase" | "rebase_continue" | "rebase_abort" | "rebase_skip"
+  | "cherry_pick" | "cherry_pick_continue" | "cherry_pick_abort"
+  | "revert" | "revert_continue" | "revert_abort"
+  | "stash_push" | "stash_apply" | "stash_pop" | "stash_drop"
+  | "reset" | "tag" | "tag_delete" | "resolve_side" | "undo";
+
 // The terminal's shapes are the shared engine's (crates/hana-term, camelCase JSON; hana-ui lib/terminalTypes.ts).
 export type { TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile } from "../hana-ui/lib/terminalTypes";
 
 /** Pairing v1: where the Editor's ask to Harness stands (`engine.pairing`). */
 export type HarnessPairState = "idle" | "waiting" | "allowed" | "denied" | "expired" | "unreachable" | "no_harness";
 export interface HarnessPairing { state: HarnessPairState }
+/** One model Harness offers for a chat: `id` goes back in `AiChatRequest.model`, `label` is what the person reads. */
+export interface HarnessModel { id: string; label: string }
 export interface HarnessStatus {
   running: boolean;
   chat_model: string | null;
+  /** Models the person may pick for a chat (Harness `/v1/status` `chat.models`); empty on an older Harness. */
+  models: HarnessModel[];
   completion_model: string | null;
   used_today: string | null;
   /** A Harness key (`hhk_`) is saved in the credential store. */
@@ -557,6 +731,8 @@ export interface AiChatRequest {
   session_id: string;
   text: string;
   context: ContextChip[];
+  /** The model chosen for this chat session (one of `HarnessStatus.models`); null = Harness's main-chat model. */
+  model: string | null;
 }
 
 export interface AiCompleteRequest {
@@ -797,9 +973,18 @@ export interface Api {
   lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
   lspFormat(path: string): Promise<TextEdits>;
   lspSync(path: string, text: string): Promise<void>;
+  lspSymbols(path: string): Promise<DocSymbol[]>;
+  lspImplementation(path: string, line: number, col: number): Promise<Location[]>;
+  lspCodeActions(path: string, line: number, col: number, endLine: number, endCol: number): Promise<CodeAction[]>;
+  lspHierarchy(path: string, line: number, col: number, direction: HierarchyDirection): Promise<HierarchyItem[]>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;
+  listEndpoints(): Promise<Endpoint[]>;
+  httpFiles(): Promise<HttpFile[]>;
+  httpSend(request: HttpSend): Promise<HttpResponse>;
+  gradleTasks(serviceId: string, refresh: boolean): Promise<GradleTask[]>;
+  runGradleTask(serviceId: string, task: string): Promise<RunInfo>;
   listServices(): Promise<Service[]>;
   runService(serviceId: string, profiles: string[]): Promise<RunInfo>;
   stopService(runId: string): Promise<void>;
@@ -828,6 +1013,16 @@ export interface Api {
   gitSwitch(branch: string): Promise<void>;
   gitBlame(path: string, line: number): Promise<BlameLine>;
   gitLog(limit: number): Promise<CommitInfo[]>;
+  gitGraph(limit: number, filter: GraphFilter | null): Promise<GraphPage>;
+  gitCommitFiles(id: string): Promise<CommitFile[]>;
+  gitCommitDiff(id: string, path: string): Promise<FileDiff>;
+  gitAction(action: GitActionName, args: Record<string, unknown>): Promise<GitActionResult>;
+  gitStashes(): Promise<StashInfo[]>;
+  gitMergePreview(source: string, target: string): Promise<MergePreview>;
+  gitConflicts(): Promise<ConflictState>;
+  gitConflictFile(path: string): Promise<ConflictFile>;
+  gitResolve(path: string, text: string): Promise<void>;
+  gitHistory(path: string, startLine: number | null, endLine: number | null, limit: number): Promise<GraphCommit[]>;
   terminalProfiles(): Promise<TerminalProfile[]>;
   terminalPrestart(cwd: string|null, cols: number, rows: number): Promise<void>;
   terminalOpen(profile: string|null, cwd: string|null, cols: number, rows: number): Promise<TerminalInfo>;

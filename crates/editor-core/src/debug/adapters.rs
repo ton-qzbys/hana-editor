@@ -20,7 +20,9 @@ fn dir(data: &Path) -> PathBuf {
 
 /// The java-debug plugin jar, when it is installed (the Java helper loads it as an OSGi bundle at its start).
 pub fn java_bundle(data: &Path) -> Option<PathBuf> {
-    let jar = dir(data).join(format!("java-debug-{JAVA_DEBUG_VERSION}")).join(format!("com.microsoft.java.debug.plugin-{JAVA_DEBUG_VERSION}.jar"));
+    let jar = dir(data)
+        .join(format!("java-debug-{JAVA_DEBUG_VERSION}"))
+        .join(format!("com.microsoft.java.debug.plugin-{JAVA_DEBUG_VERSION}.jar"));
     jar.is_file().then_some(jar)
 }
 
@@ -30,7 +32,14 @@ pub fn js_debug_server(data: &Path) -> Option<PathBuf> {
     f.is_file().then_some(f)
 }
 
-fn fetch(data: &Path, mirror_base: Option<&str>, url: &str, sha256: &str, file: &str, progress: &dyn Fn(u64, Option<u64>)) -> Result<PathBuf, EditorError> {
+fn fetch(
+    data: &Path,
+    mirror_base: Option<&str>,
+    url: &str,
+    sha256: &str,
+    file: &str,
+    progress: &dyn Fn(u64, Option<u64>),
+) -> Result<PathBuf, EditorError> {
     let dest = dir(data).join("downloads").join(file);
     mirror::download_chain(&mirror::addresses(mirror_base, url), &dest, &mirror::Check::Hex(sha256.into()), progress)
         .map_err(|(key, hosts)| EditorError::Internal(if hosts.is_empty() { key.to_string() } else { format!("{key}:{hosts}") }))?;
@@ -42,7 +51,9 @@ pub fn ensure_java_bundle(data: &Path, mirror_base: Option<&str>, progress: &dyn
     if java_bundle(data).is_some() {
         return Ok(false);
     }
-    let jar = fetch(data, mirror_base, JAVA_DEBUG_URL, JAVA_DEBUG_SHA256, "java-debug.jar", &|d, t| progress(d * 100 / t.unwrap_or(d.max(1)).max(1)))?;
+    let jar = fetch(data, mirror_base, JAVA_DEBUG_URL, JAVA_DEBUG_SHA256, "java-debug.jar", &|d, t| {
+        progress(d * 100 / t.unwrap_or(d.max(1)).max(1))
+    })?;
     let to = dir(data).join(format!("java-debug-{JAVA_DEBUG_VERSION}"));
     std::fs::create_dir_all(&to).map_err(|_| EditorError::Internal("engine.lsp.installFailed".into()))?;
     std::fs::rename(&jar, to.join(format!("com.microsoft.java.debug.plugin-{JAVA_DEBUG_VERSION}.jar")))
@@ -71,7 +82,9 @@ pub fn ensure_js_debug(data: &Path, mirror_base: Option<&str>, progress: &dyn Fn
     if js_debug_server(data).is_some() {
         return Ok(());
     }
-    let tgz = fetch(data, mirror_base, JS_DEBUG_URL, JS_DEBUG_SHA256, "js-debug.tar.gz", &|d, t| progress(d * 100 / t.unwrap_or(d.max(1)).max(1)))?;
+    let tgz = fetch(data, mirror_base, JS_DEBUG_URL, JS_DEBUG_SHA256, "js-debug.tar.gz", &|d, t| {
+        progress(d * 100 / t.unwrap_or(d.max(1)).max(1))
+    })?;
     let to = dir(data).join(format!("js-debug-{JS_DEBUG_VERSION}"));
     let tmp = to.with_extension("new");
     let _ = std::fs::remove_dir_all(&tmp);

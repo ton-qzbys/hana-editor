@@ -64,13 +64,20 @@ impl Backend for NodeBackend {
         let config = configuration(req, &ctx.root, if own.is_some() { None } else { Some(&private_node) })?;
         let port = super::java::free_port()?;
         let mut cmd = Command::new(&private_node);
-        cmd.arg(&server).arg(port.to_string()).arg("127.0.0.1").current_dir(&ctx.root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.arg(&server)
+            .arg(port.to_string())
+            .arg("127.0.0.1")
+            .current_dir(&ctx.root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console window on the user's screen
         }
-        let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(Some(cmd.spawn().map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?)));
+        let child: Arc<Mutex<Option<Child>>> =
+            Arc::new(Mutex::new(Some(cmd.spawn().map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?)));
         let killer = child.clone();
         let kill = move || {
             if let Some(mut c) = killer.lock().unwrap().take() {

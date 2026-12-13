@@ -55,11 +55,20 @@ fn serve(conn: TcpStream, idx: usize, child: bool, root: PathBuf, log: Log) {
         let args = m["arguments"].clone();
         let rs = m["seq"].as_i64().unwrap_or(0);
         log.lock().unwrap().push((idx, cmd.clone(), args.clone()));
-        let ok = |w: &mut TcpStream, body: Value, n: i64| write_message(w, &json!({"seq": n, "type": "response", "request_seq": rs, "success": true, "command": cmd, "body": body})).unwrap();
-        let event = |w: &mut TcpStream, name: &str, body: Value, n: i64| write_message(w, &json!({"seq": n, "type": "event", "event": name, "body": body})).unwrap();
+        let ok = |w: &mut TcpStream, body: Value, n: i64| {
+            write_message(w, &json!({"seq": n, "type": "response", "request_seq": rs, "success": true, "command": cmd, "body": body}))
+                .unwrap()
+        };
+        let event = |w: &mut TcpStream, name: &str, body: Value, n: i64| {
+            write_message(w, &json!({"seq": n, "type": "event", "event": name, "body": body})).unwrap()
+        };
         match cmd.as_str() {
             "initialize" => {
-                ok(&mut w, json!({"supportsConfigurationDoneRequest": true, "supportsConditionalBreakpoints": true, "supportsLogPoints": true}), next());
+                ok(
+                    &mut w,
+                    json!({"supportsConfigurationDoneRequest": true, "supportsConditionalBreakpoints": true, "supportsLogPoints": true}),
+                    next(),
+                );
                 event(&mut w, "initialized", json!({}), next());
             }
             "launch" | "attach" => pending_launch = Some((rs, cmd.clone())),
@@ -73,7 +82,11 @@ fn serve(conn: TcpStream, idx: usize, child: bool, root: PathBuf, log: Log) {
             "configurationDone" => {
                 ok(&mut w, json!({}), next());
                 if let Some((lrs, lcmd)) = pending_launch.take() {
-                    write_message(&mut w, &json!({"seq": next(), "type": "response", "request_seq": lrs, "success": true, "command": lcmd, "body": {}})).unwrap();
+                    write_message(
+                        &mut w,
+                        &json!({"seq": next(), "type": "response", "request_seq": lrs, "success": true, "command": lcmd, "body": {}}),
+                    )
+                    .unwrap();
                 }
                 if child && idx == 0 {
                     write_message(&mut w, &json!({"seq": next(), "type": "request", "command": "startDebugging", "arguments": {"request": "attach", "configuration": {"type": "pwa-node", "name": "child"}}})).unwrap();
@@ -94,17 +107,29 @@ fn serve(conn: TcpStream, idx: usize, child: bool, root: PathBuf, log: Log) {
             ),
             "scopes" => {
                 let f = args["frameId"].as_i64().unwrap_or(0);
-                ok(&mut w, json!({"scopes": [{"name": if f == 1000 { "Locals" } else { "Frame 2" }, "variablesReference": 10 + f, "expensive": false}, {"name": "Static", "variablesReference": 50, "expensive": true}]}), next());
+                ok(
+                    &mut w,
+                    json!({"scopes": [{"name": if f == 1000 { "Locals" } else { "Frame 2" }, "variablesReference": 10 + f, "expensive": false}, {"name": "Static", "variablesReference": 50, "expensive": true}]}),
+                    next(),
+                );
             }
             "variables" => {
                 let r = args["variablesReference"].as_i64().unwrap_or(0);
                 if r == 11 {
-                    ok(&mut w, json!({"variables": [{"name": "customerId", "value": "1042", "type": "long", "variablesReference": 0}]}), next());
+                    ok(
+                        &mut w,
+                        json!({"variables": [{"name": "customerId", "value": "1042", "type": "long", "variablesReference": 0}]}),
+                        next(),
+                    );
                 } else {
-                    ok(&mut w, json!({"variables": [
-                        {"name": "request", "value": "CreateOrderRequest@41", "type": "CreateOrderRequest", "variablesReference": 11},
-                        {"name": "n", "value": "2", "type": "int", "variablesReference": 0}
-                    ]}), next());
+                    ok(
+                        &mut w,
+                        json!({"variables": [
+                            {"name": "request", "value": "CreateOrderRequest@41", "type": "CreateOrderRequest", "variablesReference": 11},
+                            {"name": "n", "value": "2", "type": "int", "variablesReference": 0}
+                        ]}),
+                        next(),
+                    );
                 }
             }
             "evaluate" => {
@@ -218,7 +243,9 @@ fn paths_and_frames() {
 #[test]
 fn a_breakpoint_is_hit_variables_and_stepping_work_and_the_session_ends() {
     let r = rig(false);
-    r.dbg.set_breakpoints("src/main/java/OrderService.java", vec![DebugBreakpoint { condition: Some("n > 1".into()), ..bp(22) }, bp(30)]).unwrap();
+    r.dbg
+        .set_breakpoints("src/main/java/OrderService.java", vec![DebugBreakpoint { condition: Some("n > 1".into()), ..bp(22) }, bp(30)])
+        .unwrap();
     let st = r.dbg.start(svc()).unwrap();
     assert_eq!(st.status, "starting");
     assert!(r.dbg.start(svc()).is_err(), "a second session is refused");
@@ -228,7 +255,10 @@ fn a_breakpoint_is_hit_variables_and_stepping_work_and_the_session_ends() {
     assert_eq!(st.name, "order-service");
     assert_eq!(st.run_id.as_deref(), Some("run-7"));
     assert_eq!(st.frames.len(), 3);
-    assert_eq!((st.frames[0].path.as_deref(), st.frames[0].line, st.frames[0].hidden), (Some("src/main/java/OrderService.java"), 22, false));
+    assert_eq!(
+        (st.frames[0].path.as_deref(), st.frames[0].line, st.frames[0].hidden),
+        (Some("src/main/java/OrderService.java"), 22, false)
+    );
     assert!(st.frames[1].hidden && st.frames[2].hidden);
     assert_eq!(st.frame_id, Some(1000));
     assert_eq!(st.scopes[0].name, "Locals");
@@ -365,4 +395,3 @@ fn the_state_travels_as_events() {
     // the unused import keeps the `Incoming` type in the API of this module's tests
     let _ = Incoming::Closed;
 }
-

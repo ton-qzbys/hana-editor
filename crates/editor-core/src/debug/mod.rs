@@ -11,7 +11,8 @@ pub mod node;
 mod tests;
 
 use crate::contract::{
-    DebugBreakpoint, DebugEvaluation, DebugFileBreakpoints, DebugFrame, DebugOutput, DebugScope, DebugStartRequest, DebugState, DebugVariable,
+    DebugBreakpoint, DebugEvaluation, DebugFileBreakpoints, DebugFrame, DebugOutput, DebugScope, DebugStartRequest, DebugState,
+    DebugVariable,
 };
 use crate::error::EditorError;
 use crate::l4::EventSink;
@@ -26,8 +27,16 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const COMMANDS: &[&str] =
-    &["debug_start", "debug_control", "debug_state", "debug_set_breakpoints", "debug_breakpoints", "debug_variables", "debug_select_frame", "debug_evaluate"];
+pub const COMMANDS: &[&str] = &[
+    "debug_start",
+    "debug_control",
+    "debug_state",
+    "debug_set_breakpoints",
+    "debug_breakpoints",
+    "debug_variables",
+    "debug_select_frame",
+    "debug_evaluate",
+];
 
 const ASK: Duration = Duration::from_secs(15);
 /// Frames asked for at each stop (deep Spring stacks fold into one line, so 60 is plenty).
@@ -208,7 +217,8 @@ pub fn frames_of(root: &Path, body: &Value) -> Vec<DebugFrame> {
                 .map(|f| {
                     let abs = f["source"]["path"].as_str();
                     let rel = abs.and_then(|p| to_rel(root, p));
-                    let subtle = f["presentationHint"].as_str() == Some("subtle") || f["source"]["presentationHint"].as_str() == Some("deemphasize");
+                    let subtle =
+                        f["presentationHint"].as_str() == Some("subtle") || f["source"]["presentationHint"].as_str() == Some("deemphasize");
                     DebugFrame {
                         id: f["id"].as_i64().unwrap_or(0),
                         name: f["name"].as_str().unwrap_or("").to_string(),
@@ -373,8 +383,21 @@ impl Debug {
     }
 
     fn live(&self) -> Result<(Arc<Session>, Arc<Conn>), EditorError> {
-        let s = self.inner.session.lock().unwrap().clone().filter(|s| !s.finished.load(Ordering::SeqCst)).ok_or_else(|| EditorError::Internal("engine.debug.noSession".into()))?;
-        let conn = s.focus.lock().unwrap().clone().or_else(|| s.conns.lock().unwrap().first().cloned()).ok_or_else(|| EditorError::Internal("engine.debug.noSession".into()))?;
+        let s = self
+            .inner
+            .session
+            .lock()
+            .unwrap()
+            .clone()
+            .filter(|s| !s.finished.load(Ordering::SeqCst))
+            .ok_or_else(|| EditorError::Internal("engine.debug.noSession".into()))?;
+        let conn = s
+            .focus
+            .lock()
+            .unwrap()
+            .clone()
+            .or_else(|| s.conns.lock().unwrap().first().cloned())
+            .ok_or_else(|| EditorError::Internal("engine.debug.noSession".into()))?;
         Ok((s, conn))
     }
 
@@ -426,7 +449,9 @@ impl Debug {
                         st.reason = None;
                     });
                 }
-                c.dap.request(command, json!({"threadId": thread}), ASK).map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?;
+                c.dap
+                    .request(command, json!({"threadId": thread}), ASK)
+                    .map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?;
                 Ok(self.state())
             }
             _ => Err(EditorError::Internal("engine.debug.badRequest".into())),
@@ -435,7 +460,10 @@ impl Debug {
 
     pub fn variables(&self, reference: i64) -> Result<Vec<DebugVariable>, EditorError> {
         let (_, c) = self.live()?;
-        let body = c.dap.request("variables", json!({"variablesReference": reference}), ASK).map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?;
+        let body = c
+            .dap
+            .request("variables", json!({"variablesReference": reference}), ASK)
+            .map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?;
         Ok(variables_of(&body))
     }
 
@@ -473,13 +501,15 @@ impl Debug {
         let s = |k: &str| args[k].as_str().unwrap_or("").to_string();
         match command {
             "debug_start" => {
-                let req: DebugStartRequest = serde_json::from_value(args["request"].clone()).map_err(|_| EditorError::Internal("engine.debug.badRequest".into()))?;
+                let req: DebugStartRequest =
+                    serde_json::from_value(args["request"].clone()).map_err(|_| EditorError::Internal("engine.debug.badRequest".into()))?;
                 Ok(json!(self.start(req)?))
             }
             "debug_control" => Ok(json!(self.control(&s("action"))?)),
             "debug_state" => Ok(json!(self.state())),
             "debug_set_breakpoints" => {
-                let list: Vec<DebugBreakpoint> = serde_json::from_value(args["breakpoints"].clone()).map_err(|_| EditorError::Internal("engine.debug.badRequest".into()))?;
+                let list: Vec<DebugBreakpoint> = serde_json::from_value(args["breakpoints"].clone())
+                    .map_err(|_| EditorError::Internal("engine.debug.badRequest".into()))?;
                 Ok(json!(self.set_breakpoints(&s("path"), list)?))
             }
             "debug_breakpoints" => Ok(json!(self.breakpoints())),
@@ -600,7 +630,8 @@ fn run_session(inner: Arc<Inner>, sess: Arc<Session>, req: DebugStartRequest) {
 fn drive_new(inner: &Arc<Inner>, sess: &Arc<Session>, t: Transport, adapter_id: &str, request: &str, args: Value, root_conn: bool) {
     let (tx, rx) = mpsc::channel();
     let dap = Dap::new(t.reader, t.writer, tx);
-    let conn = Arc::new(Conn { dap, thread: Mutex::new(None), root: root_conn, caps: Mutex::new(json!({})), ended: AtomicBool::new(false) });
+    let conn =
+        Arc::new(Conn { dap, thread: Mutex::new(None), root: root_conn, caps: Mutex::new(json!({})), ended: AtomicBool::new(false) });
     sess.conns.lock().unwrap().push(conn.clone());
     let result = drive(inner, sess, &conn, &rx, adapter_id, request, args);
     conn.ended.store(true, Ordering::SeqCst);
@@ -617,7 +648,15 @@ fn adapter_failed(e: String) -> String {
     format!("engine.debug.adapterFailed:{e}")
 }
 
-fn drive(inner: &Arc<Inner>, sess: &Arc<Session>, conn: &Arc<Conn>, rx: &Receiver<Incoming>, adapter_id: &str, request: &str, args: Value) -> Result<Option<i32>, String> {
+fn drive(
+    inner: &Arc<Inner>,
+    sess: &Arc<Session>,
+    conn: &Arc<Conn>,
+    rx: &Receiver<Incoming>,
+    adapter_id: &str,
+    request: &str,
+    args: Value,
+) -> Result<Option<i32>, String> {
     let caps = conn
         .dap
         .request(
@@ -766,13 +805,20 @@ fn on_stopped(inner: &Arc<Inner>, sess: &Arc<Session>, conn: &Arc<Conn>, body: &
         other => other,
     }
     .to_string();
-    let frames_body = conn.dap.request("stackTrace", json!({"threadId": thread.unwrap_or(0), "startFrame": 0, "levels": FRAME_LEVELS}), ASK).unwrap_or(Value::Null);
+    let frames_body = conn
+        .dap
+        .request("stackTrace", json!({"threadId": thread.unwrap_or(0), "startFrame": 0, "levels": FRAME_LEVELS}), ASK)
+        .unwrap_or(Value::Null);
     let frames = frames_of(&sess.root, &frames_body);
     // the scopes of the first frame that has our source (the framework frames above it, if any, are not what the person wants)
     let top = frames.iter().find(|f| !f.hidden).or(frames.first()).map(|f| f.id);
     let scopes = top.map(|id| scopes_of(conn, id)).unwrap_or_default();
     *sess.focus.lock().unwrap() = Some(conn.clone());
     update(inner, |s| {
+        // a stop that came while we were asking the adapter wins: `finish` sets `finished` before it writes `ended`
+        if sess.finished.load(Ordering::SeqCst) {
+            return;
+        }
         s.status = "paused".into();
         s.reason = Some(reason);
         s.frames = frames;

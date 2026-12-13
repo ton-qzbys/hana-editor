@@ -10,7 +10,9 @@ pub mod spring;
 pub mod web;
 mod web_lock;
 
-use crate::contract::{CompletionItem, HoverInfo, Location, LspServerState, Problem, Settings, TextEdits};
+use crate::contract::{
+    CodeAction, CompletionItem, DocSymbol, HierarchyItem, HoverInfo, Location, LspServerState, Problem, Settings, TextEdits,
+};
 use crate::error::EditorError;
 use rpc::Client;
 use serde_json::{json, Value};
@@ -588,6 +590,59 @@ impl Lsp {
     pub fn references(&self, path: &str, line: u32, col: u32) -> Result<Vec<Location>, EditorError> {
         Ok(convert::locations(&self.ask("textDocument/references", path, json!({"context": {"includeDeclaration": false}}), line, col)?))
     }
+    pub fn implementation(&self, path: &str, line: u32, col: u32) -> Result<Vec<Location>, EditorError> {
+        Ok(convert::locations(&self.ask("textDocument/implementation", path, json!({}), line, col)?))
+    }
+    pub fn symbols(&self, path: &str) -> Result<Vec<DocSymbol>, EditorError> {
+        Ok(convert::doc_symbols(&self.ask("textDocument/documentSymbol", path, json!({}), 0, 0)?))
+    }
+    /// Quick fixes for the range (the helper's own diagnostics that touch it go along, so "Import List" is offered on the error).
+    pub fn code_actions(&self, path: &str, line: u32, col: u32, end_line: u32, end_col: u32) -> Result<Vec<CodeAction>, EditorError> {
+        let s = self.server_for(path)?;
+        let uri = convert::path_to_uri(path);
+        let diags: Vec<Value> = s
+            .client
+            .diagnostics
+            .lock()
+            .unwrap()
+            .get(&uri)
+            .map(|l| {
+                l.iter()
+                    .filter(|d| {
+                        let (a, b) = (
+                            d["range"]["start"]["line"].as_u64().unwrap_or(0) as u32,
+                            d["range"]["end"]["line"].as_u64().unwrap_or(0) as u32,
+                        );
+                        a <= end_line && b >= line
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let extra = json!({"range": {"start": {"line": line, "character": col}, "end": {"line": end_line, "character": end_col}}, "context": {"diagnostics": diags}});
+        let v = self.ask("textDocument/codeAction", path, extra, line, col)?;
+        Ok(convert::code_actions(&v))
+    }
+    /// `direction`: `incoming` / `outgoing` (call hierarchy) or `supertypes` / `subtypes` (type hierarchy). The next level is asked
+    /// at the place of an item of this answer.
+    pub fn hierarchy(&self, path: &str, line: u32, col: u32, direction: &str) -> Result<Vec<HierarchyItem>, EditorError> {
+        let (prepare, step, wrapper) = match direction {
+            "incoming" => ("textDocument/prepareCallHierarchy", "callHierarchy/incomingCalls", Some("from")),
+            "outgoing" => ("textDocument/prepareCallHierarchy", "callHierarchy/outgoingCalls", Some("to")),
+            "supertypes" => ("textDocument/prepareTypeHierarchy", "typeHierarchy/supertypes", None),
+            "subtypes" => ("textDocument/prepareTypeHierarchy", "typeHierarchy/subtypes", None),
+            _ => return Err(EditorError::Internal(format!("bad hierarchy direction: {direction}"))),
+        };
+        let items = self.ask(prepare, path, json!({}), line, col)?;
+        let Some(first) = items.as_array().and_then(|a| a.first()).cloned() else { return Ok(vec![]) };
+        let s = self.server_for(path)?;
+        let v = s.client.request(step, json!({ "item": first }), ASK_TIMEOUT).map_err(|e| match e.as_str() {
+            "stopped" => EditorError::LanguageHelper("engine.lsp.stopped".into()),
+            "timeout" => EditorError::LanguageHelper("engine.lsp.slow".into()),
+            _ => EditorError::LanguageHelper("engine.lsp.failedRequest".into()),
+        })?;
+        Ok(convert::hierarchy_items(&v, wrapper))
+    }
     pub fn rename(&self, path: &str, line: u32, col: u32, new_name: &str) -> Result<TextEdits, EditorError> {
         Ok(convert::workspace_edit(&self.ask("textDocument/rename", path, json!({"newName": new_name}), line, col)?))
     }
@@ -634,6 +689,11 @@ pub fn handshake(client: &Client, root: &Path, init: Option<Value>) -> Result<()
                 "references": {},
                 "rename": {"prepareSupport": false},
                 "formatting": {},
+                "implementation": {"linkSupport": true},
+                "documentSymbol": {"hierarchicalDocumentSymbolSupport": true},
+                "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}, "isPreferredSupport": true},
+                "callHierarchy": {},
+                "typeHierarchy": {},
                 "publishDiagnostics": {"relatedInformation": false}
             }
         }
@@ -683,6 +743,10 @@ pub fn command_names() -> &'static [&'static str] {
         "lsp_rename",
         "lsp_format",
         "lsp_sync",
+        "lsp_symbols",
+        "lsp_implementation",
+        "lsp_code_actions",
+        "lsp_hierarchy",
         "list_problems",
     ]
 }
@@ -713,6 +777,10 @@ pub fn handle(lsp: &Lsp, root: Option<&Path>, command: &str, args: &Value) -> Re
         "lsp_references" => lsp.references(&s("path"), n("line"), n("col")).map(|v| json!(v)),
         "lsp_rename" => lsp.rename(&s("path"), n("line"), n("col"), &s("newName")).map(|v| json!(v)),
         "lsp_format" => lsp.format(&s("path")).map(|v| json!(v)),
+        "lsp_symbols" => lsp.symbols(&s("path")).map(|v| json!(v)),
+        "lsp_implementation" => lsp.implementation(&s("path"), n("line"), n("col")).map(|v| json!(v)),
+        "lsp_code_actions" => lsp.code_actions(&s("path"), n("line"), n("col"), n("endLine"), n("endCol")).map(|v| json!(v)),
+        "lsp_hierarchy" => lsp.hierarchy(&s("path"), n("line"), n("col"), &s("direction")).map(|v| json!(v)),
         "list_problems" => Ok(json!(lsp.problems())),
         _ => Err(EditorError::Internal(format!("not an L3 command: {command}"))),
     }

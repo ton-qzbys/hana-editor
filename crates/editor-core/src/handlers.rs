@@ -331,6 +331,35 @@ impl Core {
             "git_branches" => root().and_then(|r| git::branches(&r)).map(|v| json!(v)),
             "git_switch" => done(root().and_then(|r| git::switch(&r, &s("branch")))),
             "git_blame" => root().and_then(|r| git::blame(&r, &s("path"), n("line", 1))).map(|v| json!(v)),
+            "git_graph" => {
+                let f = &args["filter"];
+                root()
+                    .and_then(|r| {
+                        crate::git_graph::graph(
+                            &r,
+                            n("limit", 300),
+                            f["branch"].as_str().unwrap_or(""),
+                            f["author"].as_str().unwrap_or(""),
+                            f["text"].as_str().unwrap_or(""),
+                        )
+                    })
+                    .map(|v| json!(v))
+            }
+            "git_commit_files" => root().and_then(|r| crate::git_graph::commit_files(&r, &s("id"))).map(|v| json!(v)),
+            "git_commit_diff" => root().and_then(|r| crate::git_graph::commit_diff(&r, &s("id"), &s("path"))).map(|v| json!(v)),
+            "git_action" => root().and_then(|r| crate::git_graph::action(&r, &s("action"), &args["args"])).map(|v| json!(v)),
+            "git_stashes" => root().and_then(|r| crate::git_graph::stashes(&r)).map(|v| json!(v)),
+            "git_merge_preview" => root().and_then(|r| crate::git_graph::merge_preview(&r, &s("source"), &s("target"))).map(|v| json!(v)),
+            "git_conflicts" => root().and_then(|r| crate::git_graph::state(&r)).map(|v| json!(v)),
+            "git_conflict_file" => root().and_then(|r| crate::git_graph::conflict_file(&r, &s("path"))).map(|v| json!(v)),
+            "git_resolve" => done(root().and_then(|r| crate::git_graph::resolve(&r, &s("path"), &s("text")))),
+            "git_history" => {
+                let range = match (args["startLine"].as_u64(), args["endLine"].as_u64()) {
+                    (Some(a), Some(b)) => Some((a as u32, b as u32)),
+                    _ => None,
+                };
+                root().and_then(|r| crate::git_graph::history(&r, &s("path"), range, n("limit", 50))).map(|v| json!(v))
+            }
             "git_log" => root().and_then(|r| git::log(&r, n("limit", 20))).map(|v| json!(v)),
             "terminal_profiles" => Ok(json!(self.l5.profiles())),
             "terminal_prestart" => {
@@ -431,6 +460,19 @@ impl Core {
                     .unwrap_or_default();
                 Ok(json!(self.l4.run_service(args["serviceId"].as_str().unwrap_or_default(), profiles)?))
             }
+            "list_endpoints" => Ok(json!(crate::endpoints::list(&self.l4.root()?))),
+            "http_files" => Ok(json!(crate::httpfile::find(&self.l4.root()?))),
+            "http_send" => {
+                let root = self.l4.root()?;
+                let req: contract::HttpSend = Self::arg(args, "request")?;
+                if let Some(p) = &req.path {
+                    self.with_project(|pr| pr.resolve(p).map(|_| ()))?;
+                }
+                let service = req.service_id.as_deref().and_then(|id| crate::services::discover(&root).into_iter().find(|s| s.id == id));
+                Ok(json!(crate::httpfile::send(&root, service.as_ref(), &req)?))
+            }
+            "gradle_tasks" => Ok(json!(self.l4.gradle_tasks(arg_str(args, "serviceId")?, args["refresh"].as_bool().unwrap_or(false))?)),
+            "run_gradle_task" => Ok(json!(self.l4.run_gradle_task(arg_str(args, "serviceId")?, arg_str(args, "task")?)?)),
             "stop_service" => self.l4.runs.stop(args["runId"].as_str().unwrap_or_default()).map(|_| Value::Null),
             "run_tests" => {
                 let r = &args["request"];
@@ -553,6 +595,8 @@ mod tests {
                 && contract::lane_of(c) != Some("L6")
                 && contract::lane_of(c) != Some("L1")
                 && contract::lane_of(c) != Some("L5")
+                && contract::lane_of(c) != Some("B6")
+                && contract::lane_of(c) != Some("B5")
         }) {
             assert_eq!(c.handle(cmd, &json!({})), Err(EditorError::NotBuilt("engine.notBuilt".into())), "{cmd}");
         }

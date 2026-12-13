@@ -20,7 +20,7 @@ class RunState {
       await app.api.onRunOutput((p) => this.onOutput(p.run_id, p.lines, p.exited));
     }
     try { this.services = await app.api.listServices(); this.error = null; } catch (e) { this.services = []; this.error = (e as { kind?: string })?.kind ?? "internal"; }
-    if (!this.selected || !this.services.some((s) => s.id === this.selected)) this.selected = this.services[0]?.id ?? null;
+    if (!this.selected || !(this.services.some((s) => s.id === this.selected) || this.selected in this.runs)) this.selected = this.services[0]?.id ?? null;
   }
 
   private onOutput(runId: string, lines: RunLine[], exited: number | null) {
@@ -49,6 +49,24 @@ class RunState {
       app.bottom = "run";
       this.services = this.services.map((x) => (x.id === id ? { ...x, chosen } : x));
     } catch (e) { this.error = (e as { detail?: string })?.detail?.split(":")[0] ?? (e as { kind?: string })?.kind ?? "internal"; }
+  }
+  /** Runs one Gradle task of a service as its own run (`task:<service>:<task>`): its output goes to the Run tab like a service's. */
+  async startTask(serviceId: string, task: string) {
+    const id = `task:${serviceId}:${task}`;
+    if (this.running(id)) { this.selected = id; app.bottom = "run"; return; }
+    this.error = null;
+    try {
+      const info = await app.api.runGradleTask(serviceId, task);
+      this.runs[id] = { runId: info.run_id, lines: [], exited: null, next: 0 };
+      this.lastRunId = info.run_id;
+      this.selected = id;
+      app.bottom = "run";
+    } catch (e) { this.error = (e as { detail?: string })?.detail?.split(":")[0] ?? (e as { kind?: string })?.kind ?? "internal"; }
+  }
+  /** `task:order-service:bootJar` → "bootJar · order-service"; a service id → null. */
+  taskTitle(id: string | null): string | null {
+    const m = id?.match(/^task:(.*?):([^:]+)$/);
+    return m ? `${m[2]} · ${m[1] === "." ? "" : m[1]}`.replace(/ · $/, "") : null;
   }
   async stop(id: string) { const r = this.runs[id]; if (r && r.exited === null) await app.api.stopService(r.runId); }
 

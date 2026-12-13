@@ -14,9 +14,16 @@ use std::time::Duration;
 /// What the adapter sends on its own.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
-    Event { event: String, body: Value },
+    Event {
+        event: String,
+        body: Value,
+    },
     /// A request from the adapter to us (`runInTerminal`, `startDebugging`): answer it with `Dap::respond`.
-    Request { seq: i64, command: String, arguments: Value },
+    Request {
+        seq: i64,
+        command: String,
+        arguments: Value,
+    },
     /// The connection ended.
     Closed,
 }
@@ -32,7 +39,12 @@ pub struct Dap {
 
 impl Dap {
     pub fn new(reader: impl Read + Send + 'static, writer: impl Write + Send + 'static, tx: Sender<Incoming>) -> Arc<Dap> {
-        let dap = Arc::new(Dap { writer: Mutex::new(Box::new(writer)), pending: Arc::default(), seq: AtomicI64::new(1), alive: Arc::new(AtomicBool::new(true)) });
+        let dap = Arc::new(Dap {
+            writer: Mutex::new(Box::new(writer)),
+            pending: Arc::default(),
+            seq: AtomicI64::new(1),
+            alive: Arc::new(AtomicBool::new(true)),
+        });
         let (pending, alive) = (dap.pending.clone(), dap.alive.clone());
         std::thread::spawn(move || {
             let mut r = BufReader::new(reader);
@@ -50,7 +62,10 @@ impl Dap {
                         }
                     }
                     Some("event") => {
-                        let _ = tx.send(Incoming::Event { event: msg["event"].as_str().unwrap_or("").into(), body: msg.get("body").cloned().unwrap_or(Value::Null) });
+                        let _ = tx.send(Incoming::Event {
+                            event: msg["event"].as_str().unwrap_or("").into(),
+                            body: msg.get("body").cloned().unwrap_or(Value::Null),
+                        });
                     }
                     Some("request") => {
                         let _ = tx.send(Incoming::Request {
@@ -81,7 +96,8 @@ impl Dap {
         let msg = json!({"seq": seq, "type": "request", "command": command, "arguments": arguments});
         trace("->", &msg);
         let sent = write_message(&mut **self.writer.lock().unwrap(), &msg);
-        if sent.is_err() {
+        // the reader sets `alive` to false before it clears `pending`, so a request that slipped in after the clear is caught here
+        if sent.is_err() || !self.alive() {
             self.pending.lock().unwrap().remove(&seq);
         }
         rx
@@ -96,8 +112,12 @@ impl Dap {
     pub fn respond(&self, request_seq: i64, command: &str, result: Result<Value, String>) {
         let seq = self.seq.fetch_add(1, Ordering::SeqCst);
         let msg = match result {
-            Ok(body) => json!({"seq": seq, "type": "response", "request_seq": request_seq, "success": true, "command": command, "body": body}),
-            Err(m) => json!({"seq": seq, "type": "response", "request_seq": request_seq, "success": false, "command": command, "message": m}),
+            Ok(body) => {
+                json!({"seq": seq, "type": "response", "request_seq": request_seq, "success": true, "command": command, "body": body})
+            }
+            Err(m) => {
+                json!({"seq": seq, "type": "response", "request_seq": request_seq, "success": false, "command": command, "message": m})
+            }
         };
         let _ = write_message(&mut **self.writer.lock().unwrap(), &msg);
     }

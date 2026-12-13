@@ -85,8 +85,12 @@ impl JavaBackend {
                 return Err(EditorError::Cancelled);
             }
             match self.lsp.java_execute(&ctx.root, "vscode.java.startDebugSession", vec![], Duration::from_secs(180)) {
-                Ok(v) => return v.as_u64().map(|p| p as u16).ok_or_else(|| EditorError::Internal("engine.debug.adapterFailed:no port".into())),
-                Err(EditorError::LanguageHelper(k)) if k == "engine.lsp.downloading" => (ctx.progress)(Some("engine.lsp.downloading".into())),
+                Ok(v) => {
+                    return v.as_u64().map(|p| p as u16).ok_or_else(|| EditorError::Internal("engine.debug.adapterFailed:no port".into()))
+                }
+                Err(EditorError::LanguageHelper(k)) if k == "engine.lsp.downloading" => {
+                    (ctx.progress)(Some("engine.lsp.downloading".into()))
+                }
                 // the helper started before the plugin was there: restart it once so it loads the plugin
                 Err(EditorError::LanguageHelper(k)) if k == "engine.debug.bundleMissing" && !restarted => {
                     restarted = true;
@@ -141,7 +145,8 @@ impl Backend for JavaBackend {
                 (port, Some(id))
             }
         };
-        let transport = Transport::tcp(dap, Duration::from_secs(15), &ctx.cancel).map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?;
+        let transport = Transport::tcp(dap, Duration::from_secs(15), &ctx.cancel)
+            .map_err(|e| EditorError::Internal(format!("engine.debug.adapterFailed:{e}")))?;
         (ctx.progress)(Some("engine.debug.attaching".into()));
         let runs = self.l4.runs.clone();
         let stop_id = run_id.clone();
@@ -175,7 +180,10 @@ mod tests {
         let s = init_script(5123);
         assert!(s.contains("127.0.0.1:5123") && s.contains("bootRun") && s.contains("withType(Test)") && s.contains("suspend=y"));
         assert_eq!(s.matches("address=127.0.0.1:5123").count(), 2);
-        assert_eq!(gradle_args(Path::new("C:\\data\\debug\\a.gradle")), vec!["--init-script".to_string(), "C:/data/debug/a.gradle".to_string()]);
+        assert_eq!(
+            gradle_args(Path::new("C:\\data\\debug\\a.gradle")),
+            vec!["--init-script".to_string(), "C:/data/debug/a.gradle".to_string()]
+        );
     }
 
     #[test]

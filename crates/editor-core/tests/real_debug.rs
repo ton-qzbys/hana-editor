@@ -22,13 +22,15 @@ fn js_debug_hits_a_breakpoint_in_a_node_script() {
     let data = std::env::var("HANA_DEBUG_DATA").map(std::path::PathBuf::from).unwrap_or_else(|_| tmp.path().join("data"));
     let root = tmp.path().join("proj");
     std::fs::create_dir_all(root.join("src")).unwrap();
-    std::fs::write(root.join("src/app.js"), "const a = 1;\nconst items = [a, 2, 3];\nconst b = a + 41;\nconsole.log('answer', b);\n").unwrap();
+    std::fs::write(root.join("src/app.js"), "const a = 1;\nconst items = [a, 2, 3];\nconst b = a + 41;\nconsole.log('answer', b);\n")
+        .unwrap();
     let dbg = Debug::new(data, Arc::new(NodeBackend { mirror: None }));
     let events: Arc<Mutex<Vec<(String, serde_json::Value)>>> = Arc::default();
     let ev = events.clone();
     dbg.set_event_sink(Arc::new(move |n, p| ev.lock().unwrap().push((n.to_string(), p))));
     dbg.set_root(Some(root.clone()));
-    dbg.set_breakpoints("src/app.js", vec![DebugBreakpoint { line: 3, condition: None, log_message: None, verified: true, message: None }]).unwrap();
+    dbg.set_breakpoints("src/app.js", vec![DebugBreakpoint { line: 3, condition: None, log_message: None, verified: true, message: None }])
+        .unwrap();
     dbg.start(DebugStartRequest { kind: "node".into(), script: Some("src/app.js".into()), ..Default::default() }).unwrap();
     until("paused at the breakpoint", 180, || {
         let s = dbg.state();
@@ -51,7 +53,8 @@ fn js_debug_hits_a_breakpoint_in_a_node_script() {
     until("stepped", 30, || dbg.state().status == "paused" && dbg.state().frames.first().is_some_and(|f| f.line == 4));
     dbg.control("continue").unwrap();
     until("ended", 60, || dbg.state().status == "ended");
-    let out: Vec<String> = events.lock().unwrap().iter().filter(|(n, _)| n == "debug_output").map(|(_, p)| p["text"].as_str().unwrap().to_string()).collect();
+    let out: Vec<String> =
+        events.lock().unwrap().iter().filter(|(n, _)| n == "debug_output").map(|(_, p)| p["text"].as_str().unwrap().to_string()).collect();
     eprintln!("{out:?}");
     assert!(out.iter().any(|l| l.contains("answer 42")), "the program's own output reaches the Debug console");
 }

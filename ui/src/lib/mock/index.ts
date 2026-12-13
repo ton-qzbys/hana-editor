@@ -116,6 +116,11 @@ export function createMockApi(): Api {
   let runCount = 0;
   let lastTests: TestResult[] = [];
   const base: Partial<Api> = {
+    listEndpoints: async () => (await import("./tools")).listEndpoints(),
+    httpFiles: async () => (await import("./tools")).httpFiles(),
+    httpSend: async (req) => (await import("./tools")).httpSend(req),
+    gradleTasks: async () => (await import("./tools")).gradleTasks(),
+    runGradleTask: async (serviceId, task) => (await import("./tools")).runGradleTask(serviceId, task, ++runCount, emit),
     listServices: async () => services.map((s) => ({ ...s })),
     runService: async (serviceId, profiles) => {
       const s = services.find((x) => x.id === serviceId);
@@ -209,9 +214,12 @@ export function createMockApi(): Api {
     },
     lspSync: async () => {},
     lspStatus: async () => {
-      const blocked = new URLSearchParams(location.search).get("scene") === "java-blocked";
+      const scene = new URLSearchParams(location.search).get("scene");
+      const blocked = scene === "java-blocked";
       return [
-        blocked
+        scene === "java-loading"
+          ? { language: "java", state: "starting", detail: "engine.lsp.downloading:60", ram_mb: null, idle_seconds: null }
+          : blocked
           ? { language: "java", state: "failed", detail: "engine.lsp.downloadFailed:hana-harness.cortexboxai.com,github.com", ram_mb: null, idle_seconds: null }
           : { language: "java", state: "ready", detail: null, ram_mb: 612, idle_seconds: 40 },
         { language: "typescript", state: "off", detail: null, ram_mb: null, idle_seconds: null },
@@ -232,6 +240,10 @@ export function createMockApi(): Api {
       const len = mockWord(path, line, col).length;
       return { files: [{ path, edits: spots.map(([l, c]) => ({ line: l, col: c, end_line: l, end_col: c + len, new_text: newName })) }] };
     },
+    lspImplementation: async (path, line, col) => (await import("./symbols")).implementation(mockText(path), path, line, col),
+    lspCodeActions: async (path, line) => (await import("./symbols")).codeActions(mockText(path), path, line),
+    lspHierarchy: async (path, line, col, d) => (await import("./symbols")).hierarchy(mockText(path), path, line, col, d),
+    lspSymbols: async (path) => (await import("./symbols")).mockSymbols(path, mockText(path)),
     lspFormat: async (path) => ({ files: [{ path, edits: [{ line: 10, col: 0, end_line: 11, end_col: 0, new_text: "" }] }] }),
     lspInstall: async (_l, archive, accept) => {
       if (archive.includes("wrong")) return fail("language_helper", "engine.lsp.badArchive");

@@ -53,8 +53,13 @@ pub fn jdk_asset() -> Asset {
     jdk_assets()
         .into_iter()
         .find(|(p, a)| {
-            *p == if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "mac" } else { "linux" }
-                && a.url.contains(if cfg!(target_arch = "aarch64") { "_aarch64_" } else { "_x64_" })
+            *p == if cfg!(windows) {
+                "windows"
+            } else if cfg!(target_os = "macos") {
+                "mac"
+            } else {
+                "linux"
+            } && a.url.contains(if cfg!(target_arch = "aarch64") { "_aarch64_" } else { "_x64_" })
         })
         .map(|(_, a)| a)
         .unwrap_or_else(|| jdk_assets().remove(1).1)
@@ -63,11 +68,26 @@ pub fn jdk_asset() -> Asset {
 /// The pinned JDK of every platform, for the helper manifest and the site mirror.
 pub fn jdk_assets() -> Vec<(&'static str, Asset)> {
     vec![
-        ("windows", jdk!("OpenJDK25U-jdk_x64_windows_hotspot_25.0.5_8.zip", "636bdc13dc649ddc7d5921c5c7d23cca6e44fd19d662b45cc9c02135a6c96c42")),
-        ("linux", jdk!("OpenJDK25U-jdk_x64_linux_hotspot_25.0.5_8.tar.gz", "68982529869257d0ee6b824ec5aa270ff8b118bb438670da0b97ebdab178d7fb")),
-        ("linux", jdk!("OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5_8.tar.gz", "bb5b2ded252f21c6090cf780b0a408ad0d83bbb557e702955643557f13231880")),
+        (
+            "windows",
+            jdk!("OpenJDK25U-jdk_x64_windows_hotspot_25.0.5_8.zip", "636bdc13dc649ddc7d5921c5c7d23cca6e44fd19d662b45cc9c02135a6c96c42"),
+        ),
+        (
+            "linux",
+            jdk!("OpenJDK25U-jdk_x64_linux_hotspot_25.0.5_8.tar.gz", "68982529869257d0ee6b824ec5aa270ff8b118bb438670da0b97ebdab178d7fb"),
+        ),
+        (
+            "linux",
+            jdk!(
+                "OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5_8.tar.gz",
+                "bb5b2ded252f21c6090cf780b0a408ad0d83bbb557e702955643557f13231880"
+            ),
+        ),
         ("mac", jdk!("OpenJDK25U-jdk_x64_mac_hotspot_25.0.5_8.tar.gz", "32cd4d2151c91aa00d0fc911edfd05245ed40fa6b1aa894d5f35c928cd67a59d")),
-        ("mac", jdk!("OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5_8.tar.gz", "36dc14d797aaff6d89aab302cd053fdba6207dfdcf772052fa7b023a94b0e857")),
+        (
+            "mac",
+            jdk!("OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5_8.tar.gz", "36dc14d797aaff6d89aab302cd053fdba6207dfdcf772052fa7b023a94b0e857"),
+        ),
     ]
 }
 
