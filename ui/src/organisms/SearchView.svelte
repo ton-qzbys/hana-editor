@@ -98,23 +98,23 @@
 <ReplaceReview />
 
 <style>
-  .view { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .view { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; width: 100%; }
   .form { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-2); }
   .line, .toggles { display: flex; align-items: center; gap: var(--space-1); }
   .grow { flex: 1; min-width: 0; }
   .gap { flex: 1; }
   .status { display: flex; align-items: center; gap: var(--space-2); min-height: var(--h-control-sm); padding: 0 var(--space-4); color: var(--c-text-muted); font-size: var(--fs-13); line-height: var(--lh-ui); }
   .bad { color: var(--c-danger); }
-  .results { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-2) var(--space-4); }
-  .group { display: flex; flex-direction: column; margin-bottom: var(--space-2); }
+  .results { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 0 var(--space-2) var(--space-4); }
+  .group { display: flex; flex-direction: column; min-width: 0; margin-bottom: var(--space-2); }
   .file, .hit { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
   .file { font-size: var(--fs-14); line-height: var(--lh-ui); font-weight: var(--fw-medium); }
   .hit { font-size: var(--fs-13); line-height: var(--lh-ui); padding-left: var(--space-6); }
   .file:hover, .hit:hover { background: var(--c-surface-sunken); }
   .file:focus-visible, .hit:focus-visible { outline: var(--border-w-focus) solid var(--c-focus); outline-offset: calc(var(--border-w) * -1); }
   .badge { flex: none; width: var(--space-4); text-align: center; font-size: var(--fs-12); color: var(--c-text-muted); }
-  .name { flex: none; }
-  .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-muted); font-weight: var(--fw-regular); font-size: var(--fs-13); }
+  .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dir { flex: 1 100 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-muted); font-weight: var(--fw-regular); font-size: var(--fs-13); }
   .n { flex: none; color: var(--c-text-muted); font-size: var(--fs-12); }
   .ln { flex: none; min-width: var(--space-6); color: var(--c-text-faint); text-align: right; font-family: var(--font-mono); }
   .txt { flex: 1; min-width: 0; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

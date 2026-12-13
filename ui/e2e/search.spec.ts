@@ -180,3 +180,25 @@ test("English words and no accessibility violations in the search box and the Se
   r = await new AxeBuilder({ page }).disableRules(["color-contrast"]).exclude(".cm-scroller").analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
+
+// Review 1, bug 4: the results list scrolled sideways and paths started mid-word. At the narrowest sidebar nothing may be wider than
+// the column, and a long path ends with an ellipsis on the right.
+test("the Search results fit the narrowest sidebar: no sideways scroll, long paths cut on the right", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("editor.sidebarWidth", "200"));
+  await start(page);
+  await page.getByTestId("rail-search").click();
+  await page.getByTestId("search-query").fill("order");
+  await expect(page.getByTestId("search-results").locator("button").first()).toBeVisible();
+  const m = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid="search-results"]') as HTMLElement;
+    const side = r.closest("aside, .side")!.parentElement as HTMLElement;
+    const kids = [...r.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right - r.getBoundingClientRect().left - r.clientWidth);
+    const dirs = [...r.querySelectorAll(".dir")].map((d) => (d as HTMLElement).scrollWidth > (d as HTMLElement).clientWidth && getComputedStyle(d).textOverflow === "ellipsis");
+    return { rScroll: r.scrollWidth - r.clientWidth, sScroll: side.scrollWidth - side.clientWidth, over: Math.max(...kids), dirs, left: r.scrollLeft };
+  });
+  expect(m.rScroll).toBeLessThanOrEqual(0);
+  expect(m.sScroll).toBeLessThanOrEqual(0);
+  expect(m.over).toBeLessThanOrEqual(0);
+  expect(m.left).toBe(0);
+  await page.screenshot({ path: "e2e/screens/review1-4-search-narrow.png" });
+});

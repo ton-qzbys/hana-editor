@@ -5,7 +5,7 @@ use crate::contract::{BlameLine, BranchInfo, ChangedFile, CommitInfo, DiffHunk, 
 use crate::error::EditorError;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// A command that talks to the network gets this long; the rest are local and quick.
@@ -18,16 +18,11 @@ fn git_err(s: impl Into<String>) -> EditorError {
 
 /// Runs `git <args>` in `root`. `input` goes to its stdin. Returns stdout; a non-zero exit is an error carrying git's own words.
 fn run(root: &Path, args: &[&str], input: Option<&str>, limit: Duration) -> Result<String, EditorError> {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::proc::quiet("git");
     cmd.arg("-c").arg("core.quotepath=off").arg("-c").arg("color.ui=false").args(args).current_dir(root);
     // never wait for a prompt nobody can answer; the credential helper of the machine still works
     cmd.env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE");
     cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             git_err("engine.gitMissing")
@@ -389,7 +384,7 @@ mod tests {
     use super::*;
 
     fn g(root: &Path, args: &[&str]) {
-        let ok = Command::new("git").args(args).current_dir(root).output().unwrap();
+        let ok = std::process::Command::new("git").args(args).current_dir(root).output().unwrap();
         assert!(ok.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&ok.stderr));
     }
 
