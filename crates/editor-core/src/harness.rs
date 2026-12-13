@@ -252,6 +252,7 @@ impl Harness {
         let mut s = HarnessStatus {
             running: false,
             chat_model: None,
+            models: Vec::new(),
             completion_model: None,
             used_today: None,
             key_set: false,
@@ -309,6 +310,19 @@ impl Harness {
         }
         let Some(v) = r.text().ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return };
         s.chat_model = v["chat"]["model"].as_str().map(String::from);
+        s.models = v["chat"]["models"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|m| {
+                        Some(HarnessModel {
+                            id: m["id"].as_str()?.to_string(),
+                            label: m["label"].as_str().or(m["id"].as_str())?.to_string(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         s.completion_model = v["completion"]["model"].as_str().map(String::from);
         s.used_today = v["usage_today"]["tokens"]
             .as_u64()
@@ -372,7 +386,10 @@ impl Harness {
             .map(|h| h.iter().map(|(r, t)| json!({ "role": r, "text": t })).collect())
             .unwrap_or_default();
         messages.push(json!({ "role": "user", "text": req.text }));
-        let body = json!({ "v": 1, "session": req.session_id, "messages": messages, "context": context });
+        let mut body = json!({ "v": 1, "session": req.session_id, "messages": messages, "context": context });
+        if let Some(m) = req.model.as_deref().filter(|m| !m.is_empty() && m.chars().count() <= 120) {
+            body["model"] = json!(m);
+        }
         let r = http::send(self.port(), "POST", "/v1/ai_chat", &key, Some(&body.to_string()), CHAT_TIMEOUT).map_err(|e| io_error(&e))?;
         if r.status != 200 {
             let status = r.status;
@@ -734,7 +751,7 @@ mod tests {
         assert_eq!(h.set_key("sk-nope"), Err(err("engine.harnessKeyShape")));
         assert_eq!(h.set_key("hhk_abc def ghi jkl"), Err(err("engine.harnessKeyShape")));
         assert_eq!(
-            h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![] }),
+            h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![], model: None }),
             Err(err("engine.harnessNoKey"))
         );
         let s = h.status();
@@ -768,7 +785,7 @@ mod tests {
             if r.path == "/v1/status" {
                 fake::json(
                     200,
-                    r#"{"v":1,"harness_version":"x","chat":{"route":"Claude","model":"sonnet"},"completion":{"model":"haiku"},"usage_today":{"calls":3,"tokens":1200}}"#,
+                    r#"{"v":1,"harness_version":"x","chat":{"route":"Claude","model":"sonnet","models":[{"id":"claude-opus-5-5","label":"Claude Opus"},{"id":"claude-sonnet-5-5","label":"Claude Sonnet"}]},"completion":{"model":"haiku"},"usage_today":{"calls":3,"tokens":1200}}"#,
                 )
             } else {
                 fake::sse(&[("hello", r#"{"v":1,"app_version":"0.1.0-dev.1"}"#)])
@@ -780,6 +797,26 @@ mod tests {
             (s.chat_model.as_deref(), s.completion_model.as_deref(), s.used_today.as_deref()),
             (Some("sonnet"), Some("haiku"), Some("1200"))
         );
+        assert_eq!(
+            s.models.iter().map(|m| (m.id.as_str(), m.label.as_str())).collect::<Vec<_>>(),
+            [("claude-opus-5-5", "Claude Opus"), ("claude-sonnet-5-5", "Claude Sonnet")]
+        );
+    }
+
+    #[test]
+    fn the_model_picked_for_a_chat_goes_to_harness_and_none_sends_nothing() {
+        let (port, seen) = fake::start(|_| fake::sse(&[("delta", r#"{"text":"ok"}"#), ("done", "{}")]));
+        let h = harness(port, &[], Some("hhk_good_key_123"));
+        let got = collect_events(&h);
+        h.chat_send(&AiChatRequest { session_id: "m1".into(), text: "q".into(), context: vec![], model: Some("claude-opus-5-5".into()) })
+            .unwrap();
+        wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
+        h.chat_send(&AiChatRequest { session_id: "m2".into(), text: "q".into(), context: vec![], model: None }).unwrap();
+        wait_for(&got, |e| e.iter().filter(|(_, v)| v["done"] == true).count() == 2);
+        let bodies: Vec<Value> =
+            seen.lock().unwrap().iter().filter(|r| r.path == "/v1/ai_chat").map(|r| serde_json::from_str(&r.body).unwrap()).collect();
+        assert_eq!(bodies[0]["model"], "claude-opus-5-5");
+        assert!(bodies[1].get("model").is_none());
     }
 
     #[test]
@@ -795,10 +832,10 @@ mod tests {
         });
         let h = harness(port, &[], Some("hhk_good_key_123"));
         let got = collect_events(&h);
-        h.chat_send(&AiChatRequest { session_id: "r1".into(), text: "q".into(), context: vec![] }).unwrap();
+        h.chat_send(&AiChatRequest { session_id: "r1".into(), text: "q".into(), context: vec![], model: None }).unwrap();
         wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
         assert!(got.lock().unwrap().iter().any(|(_, v)| v["reset"] == true));
-        h.chat_send(&AiChatRequest { session_id: "r1".into(), text: "again".into(), context: vec![] }).unwrap();
+        h.chat_send(&AiChatRequest { session_id: "r1".into(), text: "again".into(), context: vec![], model: None }).unwrap();
         wait_for(&got, |e| e.iter().filter(|(_, v)| v["done"] == true).count() == 2);
         let body: Value = serde_json::from_str(&seen.lock().unwrap().last().unwrap().body).unwrap();
         assert_eq!(body["messages"][1]["text"], "whole");
@@ -826,7 +863,7 @@ mod tests {
             to_line: Some(3),
             text: None,
         };
-        h.chat_send(&AiChatRequest { session_id: "s1".into(), text: "ทำไม".into(), context: vec![chip] }).unwrap();
+        h.chat_send(&AiChatRequest { session_id: "s1".into(), text: "ทำไม".into(), context: vec![chip], model: None }).unwrap();
         wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
         let ev = got.lock().unwrap().clone();
         let text: String = ev.iter().filter(|(n, _)| n == "ai_chat_chunk").map(|(_, v)| v["text"].as_str().unwrap().to_string()).collect();
@@ -838,7 +875,7 @@ mod tests {
         assert_eq!(body["context"][0]["text"], "line2 password=[hidden]\nline3");
         assert_eq!((body["context"][0]["from"].clone(), body["context"][0]["to"].clone()), (json!(2), json!(3)));
         // the second turn carries the first
-        h.chat_send(&AiChatRequest { session_id: "s1".into(), text: "ต่อ".into(), context: vec![] }).unwrap();
+        h.chat_send(&AiChatRequest { session_id: "s1".into(), text: "ต่อ".into(), context: vec![], model: None }).unwrap();
         wait_for(&got, |e| e.iter().filter(|(_, v)| v["done"] == true).count() == 2);
         let body2: Value = serde_json::from_str(&seen.lock().unwrap()[1].body).unwrap();
         let roles: Vec<&str> = body2["messages"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
@@ -852,12 +889,12 @@ mod tests {
         let (port, _) = fake::start(|_| fake::sse(&[("error", r#"{"kind":"limit","message":"x"}"#)]));
         let h = harness(port, &[Path::new("/work/p")], Some("hhk_good_key_123"));
         let got = collect_events(&h);
-        h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![] }).unwrap();
+        h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![], model: None }).unwrap();
         wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
         assert_eq!(got.lock().unwrap().last().unwrap().1["error"], "engine.harnessLimit");
         let out = ContextChip { kind: "file".into(), path: "/etc/passwd".into(), from_line: None, to_line: None, text: None };
         assert_eq!(
-            h.chat_send(&AiChatRequest { session_id: "t".into(), text: "x".into(), context: vec![out] }),
+            h.chat_send(&AiChatRequest { session_id: "t".into(), text: "x".into(), context: vec![out], model: None }),
             Err(EditorError::NotFound("engine.outsideProject".into()))
         );
     }
@@ -1008,7 +1045,7 @@ mod tests {
             to_line: Some(5),
             text: Some("typed not saved token=abcdefabcdef1234".into()),
         };
-        h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![chip] }).unwrap();
+        h.chat_send(&AiChatRequest { session_id: "s".into(), text: "x".into(), context: vec![chip], model: None }).unwrap();
         wait_for(&got, |e| e.iter().any(|(_, v)| v["done"] == true));
         let body: Value = serde_json::from_str(&seen.lock().unwrap()[0].body).unwrap();
         assert_eq!(body["context"][0]["text"], "typed not saved token=[hidden]");
