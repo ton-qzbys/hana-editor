@@ -90,7 +90,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `terminal_close(terminalId)` → `void`: Close the shell.
 
 ## L6
-- `harness_status()` → `HarnessStatus`: Is Hana Harness running with our key (`reason` = words key why not), its version.
+- `harness_status()` → `HarnessStatus`: Is Hana Harness running with our key (`reason` = words key why not), its version, and `models` (the models it offers for a chat).
 - `harness_pair_request(user)` → `HarnessPairing`: Pairing v1: ask Hana Harness for its key; the user clicks Allow in Harness; the key goes to the credential store. `user: false` asks only once per run; `true` (the button "ขออีกครั้ง") always asks. Event `harness_pair`.
 - `harness_pair_cancel()` → `HarnessPairing`: Stop waiting (a late answer is dropped).
 - `harness_pair_state()` → `HarnessPairing`: `idle | waiting | allowed | denied | expired | unreachable | no_harness`.
@@ -98,7 +98,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `harness_forget_key()` → `void`: Remove the saved Harness key.
 - `open_in_harness(link)` → `void`: Let the system open a `hanaharness://open?v=1...` link (nothing else is accepted).
 - `harness_threads(path)` → `HarnessThread[]`: Harness threads whose project folder or worktree holds the path (`threads_for_folder`).
-- `ai_chat_send(request)` → `void`: Send a chat turn through Harness (`ai_chat`); the answer arrives as `ai_chat_chunk` events.
+- `ai_chat_send(request)` → `void`: Send a chat turn through Harness (`ai_chat`); `request.model` (one of `HarnessStatus.models`, or null = Harness's main-chat model) is sent as the chat's model; the answer arrives as `ai_chat_chunk` events.
 - `ai_chat_cancel(sessionId)` → `void`: Stop a chat answer.
 - `ai_complete(request)` → `AiCompletion | null`: Ghost text for the cursor (`ai_complete`), cancellable.
 - `hand_off_to_harness(request)` → `HandOffResult`: Editor hand-off v1 to Harness (`create_task`).
@@ -119,6 +119,13 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `check_update()` → `UpdateInfo`: Look at the download site once (answered by the shell, `src-tauri/src/update.rs`; the core says `not_built`).
 - `install_update()` → `void`: Download, check the signature, install quietly and restart (shell; progress as `update_progress`).
 - `update_last_failure()` → `string | null`: The version whose quiet install did not take, once (shell).
+
+## B6
+- `list_endpoints()` → `Endpoint[]`: Spring endpoints read from the source of every service (method, path with the class path joined, file, line, handler), no Java helper needed.
+- `http_files()` → `HttpFile[]`: `.http` / `.rest` files of the folder with their requests.
+- `http_send(request)` → `HttpResponse`: send one request of a file or a draft; `{{variables}}` come from the file, then the chosen service profile; a missing variable answers `engine.httpVars:<names>`.
+- `gradle_tasks(serviceId, refresh)` → `GradleTask[]`: tasks of a service from Gradle, cached until a build file changes.
+- `run_gradle_task(serviceId, task)` → `RunInfo`: run one task; the output streams as `run_output` of a run named `task:<service>:<task>`.
 
 ## Events
 - `file_changed`: A file or folder changed on disk (watcher).

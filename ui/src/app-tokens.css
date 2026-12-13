@@ -5,6 +5,8 @@
   /* the activity rail on the far left, the right panel (AI chat, Harness edits) and the bottom panel */
   --w-activity: 48px;
   --w-right-panel: 380px;
+  --w-chat-menu: 280px;
+  --h-chat-menu: 360px;
   /* a chat chip in the AI panel */
   --w-chat-chip: 160px;
   /* the Java card above the status bar */
@@ -50,6 +52,20 @@
   --c-gutter-add: var(--c-success);
   --c-gutter-change: var(--c-dot-blue);
   --c-gutter-remove: var(--c-danger);
+  /* the Git graph: row height, one lane's width, the right-hand detail column, the columns of a row, and six lane colours */
+  --h-graph-row: 36px;
+  --w-graph-lane: 18px;
+  --w-graph-detail: 380px;
+  --w-graph-author: 96px;
+  --w-graph-time: 116px;
+  --w-graph-hash: 64px;
+  --ring-graph-row: inset 2px 0 0 var(--c-accent);
+  --c-graph-1: var(--c-dot-blue);
+  --c-graph-2: var(--c-dot-green);
+  --c-graph-3: var(--c-dot-pink);
+  --c-graph-4: var(--c-dot-orange);
+  --c-graph-5: var(--c-syn-function);
+  --c-graph-6: var(--c-syn-type);
   /* a removed line in a diff: red background only, never struck through */
   --c-diff-remove: var(--c-danger-soft);
   --c-diff-add: var(--c-success-soft);

@@ -39,5 +39,9 @@ Core in `crates/editor-core/src/search.rs` (tests in `search/tests.rs`), command
 - hana-ui's `CommandPalette` puts its "nothing found" line inside the listbox; axe flags that (`aria-required-children`). To fix in hana-ui, not here (the copy is exact).
 - Text size / page zoom at 130% and the 1024 px layout were not looked at.
 
+## Search view redesign (review 1, lane B4)
+- `SearchView.svelte`: Match case / Whole word / Regular expression are labelled pills ("Aa ตัวพิมพ์", "ab ทั้งคำ", ".* Regex"): on = filled accent, off = outline, `aria-pressed`, the tooltip names the full option and says "เปิดอยู่" / "ปิดอยู่ กดเพื่อเปิด" (Alt C / W / R as before). A one-line summary under the pills says how it searches ("ไม่สนตัวพิมพ์เล็กใหญ่ · ตรงส่วนหนึ่งของคำก็ได้ · ทั้งโปรเจกต์"). The replace row is folded under a "แทนที่" chevron. Results: the match is marked (`hitParts` in `searchLogic.ts`: typed length, or the regex match at that column); the list never scrolls sideways (`overflow-x: hidden`, `min-width: 0` all the way down, long names and folders end with an ellipsis).
+- Tested: `e2e/search.spec.ts` (pill colour changes, summary words, marked match, no sideways scroll at the narrowest side width). NOT tried: a real project with thousands of hits, Windows.
+
 ## Review 1 fix (2026-12-13)
 The Search results list scrolled sideways and paths started mid-word: the view and its group were flex children with no `min-width: 0`, so a long path widened the column, and the sidebar scrolled. Now every level has `min-width: 0`, the list has `overflow-x: hidden`, the file name and the folder shrink with an ellipsis on the right. Test: `e2e/search.spec.ts` "fit the narrowest sidebar" (sidebar 200 px; fails on the old CSS).

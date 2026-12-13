@@ -47,7 +47,9 @@
   <div class="main">
     {#if app.openFiles.length}<EditorTabs />{/if}
     <HarnessBanner />
-    {#if app.current}
+    {#if app.current?.view === "graph"}
+      {#await import("../organisms/GitGraph.svelte") then { default: GitGraph }}<GitGraph />{/await}
+    {:else if app.current}
       <nav class="crumb" aria-label={app.current.name} data-testid="breadcrumb-file">
         {#each [...dirName(app.current.diff?.source ?? app.current.path).split("/").filter(Boolean), app.current.name] as part, i (i)}
           {#if i}<Icon name="chevron-right" size="sm" />{/if}<span>{part}</span>

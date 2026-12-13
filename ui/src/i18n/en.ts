@@ -1,11 +1,12 @@
-import type { MsgKey } from "./th";
+import type { MainKey } from "./th";
 /** English catalog of Hana Editor. The same keys as `th.ts`; counts are written `{n} {n#file|files}`. */
 import { MCP_EN } from "./parts/mcp.en";
 import { AI_EN } from "./parts/ai.en";
 
-export const EN: Record<MsgKey, string> = {
+export const EN: Record<MainKey, string> = {
   ...MCP_EN,
   ...AI_EN,
+  "git.g.open": "Open the Git graph",
   "app.name": "Hana Editor",
   "app.mock": "Sample data (not a real project)",
   "nav.explorer": "Files in project",
@@ -60,7 +61,23 @@ export const EN: Record<MsgKey, string> = {
   "search.include": "Only files, for example *.java",
   "search.exclude": "Leave out, for example build/",
   "search.replaceWith": "Replace with",
-  "search.toggleReplace": "Show or hide the replace box",
+  "search.toggleReplace": "Replace",
+  "search.options": "Search options",
+  "search.pill.case": "Case",
+  "search.pill.word": "Whole word",
+  "search.pill.regex": "Regex",
+  "search.matchCaseOn": "Match case (Alt C) · on",
+  "search.matchCaseOff": "Match case (Alt C) · off, click to turn on",
+  "search.wholeWordOn": "Whole word (Alt W) · on",
+  "search.wholeWordOff": "Whole word (Alt W) · off, click to turn on",
+  "search.regexOn": "Regular expression (Alt R) · on",
+  "search.regexOff": "Regular expression (Alt R) · off, click to turn on",
+  "search.sum.caseOn": "Case matters",
+  "search.sum.caseOff": "Ignoring case",
+  "search.sum.wordOn": "whole words only",
+  "search.sum.wordOff": "part of a word counts",
+  "search.sum.regex": "regular expression",
+  "search.sum.scope": "whole project",
   "search.badPattern": "This search expression is not valid",
   "search.searching": "Searching…",
   "search.noResults": "No results",
@@ -624,4 +641,8 @@ export const EN: Record<MsgKey, string> = {
   "terminal.helpFor": "Ask for help with the failed command in {name} (exit code {code})",
   "terminal.help": "Ask for help",
   "terminal.helpFailed": "Could not ask for help: {detail}",
+  "nav.tools": "Project tools",
+  "bottom.request": "Request",
+  "bottom.health": "Project health",
+  "run.taskStop": "Stop this task",
 };

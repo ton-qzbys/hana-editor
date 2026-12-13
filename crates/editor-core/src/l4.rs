@@ -1,6 +1,6 @@
 //! L4 state and handlers for the Java commands: the project root it works in, the user's Java choice per project, the event sink.
 //! Run and test live in `run.rs` and `junit.rs`; they hang their state off `L4` too.
-use crate::contract::{JavaOverview, RunInfo, Service, TestResult, TestResultEvent, TestRunInfo};
+use crate::contract::{GradleTask, JavaOverview, RunInfo, Service, TestResult, TestResultEvent, TestRunInfo};
 use crate::error::EditorError;
 use crate::jdk::{self, Env};
 use crate::junit;
@@ -119,6 +119,61 @@ impl L4 {
             profiles,
             on_exit: None,
         })
+    }
+
+    /// The Gradle tasks of a service: from the cache while the build files are the same, else `gradlew :module:tasks --all` (a few
+    /// seconds, quiet process, the project's Java). `refresh` asks Gradle again.
+    pub fn gradle_tasks(&self, service_id: &str, refresh: bool) -> Result<Vec<GradleTask>, EditorError> {
+        let root = self.root()?;
+        let service =
+            services::discover(&root).into_iter().find(|s| s.id == service_id).ok_or_else(|| EditorError::NotFound(service_id.into()))?;
+        let spec = self.gradle_spec(&root, &service, "tasks", &["--all".to_string()], vec![], Kind::Run)?;
+        let fp = crate::gradle_tasks::fingerprint(&[&spec.cwd, Path::new(&service.path)]);
+        let mut cache = self.load_map("gradle-tasks.json");
+        if !refresh {
+            if let Some(c) = cache.get(&service.id) {
+                if c["fingerprint"] == json!(fp) {
+                    if let Ok(t) = serde_json::from_value::<Vec<GradleTask>>(c["tasks"].clone()) {
+                        return Ok(t);
+                    }
+                }
+            }
+        }
+        let out = crate::run::command_for(&spec)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| EditorError::Java(format!("engine.gradleStart:{e}")))?;
+        let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        let tasks = crate::gradle_tasks::parse(&text);
+        if tasks.is_empty() {
+            let why = text.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").to_string();
+            return Err(EditorError::Java(format!("engine.gradleTasksFailed:{why}")));
+        }
+        cache.insert(service.id.clone(), json!({ "fingerprint": fp, "tasks": tasks }));
+        let _ = self.save_map("gradle-tasks.json", &cache);
+        Ok(tasks)
+    }
+
+    /// Runs one Gradle task of a service; its output is a run like the others (`task:<service>:<task>`), shown in the Run tab.
+    pub fn run_gradle_task(&self, service_id: &str, task: &str) -> Result<RunInfo, EditorError> {
+        let root = self.root()?;
+        if task.is_empty() || !task.chars().all(|c| c.is_alphanumeric() || matches!(c, ':' | '.' | '-' | '_')) {
+            return Err(EditorError::Internal("engine.gradleBadTask".into()));
+        }
+        let service =
+            services::discover(&root).into_iter().find(|s| s.id == service_id).ok_or_else(|| EditorError::NotFound(service_id.into()))?;
+        let id = format!("task:{}:{}", service.id, task);
+        if self.runs.running(&id, Kind::Run).is_some() {
+            return Err(EditorError::Internal("engine.alreadyRunning".into()));
+        }
+        let chosen = self
+            .load_map("run-choices.json")
+            .get(&service.id)
+            .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+            .unwrap_or_default();
+        let mut spec = self.gradle_spec(&root, &service, task, &[], chosen, Kind::Run)?;
+        spec.service_id = id;
+        Ok(RunInfo { run_id: self.runs.start(&self.sink, spec)? })
     }
 
     /// `gradlew :module:test [--tests X]...`; when it ends the JUnit XML of this run is read and sent as `test_result` events.
@@ -280,6 +335,41 @@ mod tests {
         assert!(log.lines.iter().any(|l| l.text.ends_with("--tests a.B.bad")), "{:?}", log.lines);
         let none = l4.run_tests(".", vec![]).unwrap();
         wait(&none.run_id);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn gradle_tasks_come_from_gradle_once_and_a_task_runs_as_its_own_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("hana-editor-l4g-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("build.gradle"), "plugins { id 'org.springframework.boot' }").unwrap();
+        let script = d.join("gradlew");
+        // counts how often Gradle was asked in a file; `tasks` prints a list, any other task echoes its arguments
+        std::fs::write(&script, "#!/bin/sh\nif [ \"$1\" = \":tasks\" ]; then echo x >> asked.txt; printf 'Build tasks\\n-----------\\nbootJar - Builds the jar.\\n\\nOther tasks\\n-----------\\nbootBuildImage\\n'; else echo \"ran: $@\"; fi\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let l4 = L4::new(d.join("data"));
+        *l4.env.lock().unwrap() = Env::default();
+        *l4.root.lock().unwrap() = Some(d.clone());
+        let a = l4.gradle_tasks(".", false).unwrap();
+        assert_eq!((a.len(), a[0].name.as_str(), a[0].group.as_str(), a[1].name.as_str()), (2, "bootJar", "Build", "bootBuildImage"));
+        assert_eq!(l4.gradle_tasks(".", false).unwrap(), a);
+        assert_eq!(std::fs::read_to_string(d.join("asked.txt")).unwrap().lines().count(), 1, "second call is from the cache");
+        l4.gradle_tasks(".", true).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("asked.txt")).unwrap().lines().count(), 2);
+        assert_eq!(l4.run_gradle_task(".", "bad name"), Err(EditorError::Internal("engine.gradleBadTask".into())));
+        let r = l4.run_gradle_task(".", "bootJar").unwrap();
+        let t0 = std::time::Instant::now();
+        while l4.runs.get(&r.run_id).unwrap().lock().unwrap().exited.is_none() {
+            assert!(t0.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let log = l4.runs.log(&r.run_id, 0).unwrap();
+        assert!(log.lines.iter().any(|l| l.text == "ran: :bootJar --console=plain"), "{:?}", log.lines);
+        assert_eq!(l4.runs.get(&r.run_id).unwrap().lock().unwrap().service_id, "task:.:bootJar");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

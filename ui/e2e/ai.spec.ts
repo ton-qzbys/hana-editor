@@ -41,7 +41,14 @@ test("the chat opens from the rail, sends the open file, streams the answer and 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+Home");
   await page.getByTestId("ai-insert").click();
+  // the change is shown first; nothing is in the file until it is applied
+  await expect(page.getByTestId("ai-diff")).toContainText("@JsonProperty");
+  await expect(page.locator(".cm-content")).not.toContainText('@JsonProperty("customerId")');
+  await page.getByTestId("ai-diff-apply").click();
   await expect(page.locator(".cm-content")).toContainText('@JsonProperty("customerId")');
+  await expect(page.getByTestId("ai-applied")).toBeVisible();
+  await page.getByTestId("ai-undo-apply").click();
+  await expect(page.locator(".cm-content")).not.toContainText('@JsonProperty("customerId")');
   await expect(page.getByTestId("tab-OrderController.java")).toContainText("OrderController.java");
   expect(errors).toEqual([]);
 });
@@ -58,7 +65,9 @@ test("Ctrl L puts the selected lines in the question as a chip; a second chat is
   await expect(page.getByTestId("ai-answer")).toContainText("Jackson", { timeout: 5000 });
   await page.getByTestId("ai-new").click();
   await expect(page.getByTestId("ai-empty")).toBeVisible();
-  await expect(page.locator('[data-testid^="ai-session-"]')).toHaveCount(2);
+  await page.getByTestId("ai-session-menu").click();
+  await expect(page.locator('[data-testid^="ai-session-s"]')).toHaveCount(2);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /เอา ไฟล์ OrderController\.java ออกจากคำถาม/ }).click();
   await expect(page.getByTestId("ai-chip-file")).toHaveCount(0);
   await expect(page.getByTestId("ai-add-file")).toBeVisible();
@@ -100,7 +109,7 @@ test("English words follow and the panel has no accessibility violations", async
   await page.goto("/?theme=dark&lang=en");
   await page.waitForSelector('[data-testid="file-tree"]');
   await page.click('[data-testid="rail-ai"]');
-  await expect(page.getByTestId("ai-empty")).toContainText("Ask about the open code");
+  await expect(page.getByTestId("ai-empty")).toContainText("Ask about your code");
   await expect(page.getByText("Claude Sonnet 5.5 through Hana Harness")).toBeVisible();
   const axe = await new AxeBuilder({ page }).include('[data-testid="right-panel"]').analyze();
   expect(axe.violations).toEqual([]);
@@ -201,6 +210,55 @@ test("a refused hunk with the button leaves no inline block", async ({ page }) =
   await openController(page);
   await page.getByTestId("inline-reject").click();
   await expect(page.getByTestId("inline-hunk")).toHaveCount(0);
+});
+
+test("a new chat shows suggestions about the open file; sessions can be renamed and deleted; the panel is resizable", async ({ page }) => {
+  await openController(page);
+  await page.click('[data-testid="rail-ai"]');
+  await expect(page.getByTestId("ai-suggest")).toHaveCount(3);
+  await expect(page.getByTestId("ai-suggest").first()).toContainText("OrderController.java");
+  await page.screenshot({ path: "e2e/screens/b4-ai-new-chat-1280-dark.png" });
+  await page.getByTestId("ai-suggest").first().click();
+  await expect(page.getByTestId("ai-user")).toContainText("OrderController.java");
+  await expect(page.getByTestId("ai-answer")).toContainText("ครับ", { timeout: 5000 });
+  // the title comes from the first message; rename it
+  await page.getByTestId("ai-session-menu").click();
+  await expect(page.getByTestId("ai-sessions")).toContainText("1 ข้อความ".replace("1", "2"));
+  await page.screenshot({ path: "e2e/screens/b4-ai-sessions-1280-dark.png" });
+  await page.locator('[data-testid^="ai-rename-s"]').click();
+  await page.getByTestId("ai-rename-input").fill("แชทของ controller");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("ai-sessions")).toContainText("แชทของ controller");
+  await page.locator('[data-testid^="ai-delete-s"]').click();
+  await expect(page.getByTestId("ai-sessions")).toContainText("0 ข้อความ");
+  await expect(page.getByTestId("ai-sessions")).not.toContainText("แชทของ controller");
+  await page.keyboard.press("Escape");
+  // resize: drag the edge, the width is kept
+  const w0 = (await page.getByTestId("right-panel").boundingBox())!.width;
+  const h = (await page.getByTestId("chat-resizer").boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(h.x - 120, h.y + 200, { steps: 5 });
+  await page.mouse.up();
+  const w1 = (await page.getByTestId("right-panel").boundingBox())!.width;
+  expect(w1).toBeGreaterThan(w0 + 80);
+  await page.reload();
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.click('[data-testid="rail-ai"]');
+  expect(Math.abs((await page.getByTestId("right-panel").boundingBox())!.width - w1)).toBeLessThan(2);
+});
+
+test("an answer that fails shows why in a row with Try again; the model of a chat can be chosen", async ({ page }) => {
+  await openController(page);
+  await page.click('[data-testid="rail-ai"]');
+  await expect(page.getByTestId("ai-model")).toBeVisible();
+  await page.getByTestId("ai-input").fill("ลองดู !พัง");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("ai-error")).toContainText("Harness ตอบไม่ได้");
+  await page.screenshot({ path: "e2e/screens/b4-ai-error-1280-dark.png" });
+  await page.getByTestId("ai-retry").click();
+  await expect(page.getByTestId("ai-answer")).toContainText("ได้ครับ", { timeout: 5000 });
+  await expect(page.getByTestId("ai-error")).toHaveCount(0);
 });
 
 // Review 1, bug 5: the chat is never silent. A waiting line at once, the error text when one comes, a "no answer yet" line with a retry.

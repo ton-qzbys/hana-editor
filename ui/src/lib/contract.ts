@@ -104,6 +104,11 @@ export const COMMANDS = [
   "check_update",
   "install_update",
   "update_last_failure",
+  "list_endpoints",
+  "http_files",
+  "http_send",
+  "gradle_tasks",
+  "run_gradle_task",
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -170,6 +175,11 @@ export const ARGS: Record<Command, readonly string[]> = {
   java_overview: [],
   set_project_java: ["jdkPath"],
   list_services: [],
+  list_endpoints: [],
+  http_files: [],
+  http_send: ["request"],
+  gradle_tasks: ["serviceId", "refresh"],
+  run_gradle_task: ["serviceId", "task"],
   run_service: ["serviceId", "profiles"],
   stop_service: ["runId"],
   run_log: ["runId", "from"],
@@ -472,6 +482,62 @@ export interface Service {
   chosen: string[];
 }
 
+/** A Spring endpoint found in the source: `method` is GET | POST | PUT | DELETE | PATCH | ... | ANY; `file` is project-relative, `line` 1-based. */
+export interface Endpoint {
+  service_id: string;
+  service_name: string;
+  method: string;
+  path: string;
+  file: string;
+  line: number;
+  handler: string;
+}
+
+export interface HttpRequestInfo {
+  index: number;
+  name: string;
+  method: string;
+  url: string;
+  line: number;
+}
+
+export interface HttpFile {
+  path: string;
+  requests: HttpRequestInfo[];
+}
+
+/** A saved file's request (`path` + `index`) or a draft (`text`); `service_id` + `profile` choose the variables. */
+export interface HttpSend {
+  path: string | null;
+  index: number | null;
+  text: string | null;
+  profile: string | null;
+  service_id: string | null;
+}
+
+export interface HttpHeader {
+  name: string;
+  value: string;
+}
+
+export interface HttpResponse {
+  method: string;
+  url: string;
+  status: number;
+  status_text: string;
+  headers: HttpHeader[];
+  body: string;
+  size: number;
+  truncated: boolean;
+  millis: number;
+}
+
+export interface GradleTask {
+  name: string;
+  group: string;
+  description: string;
+}
+
 export interface RunInfo {
   run_id: string;
 }
@@ -606,9 +672,13 @@ export type { TerminalAttach, TerminalEvent, TerminalInfo, TerminalProfile } fro
 /** Pairing v1: where the Editor's ask to Harness stands (`engine.pairing`). */
 export type HarnessPairState = "idle" | "waiting" | "allowed" | "denied" | "expired" | "unreachable" | "no_harness";
 export interface HarnessPairing { state: HarnessPairState }
+/** One model Harness offers for a chat: `id` goes back in `AiChatRequest.model`, `label` is what the person reads. */
+export interface HarnessModel { id: string; label: string }
 export interface HarnessStatus {
   running: boolean;
   chat_model: string | null;
+  /** Models the person may pick for a chat (Harness `/v1/status` `chat.models`); empty on an older Harness. */
+  models: HarnessModel[];
   completion_model: string | null;
   used_today: string | null;
   /** A Harness key (`hhk_`) is saved in the credential store. */
@@ -642,6 +712,8 @@ export interface AiChatRequest {
   session_id: string;
   text: string;
   context: ContextChip[];
+  /** The model chosen for this chat session (one of `HarnessStatus.models`); null = Harness's main-chat model. */
+  model: string | null;
 }
 
 export interface AiCompleteRequest {
@@ -860,6 +932,11 @@ export interface Api {
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;
+  listEndpoints(): Promise<Endpoint[]>;
+  httpFiles(): Promise<HttpFile[]>;
+  httpSend(request: HttpSend): Promise<HttpResponse>;
+  gradleTasks(serviceId: string, refresh: boolean): Promise<GradleTask[]>;
+  runGradleTask(serviceId: string, task: string): Promise<RunInfo>;
   listServices(): Promise<Service[]>;
   runService(serviceId: string, profiles: string[]): Promise<RunInfo>;
   stopService(runId: string): Promise<void>;
