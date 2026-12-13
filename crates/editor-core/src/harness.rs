@@ -406,7 +406,12 @@ impl Harness {
         let (me, sid, asked) = (self.clone(), req.session_id.clone(), req.text.clone());
         std::thread::spawn(move || {
             let (mut answer, mut finished, mut failed) = (String::new(), false, None::<String>);
+            let started = std::time::Instant::now();
+            let log = |line: String| crate::diag::log(&me.0.data_dir, &line);
+            log(format!("ai_chat {sid}: stream open"));
             let read = r.events(|event, data| {
+                // event name, size and time only: never the text
+                log(format!("ai_chat {sid}: {event} {} bytes at {} ms", data.len(), started.elapsed().as_millis()));
                 let v: Value = serde_json::from_str(data).unwrap_or(Value::Null);
                 match event {
                     "delta" => {
@@ -430,6 +435,12 @@ impl Harness {
                 }
                 true
             });
+            if finished && answer.trim().is_empty() {
+                // `done` with no text at all: say so instead of an empty answer nobody can explain
+                failed = Some("engine.harnessEmpty".into());
+                finished = false;
+            }
+            log(format!("ai_chat {sid}: end finished={finished} error={failed:?} text={} chars", answer.chars().count()));
             if finished {
                 me.0.history
                     .lock()
@@ -500,15 +511,15 @@ impl Harness {
             return Err(err("engine.linkBad"));
         }
         let mut cmd = if cfg!(windows) {
-            let mut c = std::process::Command::new("rundll32");
+            let mut c = crate::proc::quiet("rundll32");
             c.args(["url.dll,FileProtocolHandler", link]);
             c
         } else if cfg!(target_os = "macos") {
-            let mut c = std::process::Command::new("open");
+            let mut c = crate::proc::quiet("open");
             c.arg(link);
             c
         } else {
-            let mut c = std::process::Command::new("xdg-open");
+            let mut c = crate::proc::quiet("xdg-open");
             c.arg(link);
             c
         };

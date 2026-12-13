@@ -49,6 +49,10 @@ pub const COMMANDS: &[&str] = &[
     "lsp_rename",
     "lsp_format",
     "lsp_sync",
+    "lsp_symbols",
+    "lsp_implementation",
+    "lsp_code_actions",
+    "lsp_hierarchy",
     "list_problems",
     // L4
     "java_overview",
@@ -72,6 +76,16 @@ pub const COMMANDS: &[&str] = &[
     "git_switch",
     "git_blame",
     "git_log",
+    "git_graph",
+    "git_commit_files",
+    "git_commit_diff",
+    "git_action",
+    "git_stashes",
+    "git_merge_preview",
+    "git_conflicts",
+    "git_conflict_file",
+    "git_resolve",
+    "git_history",
     "terminal_profiles",
     "terminal_prestart",
     "terminal_open",
@@ -322,6 +336,38 @@ pub struct Location {
     pub line: u32,
     pub col: u32,
 }
+/// One symbol of a file in reading order (`depth` 0 = top level). `start_line` is where the whole symbol begins (its annotations
+/// and Javadoc included), `line`/`col` the name, `end_line`/`end_col` where it ends. `kind` uses the completion kind names.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DocSymbol {
+    pub name: String,
+    pub kind: String,
+    pub detail: Option<String>,
+    pub depth: u32,
+    pub start_line: u32,
+    pub line: u32,
+    pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+}
+/// A quick fix or refactoring the helper offers at a place; `edits` is what it would change (nothing is written by the core).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CodeAction {
+    pub title: String,
+    pub kind: Option<String>,
+    pub preferred: bool,
+    pub edits: TextEdits,
+}
+/// A class or method in a call or type hierarchy; ask `lsp_hierarchy` again at its place to open the next level.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HierarchyItem {
+    pub name: String,
+    pub detail: Option<String>,
+    pub kind: String,
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TextEdit {
     pub line: u32,
@@ -467,6 +513,90 @@ pub struct CommitInfo {
     pub author: String,
     pub when: String,
     pub summary: String,
+}
+// ---- B3 Git graph, actions, merge preview, conflicts
+/// A label on a commit in the graph. `kind`: "branch" | "remote" | "tag"; `current` = the checked-out branch (HEAD points at it).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphRef {
+    pub name: String,
+    pub kind: String,
+    pub current: bool,
+}
+/// One commit of `git_graph` / `git_history`. `parents` are full ids (the UI lays out the lanes); `at` is unix seconds, `when` the
+/// same moment as "2026-12-11 20:04" in Bangkok time.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphCommit {
+    pub id: String,
+    pub short: String,
+    pub parents: Vec<String>,
+    pub refs: Vec<GraphRef>,
+    pub author: String,
+    pub at: i64,
+    pub when: String,
+    pub summary: String,
+}
+/// What `git_graph` shows: the commits, and whether the history goes on past `limit`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphPage {
+    pub commits: Vec<GraphCommit>,
+    pub more: bool,
+}
+/// A file changed by a commit or a merge. `status`: "A" | "M" | "D"; counts are 0 for a binary file.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CommitFile {
+    pub path: String,
+    pub status: String,
+    pub added: u32,
+    pub removed: u32,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StashInfo {
+    pub index: u32,
+    pub message: String,
+    pub when: String,
+}
+/// The answer of `git_action`. `conflicts` = the action stopped on conflicts (not an error: open them with `git_conflicts`).
+/// `before` = the commit HEAD was on before, so the UI can offer Undo (`git_action("undo", {to})`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GitActionResult {
+    pub ok: bool,
+    pub conflicts: bool,
+    pub before: String,
+    pub output: String,
+}
+/// What merging `source` into `target` would do, without touching anything.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MergePreview {
+    pub source: String,
+    pub target: String,
+    pub up_to_date: bool,
+    pub fast_forward: bool,
+    pub commits: Vec<GraphCommit>,
+    pub files: Vec<CommitFile>,
+    pub conflicts: Vec<String>,
+}
+/// A merge, rebase, cherry-pick or revert in progress. `operation`: "" | "merge" | "rebase" | "cherry-pick" | "revert".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConflictState {
+    pub operation: String,
+    pub label: String,
+    pub files: Vec<String>,
+}
+/// One part of a conflicted file: `kind` "same" (`lines`) or "conflict" (`ours`, `theirs`, `base` when git wrote it).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConflictBlock {
+    pub kind: String,
+    pub lines: Vec<String>,
+    pub ours: Vec<String>,
+    pub theirs: Vec<String>,
+    pub base: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ConflictFile {
+    pub path: String,
+    pub ours_label: String,
+    pub theirs_label: String,
+    pub blocks: Vec<ConflictBlock>,
 }
 /// The terminal's shapes are the shared engine's (`crates/hana-term/src/types.rs`, camelCase JSON, mirrored by hana-ui
 /// `lib/terminalTypes.ts`): a shell profile, an opened session, what `terminal_attach` returns, and the event pushed on `terminal`.
@@ -749,6 +879,10 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_rename",
                 "lsp_format",
                 "lsp_sync",
+                "lsp_symbols",
+                "lsp_implementation",
+                "lsp_code_actions",
+                "lsp_hierarchy",
                 "list_problems",
             ],
         ),
@@ -780,6 +914,16 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "git_switch",
                 "git_blame",
                 "git_log",
+                "git_graph",
+                "git_commit_files",
+                "git_commit_diff",
+                "git_action",
+                "git_stashes",
+                "git_merge_preview",
+                "git_conflicts",
+                "git_conflict_file",
+                "git_resolve",
+                "git_history",
                 "terminal_profiles",
                 "terminal_prestart",
                 "terminal_open",

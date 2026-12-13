@@ -260,3 +260,55 @@ test("an answer that fails shows why in a row with Try again; the model of a cha
   await expect(page.getByTestId("ai-answer")).toContainText("ได้ครับ", { timeout: 5000 });
   await expect(page.getByTestId("ai-error")).toHaveCount(0);
 });
+
+// Review 1, bug 5: the chat is never silent. A waiting line at once, the error text when one comes, a "no answer yet" line with a retry.
+test("the chat says it is waiting, then that no answer came, and Try again sends the question once more", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("editor.ai.slowMs", "2500"); localStorage.setItem("editor.mock.harnessKey", "hhk_demo_paired_key_1234"); });
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.getByTestId("rail-ai").click();
+  await page.getByTestId("ai-input").fill("silent-case ทำไม");
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-thinking")).toBeVisible({ timeout: 1000 });
+  await expect(page.getByTestId("ai-thinking")).toContainText("วินาที", { timeout: 4000 });
+  await expect(page.getByTestId("ai-slow")).toContainText("ยังไม่มีคำตอบ", { timeout: 6000 });
+  await page.getByTestId("ai-retry").click();
+  await expect(page.getByTestId("ai-user")).toHaveCount(1);
+  await expect(page.getByTestId("ai-thinking")).toBeVisible();
+});
+
+test("an error from Harness and an empty answer are named in the chat, each with Try again", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("editor.mock.harnessKey", "hhk_demo_paired_key_1234"));
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.getByTestId("rail-ai").click();
+  await page.getByTestId("ai-input").fill("error-case");
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-error")).toContainText("Harness ตอบไม่ได้");
+  await expect(page.getByTestId("ai-retry")).toBeVisible();
+  await page.getByTestId("ai-new").click();
+  await page.getByTestId("ai-input").fill("empty-case");
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-error")).toContainText("ไม่มีข้อความ");
+});
+
+// Review 1, bug 6: the float over a selection never covers code (it used to sit on the line above the selection).
+test("the selection float sits beside the end of the row and covers no text", async ({ page }) => {
+  await openController(page);
+  const third = page.locator(".cm-line").nth(8);
+  await third.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await expect(page.getByTestId("ai-float")).toBeVisible();
+  const r = await page.evaluate(() => {
+    const f = document.querySelector('[data-testid="ai-float"]')!.getBoundingClientRect();
+    const hits: string[] = [];
+    document.querySelectorAll(".cm-line").forEach((line, i) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      for (const t of range.getClientRects()) if (t.width > 0 && t.left < f.right && t.right > f.left && t.top < f.bottom - 1 && t.bottom > f.top + 1) hits.push(`line ${i}`);
+    });
+    return hits;
+  });
+  expect(r).toEqual([]);
+});

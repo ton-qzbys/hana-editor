@@ -24,6 +24,17 @@
 
   // a chat always exists (its model can be chosen before the first question)
   $effect(() => { if (!ai.active) ai.newSession(); });
+
+  // a clock that ticks once a second while an answer is awaited: "Thinking… 3 s", then the "no answer yet" line
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!ai.active?.busy) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const waited = (m: { startedAt?: number }) => Math.max(0, Math.floor((now - (m.startedAt ?? now)) / 1000));
+
   const session = $derived(ai.active);
   const chips = $derived(ai.chips());
   const lastLength = $derived(session?.messages.at(-1)?.text.length ?? 0);
@@ -63,17 +74,6 @@
   const models = $derived(harness.status?.models ?? []);
   const modelValue = $derived(session?.model ?? models.find((m) => model && m.label === model.replace(/ \d.*$/, ""))?.id ?? models[0]?.id ?? "");
   const modelOptions = $derived(models.map((m) => ({ value: m.id, label: m.label })));
-
-  // ---- a second counter while an answer is awaited
-  let now = $state(Date.now());
-  const waiting = $derived(!!session?.busy && !session.messages.at(-1)?.text);
-  $effect(() => {
-    if (!waiting) return;
-    now = Date.now();
-    const id = setInterval(() => (now = Date.now()), 1000);
-    return () => clearInterval(id);
-  });
-  const waited = $derived(waiting && session ? Math.max(0, Math.floor((now - session.askedAt) / 1000)) : 0);
 
   // ---- Apply to file: preview of the change first, then one change that one undo takes back
   let plan = $state<ApplyPlan | null>(null);
@@ -154,7 +154,13 @@
           </div>
         {:else}
           <div class="answer" data-testid="ai-answer">
-            {#if !m.text && !m.done}<p class="thinking" data-testid="ai-waiting" role="status">{waited >= 5 ? t("ai.waitingFor", { n: waited }) : t("ai.thinking")}</p>{/if}
+            {#if !m.text && !m.done}
+              <p class="thinking" data-testid="ai-thinking" role="status">{waited(m) >= 2 ? t("ai.thinkingFor", { s: waited(m) }) : t("ai.thinking")}</p>
+              {#if waited(m) * 1000 >= ai.slowAfterMs}
+                <p class="err" data-testid="ai-slow">{t("ai.slow", { s: waited(m) })}</p>
+                <div class="msgacts"><Button variant="ghost" size="sm" icon="refresh" testid="ai-retry" label={t("ai.retryTip")} onclick={() => ai.retry(i)}>{t("ai.retry")}</Button></div>
+              {/if}
+            {/if}
             {#each parse(m.text) as p, j (j)}
               {#if p.kind === "code"}
                 <div class="code">
@@ -182,8 +188,8 @@
             {/each}
             {#if m.error}
               <div class="errrow" data-testid="ai-error" role="alert">
-                <Icon name="info" size="sm" /><span>{t(m.text ? "ai.answerFailed" : "ai.askFailed", { why: words(m.error, "error.harness") })}</span>
-                {#if i === session.messages.length - 1}<Button variant="secondary" size="sm" testid="ai-retry" onclick={() => ai.retry(session)}>{t("ai.retry")}</Button>{/if}
+                <Icon name="info" size="sm" /><span>{t(m.text ? "ai.answerFailed" : "ai.answerNone", { why: words(m.error, "error.harness") })}</span>
+                {#if i === session.messages.length - 1}<Button variant="secondary" size="sm" testid="ai-retry" onclick={() => ai.retry(i)}>{t("ai.retry")}</Button>{/if}
               </div>
             {/if}
             {#if m.done && m.text}
@@ -257,6 +263,7 @@
   .sug { max-width: 100%; padding: var(--space-1) var(--space-3); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-full); background: transparent; color: var(--c-text); font: inherit; font-size: var(--fs-13); line-height: var(--lh-ui); text-align: left; cursor: pointer; }
   .sug:hover { border-color: var(--c-accent); background: var(--c-accent-soft); }
   .try { margin-top: var(--space-3) !important; }
+  .err { color: var(--c-danger); }
   .errrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: var(--border-w) solid var(--c-danger); border-radius: var(--radius-md); background: var(--c-danger-soft); color: var(--c-danger); font-size: var(--fs-13); line-height: var(--lh-ui); }
   .errrow span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .diff { margin: 0 var(--space-2) var(--space-2); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface); }

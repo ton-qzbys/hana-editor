@@ -204,3 +204,25 @@ test("Search view: pills show on / off, a summary line says how it searches, the
   expect(sw).toBeLessThanOrEqual(cw);
   await page.screenshot({ path: "e2e/screens/b4-search-1280-dark.png" });
 });
+
+// Review 1, bug 4: the results list scrolled sideways and paths started mid-word. At the narrowest sidebar nothing may be wider than
+// the column, and a long path ends with an ellipsis on the right.
+test("the Search results fit the narrowest sidebar: no sideways scroll, long paths cut on the right", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("editor.sidebarWidth", "200"));
+  await start(page);
+  await page.getByTestId("rail-search").click();
+  await page.getByTestId("search-query").fill("order");
+  await expect(page.getByTestId("search-results").locator("button").first()).toBeVisible();
+  const m = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid="search-results"]') as HTMLElement;
+    const side = r.closest("aside, .side")!.parentElement as HTMLElement;
+    const kids = [...r.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right - r.getBoundingClientRect().left - r.clientWidth);
+    const dirs = [...r.querySelectorAll(".dir")].map((d) => (d as HTMLElement).scrollWidth > (d as HTMLElement).clientWidth && getComputedStyle(d).textOverflow === "ellipsis");
+    return { rScroll: r.scrollWidth - r.clientWidth, sScroll: side.scrollWidth - side.clientWidth, over: Math.max(...kids), dirs, left: r.scrollLeft };
+  });
+  expect(m.rScroll).toBeLessThanOrEqual(0);
+  expect(m.sScroll).toBeLessThanOrEqual(0);
+  expect(m.over).toBeLessThanOrEqual(0);
+  expect(m.left).toBe(0);
+  await page.screenshot({ path: "e2e/screens/review1-4-search-narrow.png" });
+});

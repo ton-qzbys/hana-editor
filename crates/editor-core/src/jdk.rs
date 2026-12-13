@@ -3,7 +3,6 @@
 use crate::contract::{JavaOverview, JavaUse, Jdk};
 use regex::Regex;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// What discovery looks at: the environment of the machine, copied so a test can fake it.
 #[derive(Debug, Clone, Default)]
@@ -188,7 +187,7 @@ pub fn parse_java_version_output(text: &str) -> Option<String> {
 
 /// What a terminal outside the app would run: `java -version` through PATH. `None` when there is no Java on PATH.
 pub fn outside_terminal_version() -> Option<String> {
-    let out = Command::new("java").arg("-version").output().ok()?;
+    let out = crate::proc::quiet("java").arg("-version").output().ok()?;
     parse_java_version_output(&String::from_utf8_lossy(&out.stderr))
         .or_else(|| parse_java_version_output(&String::from_utf8_lossy(&out.stdout)))
 }

@@ -107,7 +107,7 @@
 <ReplaceReview />
 
 <style>
-  .view { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .view { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; width: 100%; }
   .form { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-2); }
   .line { display: flex; align-items: center; gap: var(--space-1); }
   .toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -131,7 +131,7 @@
   .file:focus-visible, .hit:focus-visible { outline: var(--border-w-focus) solid var(--c-focus); outline-offset: calc(var(--border-w) * -1); }
   .badge { flex: none; width: var(--space-4); text-align: center; font-size: var(--fs-12); color: var(--c-text-muted); }
   .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-muted); font-weight: var(--fw-regular); font-size: var(--fs-13); }
+  .dir { flex: 1 100 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text-muted); font-weight: var(--fw-regular); font-size: var(--fs-13); }
   .n { flex: none; color: var(--c-text-muted); font-size: var(--fs-12); }
   .ln { flex: none; min-width: var(--space-6); color: var(--c-text-faint); text-align: right; font-family: var(--font-mono); }
   .txt { flex: 1; min-width: 0; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
