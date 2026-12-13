@@ -99,6 +99,9 @@ impl Client {
                             diags.lock().unwrap().insert(uri, list);
                         }
                         "language/status" => {
+                            if std::env::var_os("HANA_DAP_TRACE").is_some() {
+                                eprintln!("[lsp] language/status {} {}", msg["params"]["type"], msg["params"]["message"]);
+                            }
                             *status.lock().unwrap() = msg["params"]["type"].as_str().map(str::to_string);
                         }
                         _ => {}

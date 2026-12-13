@@ -90,6 +90,15 @@ export const COMMANDS = [
   "check_update",
   "install_update",
   "update_last_failure",
+  // B5
+  "debug_start",
+  "debug_control",
+  "debug_state",
+  "debug_set_breakpoints",
+  "debug_breakpoints",
+  "debug_variables",
+  "debug_select_frame",
+  "debug_evaluate",
 ] as const;
 export type Command = (typeof COMMANDS)[number];
 
@@ -105,6 +114,8 @@ export const EVENTS = [
   "link_open",
   "ai_chat_chunk",
   "update_progress",
+  "debug_state",
+  "debug_output",
 ] as const;
 export type EventName = (typeof EVENTS)[number];
 
@@ -158,6 +169,14 @@ export const ARGS: Record<Command, readonly string[]> = {
   run_tests: ["request"],
   test_results: ["runId"],
   rerun_failed: ["runId"],
+  debug_start: ["request"],
+  debug_control: ["action"],
+  debug_state: [],
+  debug_set_breakpoints: ["path", "breakpoints"],
+  debug_breakpoints: [],
+  debug_variables: ["reference"],
+  debug_select_frame: ["frameId"],
+  debug_evaluate: ["expression", "context"],
   git_status: [],
   git_diff: ["path", "staged"],
   git_stage: ["paths"],
@@ -639,6 +658,33 @@ export interface UpdateProgress {
   total: number | null;
 }
 
+
+// ---- B5 debug
+export interface DebugBreakpoint { line: number; condition?: string | null; log_message?: string | null; verified?: boolean; message?: string | null }
+export interface DebugFileBreakpoints { path: string; breakpoints: DebugBreakpoint[] }
+/** `kind`: "service" | "test" | "attach_java" | "node" | "attach_node". */
+export interface DebugStartRequest { kind: string; service_id?: string | null; profiles?: string[]; filter?: string | null; port?: number | null; script?: string | null }
+export interface DebugFrame { id: number; name: string; path: string | null; line: number; col: number; hidden: boolean }
+export interface DebugScope { name: string; reference: number; expensive: boolean }
+export interface DebugVariable { name: string; value: string; type?: string | null; reference: number }
+export type DebugStatus = "off" | "starting" | "running" | "paused" | "ended";
+export interface DebugState {
+  status: DebugStatus;
+  session_id: string | null;
+  name: string;
+  kind: string;
+  /** A words key with `:argument` (`engine.debug.*`), or `raw:<adapter text>`. */
+  detail: string | null;
+  reason: string | null;
+  frames: DebugFrame[];
+  frame_id: number | null;
+  scopes: DebugScope[];
+  exit_code: number | null;
+  run_id: string | null;
+}
+export interface DebugEvaluation { value: string; type?: string | null; reference: number; error: string | null }
+export interface DebugOutput { category: "console" | "stdout" | "stderr" | "result" | "error"; text: string }
+
 export interface FileChanged {
   path: string;
   kind: string;
@@ -712,6 +758,8 @@ export interface EventPayloads {
   link_open: OpenLink;
   ai_chat_chunk: AiChatChunk;
   update_progress: UpdateProgress;
+  debug_state: DebugState;
+  debug_output: DebugOutput;
 }
 
 /** Every command as a method (`lib/api.ts` `methodOf`: `save_settings` is `saveSettings`) and every event as a listener. */
@@ -759,6 +807,16 @@ export interface Api {
   runTests(request: TestRequest): Promise<TestRunInfo>;
   testResults(runId: string): Promise<TestResult[]>;
   rerunFailed(runId: string): Promise<TestRunInfo>;
+  debugStart(request: DebugStartRequest): Promise<DebugState>;
+  /** "continue" | "next" | "step_in" | "step_out" | "pause" | "stop" | "restart". */
+  debugControl(action: string): Promise<DebugState>;
+  debugState(): Promise<DebugState>;
+  debugSetBreakpoints(path: string, breakpoints: DebugBreakpoint[]): Promise<DebugBreakpoint[]>;
+  debugBreakpoints(): Promise<DebugFileBreakpoints[]>;
+  debugVariables(reference: number): Promise<DebugVariable[]>;
+  debugSelectFrame(frameId: number): Promise<DebugState>;
+  /** `context`: "watch" | "hover" | "repl". */
+  debugEvaluate(expression: string, context: string): Promise<DebugEvaluation>;
   gitStatus(): Promise<GitStatus>;
   gitDiff(path: string, staged: boolean): Promise<FileDiff>;
   gitStage(paths: string[]): Promise<void>;
@@ -814,4 +872,6 @@ export interface Api {
   onLinkOpen(handler: (payload: EventPayloads['link_open']) => void): Promise<() => void>;
   onAiChatChunk(handler: (payload: EventPayloads['ai_chat_chunk']) => void): Promise<() => void>;
   onUpdateProgress(handler: (payload: EventPayloads['update_progress']) => void): Promise<() => void>;
+  onDebugState(handler: (payload: EventPayloads['debug_state']) => void): Promise<() => void>;
+  onDebugOutput(handler: (payload: EventPayloads['debug_output']) => void): Promise<() => void>;
 }

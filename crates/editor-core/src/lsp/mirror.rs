@@ -80,6 +80,12 @@ pub fn manifest() -> Value {
     for (platform, a) in web::node_assets() {
         add("node", platform, a.url, "sha256", a.sha256);
     }
+    // B5: the two debug adapters (a jar and an archive, same on every platform)
+    add("java-debug", "all", crate::debug::adapters::JAVA_DEBUG_URL, "sha256", crate::debug::adapters::JAVA_DEBUG_SHA256);
+    add("js-debug", "all", crate::debug::adapters::JS_DEBUG_URL, "sha256", crate::debug::adapters::JS_DEBUG_SHA256);
+    for (platform, a) in java::jdk_assets() {
+        add("java-debug-runtime", platform, a.url, "sha256", a.sha256);
+    }
     for p in web::PKGS {
         add("npm", "all", p.url, "sri512", p.integrity);
     }
@@ -112,7 +118,7 @@ mod tests {
     fn the_manifest_lists_every_pinned_archive_with_a_hash_and_a_flat_mirror_name() {
         let m = manifest();
         let list = m.as_array().unwrap();
-        assert_eq!(list.len(), 1 + 5 + 5 + web::PKGS.len());
+        assert_eq!(list.len(), 1 + 5 + 5 + 2 + 5 + web::PKGS.len());
         for e in list {
             assert!(e["name"].as_str().unwrap().starts_with("helpers-") && !e["name"].as_str().unwrap().contains('/'));
             assert!(e["url"].as_str().unwrap().starts_with("https://"));

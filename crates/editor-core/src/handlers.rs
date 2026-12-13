@@ -34,8 +34,10 @@ pub struct Core {
     emitter: Mutex<Option<Emitter>>,
     /// Set by the watcher when files were created, deleted or renamed; the next command drops the file index first.
     tree_dirty: Arc<AtomicBool>,
-    pub l4: L4,
-    pub lsp: Lsp,
+    pub l4: Arc<L4>,
+    pub lsp: Arc<Lsp>,
+    /// B5: the debugger (Java and JavaScript / TypeScript).
+    pub debug: crate::debug::Debug,
     /// The folders the Editor knows (`set_root` adds the open one; the recent list is added by L1): a `hanaeditor://` link and a
     /// hand-off may only name a path inside one of them.
     pub known: Arc<KnownFolders>,
@@ -74,10 +76,20 @@ impl Core {
         let known = Arc::new(KnownFolders::default());
         let harness = Harness::new(secrets, data_dir.clone(), known.clone());
         let l7 = L7::new(data_dir.clone(), store);
-        let l4 = L4::new(data_dir.clone());
-        let lsp = Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()))
-            .manage_java(data_dir.clone(), crate::lsp::java::JDTLS_URL, crate::lsp::java::JDTLS_SHA256)
-            .with_mirror(Some(crate::lsp::mirror::MIRROR_BASE));
+        let l4 = Arc::new(L4::new(data_dir.clone()));
+        let lsp = Arc::new(
+            Lsp::new(settings::settings_path(&data_dir), Lsp::real_launcher(data_dir.clone()))
+                .manage_java(data_dir.clone(), crate::lsp::java::JDTLS_URL, crate::lsp::java::JDTLS_SHA256)
+                .with_mirror(Some(crate::lsp::mirror::MIRROR_BASE)),
+        );
+        let mirror = Some(crate::lsp::mirror::MIRROR_BASE.to_string());
+        let debug = crate::debug::Debug::new(
+            data_dir.clone(),
+            Arc::new(crate::debug::RealBackend {
+                java: crate::debug::java::JavaBackend { lsp: lsp.clone(), l4: l4.clone(), mirror: mirror.clone() },
+                node: crate::debug::node::NodeBackend { mirror },
+            }),
+        );
         Core {
             data_dir,
             root: Mutex::new(None),
@@ -88,6 +100,7 @@ impl Core {
             tree_dirty: Arc::new(AtomicBool::new(false)),
             l4,
             lsp,
+            debug,
             l7,
             known,
             inbox: links::Inbox::default(),
@@ -110,6 +123,7 @@ impl Core {
             self.known.add(r);
         }
         self.set_project_root(root.clone());
+        self.debug.set_root(root.clone());
         *self.root.lock().unwrap() = root;
         self.search.invalidate();
     }
@@ -268,6 +282,7 @@ impl Core {
         *self.emitter.lock().unwrap() = Some(sink.clone());
         self.l7.set_emit(sink.clone());
         self.lsp.set_event_sink(sink.clone());
+        self.debug.set_event_sink(sink.clone());
         self.search.set_emitter(sink.clone());
         self.harness.set_emitter(sink.clone());
         self.l5.forward(sink.clone());
@@ -425,6 +440,7 @@ impl Core {
             "test_results" => Ok(json!(self.l4.test_results(args["runId"].as_str().unwrap_or_default())?)),
             "rerun_failed" => Ok(json!(self.l4.rerun_failed(args["runId"].as_str().unwrap_or_default())?)),
             "run_log" => Ok(json!(self.l4.runs.log(args["runId"].as_str().unwrap_or_default(), args["from"].as_u64().unwrap_or(0))?)),
+            c if crate::debug::COMMANDS.contains(&c) => self.debug.handle(c, args),
             c if l7::COMMANDS.contains(&c) => self.l7.handle(c, args),
             c if lsp::command_names().contains(&c) => self.lsp_call(c, args),
             c if contract::COMMANDS.contains(&c) => Err(EditorError::NotBuilt("engine.notBuilt".into())),

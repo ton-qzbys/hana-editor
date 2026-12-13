@@ -65,3 +65,13 @@
   --c-syn-annotation: #e5b26a;
   --c-syn-property: #ececeb;
 }
+
+/* B5 Debug: the paused line, a breakpoint dot, the values written after a line, the breakpoint box */
+:root {
+  --c-debug-line: color-mix(in srgb, var(--c-warning) 20%, transparent);
+  --c-debug-bp: var(--c-danger);
+  --size-bp-dot: 12px;
+  --w-debug-gutter: 28px;
+  --w-debug-pop: 320px;
+  --h-debug-console-row: 28px;
+}
