@@ -205,7 +205,7 @@ pub fn doc_symbols(v: &Value) -> Vec<DocSymbol> {
             {
                 out.push(DocSymbol {
                     name: s["name"].as_str().unwrap_or("").to_string(),
-                    kind: kind_name(s["kind"].as_u64().map(|k| symbol_kind(k)).unwrap_or(1)).into(),
+                    kind: kind_name(s["kind"].as_u64().map(symbol_kind).unwrap_or(1)).into(),
                     detail: s["detail"].as_str().filter(|d| !d.is_empty()).map(str::to_string),
                     depth,
                     start_line: n(&range["start"]["line"]).unwrap_or(line),
@@ -230,18 +230,18 @@ pub fn doc_symbols(v: &Value) -> Vec<DocSymbol> {
 /// LSP `SymbolKind` numbers differ from `CompletionItemKind`; map them onto the same names the UI already has icons for.
 fn symbol_kind(k: u64) -> u64 {
     match k {
-        2 | 3 | 4 => 9, // module / namespace / package
-        5 | 23 => 7,    // class / struct
-        6 => 2,         // method
-        7 | 8 => 5,     // property / field
-        9 => 4,         // constructor
-        10 => 13,       // enum
-        11 => 8,        // interface
-        12 => 3,        // function
-        13 => 6,        // variable
-        14 => 21,       // constant
-        22 => 20,       // enum member
-        26 => 25,       // type parameter
+        2..=4 => 9,  // module / namespace / package
+        5 | 23 => 7, // class / struct
+        6 => 2,      // method
+        7 | 8 => 5,  // property / field
+        9 => 4,      // constructor
+        10 => 13,    // enum
+        11 => 8,     // interface
+        12 => 3,     // function
+        13 => 6,     // variable
+        14 => 21,    // constant
+        22 => 20,    // enum member
+        26 => 25,    // type parameter
         _ => 1,
     }
 }
