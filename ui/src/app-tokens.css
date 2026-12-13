@@ -52,6 +52,29 @@
   --c-gutter-add: var(--c-success);
   --c-gutter-change: var(--c-dot-blue);
   --c-gutter-remove: var(--c-danger);
+  /* the workbench: what a theme (lib/editorThemes.ts) sets on the window frame. Hana Dark / Hana Light leave these as they are, so the
+     frame looks as it always did; the title bar, dialogs, buttons and popups never read them. */
+  --wb-rail: var(--c-surface);
+  --wb-sidebar: var(--c-sidebar);
+  --wb-tabbar: var(--c-bg);
+  --wb-tab-active: var(--c-bg);
+  --wb-editor: var(--c-bg);
+  --wb-panel: var(--c-surface);
+  --wb-status: var(--c-titlebar);
+  --wb-border: var(--c-border);
+  --wb-accent: var(--c-accent);
+  --wb-fg: var(--c-text);
+  --wb-fg-muted: var(--c-text-muted);
+  --wb-fg-faint: var(--c-text-faint);
+  --wb-hover: var(--c-surface-sunken);
+  --wb-selected: var(--c-accent-soft);
+  --wb-selected-fg: var(--c-accent-text);
+  --wb-line: var(--c-code-line);
+  --wb-selection: var(--c-code-selection);
+  --wb-focus: var(--c-focus);
+  --wb-err: var(--c-danger);
+  --wb-scroll: var(--c-text-faint);
+  --wb-scroll-hover: var(--c-text-faint);
   /* the Git graph: row height, one lane's width, the right-hand detail column, the columns of a row, and six lane colours */
   --h-graph-row: 36px;
   --w-graph-lane: 18px;
@@ -80,4 +103,23 @@
   --c-syn-function: #b79be0;
   --c-syn-annotation: #e5b26a;
   --c-syn-property: #ececeb;
+}
+
+/* A named theme re-colours the workbench: inside these two boxes (the middle of the window, and the status bar) the app's colour tokens
+   are read from the theme's `--wb-*`, so every part in them, hana-ui's too, follows without knowing. The title bar and everything that
+   opens over the window (dialogs, menus, tips) is outside the boxes and keeps Hana's tokens. */
+.wb-themed {
+  --c-bg: var(--wb-editor);
+  --c-sidebar: var(--wb-sidebar);
+  --c-surface: var(--wb-panel);
+  --c-surface-sunken: var(--wb-hover);
+  --c-border: var(--wb-border);
+  --c-text: var(--wb-fg);
+  --c-text-muted: var(--wb-fg-muted);
+  --c-text-faint: var(--wb-fg-faint);
+  --c-accent: var(--wb-accent);
+  --c-accent-soft: var(--wb-selected);
+  --c-accent-text: var(--wb-selected-fg);
+  --c-focus: var(--wb-focus);
+  --c-titlebar: var(--wb-status);
 }
