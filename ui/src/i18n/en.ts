@@ -258,6 +258,7 @@ export const EN: Record<MsgKey, string> = {
   "engine.harnessBadRequest": "Hana Harness could not read the request; update both apps",
   "engine.harnessNotFound": "Hana Harness does not have that thread",
   "engine.harnessInternal": "Hana Harness could not answer",
+  "engine.harnessEmpty": "Hana Harness finished but sent no text. Check the chat model in Harness › Settings",
   "engine.harnessKeyShape": "A Hana Harness key starts with hhk_ and has no spaces",
   "engine.hunkMoved": "Those lines changed since, so the edit was not undone; open it in Harness",
   "engine.hunkGone": "That edit is no longer in the thread",

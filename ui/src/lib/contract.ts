@@ -37,6 +37,10 @@ export const COMMANDS = [
   "lsp_rename",
   "lsp_format",
   "lsp_sync",
+  "lsp_symbols",
+  "lsp_implementation",
+  "lsp_code_actions",
+  "lsp_hierarchy",
   "list_problems",
   "java_overview",
   "set_project_java",
@@ -158,6 +162,10 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_rename: ["path", "line", "col", "newName"],
   lsp_format: ["path"],
   lsp_sync: ["path", "text"],
+  lsp_symbols: ["path"],
+  lsp_implementation: ["path", "line", "col"],
+  lsp_code_actions: ["path", "line", "col", "endLine", "endCol"],
+  lsp_hierarchy: ["path", "line", "col", "direction"],
   list_problems: [],
   java_overview: [],
   set_project_java: ["jdkPath"],
@@ -369,6 +377,40 @@ export interface HoverInfo {
 }
 
 export interface Location {
+  path: string;
+  line: number;
+  col: number;
+}
+
+/** One symbol of a file in reading order (`depth` 0 = top level); `kind` uses the completion kind names. `start_line` is where the
+ *  whole symbol begins, `line`/`col` its name, `end_line`/`end_col` its end. */
+export interface DocSymbol {
+  name: string;
+  kind: string;
+  detail: string | null;
+  depth: number;
+  start_line: number;
+  line: number;
+  col: number;
+  end_line: number;
+  end_col: number;
+}
+
+/** A quick fix the helper offers; `edits` is what it would change (nothing is written until the UI applies it). */
+export interface CodeAction {
+  title: string;
+  kind: string | null;
+  preferred: boolean;
+  edits: TextEdits;
+}
+
+export type HierarchyDirection = "incoming" | "outgoing" | "supertypes" | "subtypes";
+
+/** A class or method of a call or type hierarchy; ask `lsp_hierarchy` again at its place for the next level. */
+export interface HierarchyItem {
+  name: string;
+  detail: string | null;
+  kind: string;
   path: string;
   line: number;
   col: number;
@@ -811,6 +853,10 @@ export interface Api {
   lspRename(path: string, line: number, col: number, newName: string): Promise<TextEdits>;
   lspFormat(path: string): Promise<TextEdits>;
   lspSync(path: string, text: string): Promise<void>;
+  lspSymbols(path: string): Promise<DocSymbol[]>;
+  lspImplementation(path: string, line: number, col: number): Promise<Location[]>;
+  lspCodeActions(path: string, line: number, col: number, endLine: number, endCol: number): Promise<CodeAction[]>;
+  lspHierarchy(path: string, line: number, col: number, direction: HierarchyDirection): Promise<HierarchyItem[]>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
   setProjectJava(jdkPath: string): Promise<JavaOverview>;

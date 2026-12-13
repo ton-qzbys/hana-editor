@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -109,10 +109,14 @@ pub fn parse_port(line: &str) -> Option<u16> {
 
 fn kill_tree(pid: u32) {
     if cfg!(windows) {
-        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = crate::proc::quiet("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     } else {
         // the child leads its own process group (`process_group(0)`): one signal reaches gradle and the java it started
-        let _ = Command::new("kill").args(["-TERM", "--", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = crate::proc::quiet("kill").args(["-TERM", "--", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }
 
@@ -172,7 +176,7 @@ impl Runs {
     }
 
     pub fn start(&self, sink: &Sink, spec: Spec) -> Result<String, EditorError> {
-        let mut cmd = Command::new(&spec.program);
+        let mut cmd = crate::proc::quiet(&spec.program);
         cmd.args(&spec.args).current_dir(&spec.cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         for (k, v) in &spec.env {
             cmd.env(k, v);
@@ -194,11 +198,6 @@ impl Runs {
         {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: never a console window on the user's screen
         }
         let mut child = cmd.spawn().map_err(|e| EditorError::Java(format!("engine.gradleStart:{e}")))?;
         let spec_kind = spec.kind;

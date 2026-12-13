@@ -90,11 +90,9 @@ pub fn reg_value(output: &str, name: &str) -> Option<String> {
 
 #[cfg(windows)]
 fn system_proxy(https: bool, host: &str) -> Option<String> {
-    use std::os::windows::process::CommandExt;
     let q = |name: &str| {
-        let out = std::process::Command::new("reg")
+        let out = crate::proc::quiet("reg")
             .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings", "/v", name])
-            .creation_flags(0x0800_0000)
             .output()
             .ok()?;
         reg_value(&String::from_utf8_lossy(&out.stdout), name)

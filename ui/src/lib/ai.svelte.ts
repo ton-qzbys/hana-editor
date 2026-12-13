@@ -6,7 +6,7 @@ import { errorKind } from "./api";
 
 /** A piece of the project the next question carries. `text` is what is in the editor now (the file may have unsaved typing). */
 export interface Chip { kind: "file" | "selection"; path: string; name: string; from: number | null; to: number | null; text: string }
-export interface Msg { role: "user" | "assistant"; text: string; chips: Chip[]; /** a words key when the answer ended with an error */ error: string | null; done: boolean }
+export interface Msg { role: "user" | "assistant"; text: string; chips: Chip[]; /** a words key when the answer ended with an error */ error: string | null; done: boolean; /** ms clock when the question was sent (assistant rows) */ startedAt?: number }
 export interface Session { id: string; title: string; messages: Msg[]; busy: boolean }
 
 const TITLE_CHARS = 28;
@@ -28,6 +28,8 @@ class Ai {
   handOff = $state<{ link: string | null; error: string | null; busy: boolean } | null>(null);
   /** Why the last send did not start (a words key). */
   sendError = $state<string | null>(null);
+  /** After this long with no text the chat says so and offers "try again" (a CLI route can think for a while before its first word). */
+  slowAfterMs = Number(typeof localStorage !== "undefined" ? localStorage.getItem("editor.ai.slowMs") : null) || 45_000;
   private off: (() => void) | undefined;
 
   get active(): Session | undefined { return this.sessions.find((s) => s.id === this.activeId); }
@@ -103,7 +105,7 @@ class Ai {
     const chips = this.chips();
     this.sendError = null;
     const ctx: ContextChip[] = chips.map((c) => ({ kind: c.kind, path: absolute(c.path), from_line: c.from, to_line: c.to, text: c.text }));
-    s.messages.push({ role: "user", text, chips, error: null, done: true }, { role: "assistant", text: "", chips: [], error: null, done: false });
+    s.messages.push({ role: "user", text, chips, error: null, done: true }, { role: "assistant", text: "", chips: [], error: null, done: false, startedAt: Date.now() });
     if (!s.title) s.title = text.length > TITLE_CHARS ? text.slice(0, TITLE_CHARS) + "…" : text;
     s.busy = true;
     this.draft = "";
@@ -117,6 +119,24 @@ class Ai {
       m.done = true;
       m.error = typeof k.detail === "string" ? k.detail : "error.harness";
     }
+  }
+
+  /** Send the question of an answer that failed or is too slow once more (the failed answer is dropped). */
+  async retry(index: number) {
+    const s = this.active;
+    const q = s?.messages[index - 1];
+    if (!s || !q || q.role !== "user") return;
+    if (s.busy) {
+      await this.cancel(s.id);
+      // the core ends the old stream with a `done` of its own: wait for it so it cannot close the new answer
+      for (let n = 0; n < 40 && s.busy; n++) await new Promise((r) => setTimeout(r, 50));
+      s.busy = false;
+    }
+    s.messages.splice(index - 1, 2);
+    this.draft = q.text;
+    this.useFile = q.chips.some((c) => c.kind === "file");
+    this.selection = q.chips.find((c) => c.kind === "selection") ?? null;
+    await this.send();
   }
 
   async cancel(id: string | null = this.activeId) {

@@ -49,6 +49,10 @@ pub const COMMANDS: &[&str] = &[
     "lsp_rename",
     "lsp_format",
     "lsp_sync",
+    "lsp_symbols",
+    "lsp_implementation",
+    "lsp_code_actions",
+    "lsp_hierarchy",
     "list_problems",
     // L4
     "java_overview",
@@ -328,6 +332,38 @@ pub struct HoverInfo {
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Location {
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+}
+/// One symbol of a file in reading order (`depth` 0 = top level). `start_line` is where the whole symbol begins (its annotations
+/// and Javadoc included), `line`/`col` the name, `end_line`/`end_col` where it ends. `kind` uses the completion kind names.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DocSymbol {
+    pub name: String,
+    pub kind: String,
+    pub detail: Option<String>,
+    pub depth: u32,
+    pub start_line: u32,
+    pub line: u32,
+    pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+}
+/// A quick fix or refactoring the helper offers at a place; `edits` is what it would change (nothing is written by the core).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CodeAction {
+    pub title: String,
+    pub kind: Option<String>,
+    pub preferred: bool,
+    pub edits: TextEdits,
+}
+/// A class or method in a call or type hierarchy; ask `lsp_hierarchy` again at its place to open the next level.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HierarchyItem {
+    pub name: String,
+    pub detail: Option<String>,
+    pub kind: String,
     pub path: String,
     pub line: u32,
     pub col: u32,
@@ -831,6 +867,10 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "lsp_rename",
                 "lsp_format",
                 "lsp_sync",
+                "lsp_symbols",
+                "lsp_implementation",
+                "lsp_code_actions",
+                "lsp_hierarchy",
                 "list_problems",
             ],
         ),
