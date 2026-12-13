@@ -38,3 +38,6 @@ Core in `crates/editor-core/src/search.rs` (tests in `search/tests.rs`), command
 - Multi-line regex (the replace works line by line, so a pattern with `\n` never matches); split view "open beside" (L1).
 - hana-ui's `CommandPalette` puts its "nothing found" line inside the listbox; axe flags that (`aria-required-children`). To fix in hana-ui, not here (the copy is exact).
 - Text size / page zoom at 130% and the 1024 px layout were not looked at.
+
+## Review 1 fix (2026-12-13)
+The Search results list scrolled sideways and paths started mid-word: the view and its group were flex children with no `min-width: 0`, so a long path widened the column, and the sidebar scrolled. Now every level has `min-width: 0`, the list has `overflow-x: hidden`, the file name and the folder shrink with an ellipsis on the right. Test: `e2e/search.spec.ts` "fit the narrowest sidebar" (sidebar 200 px; fails on the old CSS).

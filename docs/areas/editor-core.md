@@ -30,3 +30,7 @@ UI: vitest `editorThemes.test.ts` (12 + 3, unique ids, same variables, contrast:
 - Split: one split only (no grid), drag-to-reorder tabs, the same file in both areas, completion / diagnostics inside the second area.
 - Windows: the trash lives in the data folder, not the recycle bin (decision: undo works on every drive).
 - A real WebView2 / WebKit render of the themes (only Chromium on the mock).
+
+## Review 1 fixes (2026-12-13)
+- **Selection colour on the first drag**: CodeMirror's base theme paints a focused selection with `&light.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground` (pale lavender). `editorTheme.ts` now has the focused rule in the same shape (`&.cm-focused > .cm-scroller > .cm-selectionLayer ...`); `EditorView.theme` does not accept `&light` / `&dark` selectors, and Hana Dark follows the app theme at run time, so no `dark` flag is used. Test: `e2e/selection.spec.ts` (drag with focus, dark and light, reads the computed colour).
+- **No console window flash** (Windows): every child process goes through `proc::quiet` (sets `CREATE_NO_WINDOW`); `tests/no_bare_command.rs` fails on a bare `Command::new` outside `proc.rs` (unit-test modules are exempt). The helpers page no longer runs `tasklist`: RAM comes from `GetProcessMemoryInfo` (`proc::process_ram_mb`). NOT tried on Windows: a real run (the Windows code was type-checked only as a stand-alone snippet, `cargo check --target x86_64-pc-windows-msvc` cannot build `ring` in the cloud).

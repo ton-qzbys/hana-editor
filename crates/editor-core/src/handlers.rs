@@ -316,6 +316,35 @@ impl Core {
             "git_branches" => root().and_then(|r| git::branches(&r)).map(|v| json!(v)),
             "git_switch" => done(root().and_then(|r| git::switch(&r, &s("branch")))),
             "git_blame" => root().and_then(|r| git::blame(&r, &s("path"), n("line", 1))).map(|v| json!(v)),
+            "git_graph" => {
+                let f = &args["filter"];
+                root()
+                    .and_then(|r| {
+                        crate::git_graph::graph(
+                            &r,
+                            n("limit", 300),
+                            f["branch"].as_str().unwrap_or(""),
+                            f["author"].as_str().unwrap_or(""),
+                            f["text"].as_str().unwrap_or(""),
+                        )
+                    })
+                    .map(|v| json!(v))
+            }
+            "git_commit_files" => root().and_then(|r| crate::git_graph::commit_files(&r, &s("id"))).map(|v| json!(v)),
+            "git_commit_diff" => root().and_then(|r| crate::git_graph::commit_diff(&r, &s("id"), &s("path"))).map(|v| json!(v)),
+            "git_action" => root().and_then(|r| crate::git_graph::action(&r, &s("action"), &args["args"])).map(|v| json!(v)),
+            "git_stashes" => root().and_then(|r| crate::git_graph::stashes(&r)).map(|v| json!(v)),
+            "git_merge_preview" => root().and_then(|r| crate::git_graph::merge_preview(&r, &s("source"), &s("target"))).map(|v| json!(v)),
+            "git_conflicts" => root().and_then(|r| crate::git_graph::state(&r)).map(|v| json!(v)),
+            "git_conflict_file" => root().and_then(|r| crate::git_graph::conflict_file(&r, &s("path"))).map(|v| json!(v)),
+            "git_resolve" => done(root().and_then(|r| crate::git_graph::resolve(&r, &s("path"), &s("text")))),
+            "git_history" => {
+                let range = match (args["startLine"].as_u64(), args["endLine"].as_u64()) {
+                    (Some(a), Some(b)) => Some((a as u32, b as u32)),
+                    _ => None,
+                };
+                root().and_then(|r| crate::git_graph::history(&r, &s("path"), range, n("limit", 50))).map(|v| json!(v))
+            }
             "git_log" => root().and_then(|r| git::log(&r, n("limit", 20))).map(|v| json!(v)),
             "terminal_profiles" => Ok(json!(self.l5.profiles())),
             "terminal_prestart" => {

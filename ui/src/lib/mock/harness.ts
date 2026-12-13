@@ -14,6 +14,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  pieces, and has one thread (ORD-412) editing OrderController.java. */
 export function harnessMock(emit: (name: string, payload: unknown) => void, scene: string | null = null): Partial<Api> {
   const cancelled = new Set<string>();
+  const silent = new Set<string>();
   const seen = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN) ?? "[]"); } catch { return []; } };
   // the mock starts with a key saved (so every screen shows Harness running); `?scene=no-key` starts without one, `?scene=no-harness`
   // has a key but Harness is not running
@@ -78,6 +79,10 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
       const reply = req.text.includes("?") || /ทำไม|why/i.test(req.text)
         ? ["ใน CreateOrderRequest ชื่อ field คือ customerID (D ตัวใหญ่) ", "แต่ JSON ส่ง customerId มา Jackson เลยจับคู่ไม่ได้ แก้ได้สองแบบ:\n\n", "```java\n@JsonProperty(\"customerId\")\nprivate Long customerID;\n```\n\n", "หรือเปลี่ยนชื่อ field ให้ตรงกัน แบบหลังสะอาดกว่า แต่ต้องแก้ 4 ที่"]
         : ["ได้ครับ ", "ผมดูโค้ดที่เลือกแล้ว ", "ไม่เจอจุดผิดชัดเจน"];
+      // test words: a Harness that never answers, one that answers with an error, one that says nothing
+      if (/silent-case/.test(req.text)) { silent.add(req.session_id); return; }
+      if (/error-case/.test(req.text)) { void wait(80).then(() => chunk({ session_id: req.session_id, text: "", done: true, error: "engine.harnessInternal" })); return; }
+      if (/empty-case/.test(req.text)) { void wait(80).then(() => chunk({ session_id: req.session_id, text: "", done: true, error: "engine.harnessEmpty" })); return; }
       void (async () => {
         for (const t of reply) {
           await wait(60);
@@ -87,7 +92,7 @@ export function harnessMock(emit: (name: string, payload: unknown) => void, scen
         chunk({ session_id: req.session_id, text: "", done: true, error: null });
       })();
     },
-    aiChatCancel: async (id) => { cancelled.add(id); },
+    aiChatCancel: async (id) => { cancelled.add(id); if (silent.delete(id)) chunk({ session_id: id, text: "", done: true, error: null }); },
     aiComplete: async (req) => {
       await needKey();
       await wait(80);

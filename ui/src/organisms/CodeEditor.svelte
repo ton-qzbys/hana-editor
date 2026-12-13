@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { Compartment, EditorState, type Extension } from "@codemirror/state";
+  import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
   import { bracketMatching, indentOnInput } from "@codemirror/language";
@@ -31,7 +31,8 @@
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
    *  from the language helper, L5 gutter marks, L6 ghost text and Harness hunks. */
   /** Where the float over a selection sits (screen coordinates), or null (no selection, or Harness not running). */
-  let float: { x: number; y: number } | null = $state(null);
+  let float: { x: number; y: number; max: number } | null = $state(null);
+  let floatW = $state(0);
   let host: HTMLDivElement | undefined = $state();
   let view: EditorView | undefined;
   /** The state of each file we left, with the content object it was made from (a file read again after a project replace starts fresh). */
@@ -85,7 +86,15 @@
           const r = u.state.selection.main;
           if (r.empty || !app.harnessRunning) float = null;
           else u.view.requestMeasure({
-            read: (v) => { const c = v.coordsAtPos(r.head); const b = v.scrollDOM.getBoundingClientRect(); return c && c.top >= b.top + 40 && c.bottom <= b.bottom ? { x: c.left, y: c.top } : null; },
+            // beside the end of the text on the selection's last row, vertically centred on it: it never covers a line of code
+            // (review 1: it sat above the selection and hid the line above). A row that runs to the right edge keeps it inside the area.
+            read: (v) => {
+              const c = v.coordsAtPos(r.head);
+              const b = v.scrollDOM.getBoundingClientRect();
+              if (!c || c.top < b.top || c.bottom > b.bottom) return null;
+              const end = v.coordsAtPos(v.moveToLineBoundary(EditorSelection.cursor(r.head), true).head, -1);
+              return { x: Math.max(end?.right ?? c.right, c.right) + 16, y: (c.top + c.bottom) / 2, max: b.right - 8 };
+            },
             write: (pos) => { float = pos; },
           });
         }
@@ -156,7 +165,7 @@
   <div class="nav-note" role="status" style="left: {navNote.note.x}px; top: {navNote.note.y}px" data-testid="nav-note">{navNote.note.text}</div>
 {/if}
 {#if float}
-  <div class="ai-float" style="left: {float.x}px; top: {float.y}px" data-testid="ai-float">
+  <div class="ai-float" bind:clientWidth={floatW} style="left: {Math.max(0, Math.min(float.x, float.max - floatW))}px; top: {float.y}px" data-testid="ai-float">
     <button type="button" data-testid="ai-float-ask" onmousedown={(e) => e.preventDefault()} onclick={() => ai.askAboutSelection()}>{t("ai.float.ask")}</button>
     <button type="button" data-testid="ai-float-send" onmousedown={(e) => e.preventDefault()} onclick={() => void ai.sendSelectionToHarness()}>{t("ai.float.send")}</button>
   </div>
@@ -175,7 +184,7 @@
   .code :global(.cm-hunk-actions button:hover) { background: var(--c-surface-sunken); }
   .code :global(.cm-hunk-actions kbd) { margin-inline-start: var(--space-1); font-family: var(--font-mono); color: var(--c-text-muted); }
   .nav-note { position: fixed; transform: translate(var(--space-2), var(--space-2)); z-index: var(--z-overlay); max-width: min(30rem, 90vw); padding: var(--space-2) var(--space-3); background: var(--c-surface); color: var(--c-text); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); font-size: var(--fs-13); line-height: var(--lh-ui); }
-  .ai-float { position: fixed; transform: translateY(-100%); z-index: var(--z-sticky); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); }
+  .ai-float { position: fixed; transform: translateY(-50%); z-index: var(--z-sticky); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); }
   .ai-float button { font: inherit; font-size: var(--fs-12); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); cursor: pointer; }
   .ai-float button:hover { background: var(--c-surface-sunken); }
   .code :global(.cm-test-mark) { display: inline-block; width: 100%; text-align: center; cursor: pointer; font-size: var(--fs-12); color: var(--c-text-faint); }
