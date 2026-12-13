@@ -4,6 +4,7 @@
 // merge, rebase, stash, push, pull, session, Debug, Breakpoint, Language server). Words that became plain Thai (ไฟล์, โฟลเดอร์, ตั้งค่า) stay Thai.
 // Shared rule for every Hana app: hana-ui `docs/thai-wording.md`.
 
+/** Everyday Thai words that stay Thai (ต้นอ่อน, planner 2026-12-14): ดาวน์โหลด, อัปเดต, ติดตั้ง, ไฟล์, โฟลเดอร์, ตั้งค่า, โปรเจกต์, แท็บ. The list below never pushes them to English. */
 /** A Thai spelling of the sound of an English word, with the way to write it. */
 export const BANNED: { re: RegExp; say: string }[] = [
   { re: /เอดิเตอร์|เอดิเทอร์|เอดิเต/, say: "Editor" },
@@ -26,7 +27,6 @@ export const BANNED: { re: RegExp; say: string }[] = [
   { re: /เซิร์ฟเวอร์|เซิฟเวอร์/, say: "server" },
   { re: /เบราว์เซอร์|เบราเซอร์/, say: "browser" },
   { re: /รีโพ(?![ก-๛])|รีโปซิทอรี/, say: "repository" },
-  { re: /ดาวน์โหลด/, say: "download" },
-  { re: /อัปเดต|อัพเดต|อัพเดท/, say: "update" },
+  { re: /อัพเดต|อัพเดท/, say: "อัปเดต (the settled spelling)" },
   { re: /ลิงก์|ลิงค์/, say: "link" },
 ];

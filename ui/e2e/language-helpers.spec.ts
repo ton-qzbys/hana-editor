@@ -40,7 +40,7 @@ test("Settings lists the four helpers with their state, in Thai and without clip
   await page.click('[data-testid="rail-settings"]');
   await page.click('[data-testid="settings-helpers"]');
   await expect(page.getByTestId("helper-java")).toContainText("ทำงานอยู่");
-  await expect(page.getByTestId("helper-html")).toContainText("กำลัง download");
+  await expect(page.getByTestId("helper-html")).toContainText("กำลังดาวน์โหลด");
   await expect(page.getByTestId("helper-zip")).toHaveCount(0);
   await expect(page.getByTestId("java-helper-version")).toContainText("1.64.0");
   await page.screenshot({ path: "e2e/screens/l3-helpers-1280-dark.png" });
