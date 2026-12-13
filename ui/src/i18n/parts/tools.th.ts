@@ -61,7 +61,7 @@ export const TOOLS_TH = {
   "health.gitWait": "กำลังอ่านสถานะ Git",
   "health.openGit": "เปิดตั้งค่า Git",
   "health.harnessOk": "เชื่อมกับ Hana Harness แล้ว",
-  "health.harnessWait": "ยังไม่ได้ต่อกับ Hana Harness",
+  "health.harnessWait": "ยังไม่ได้เชื่อมกับ Hana Harness", // human-ok: same state, shown on the health page
   "health.openHarness": "เปิดตั้งค่า Hana Harness",
   "health.helperOf": "ตัวช่วย {name}",
 } as const;
