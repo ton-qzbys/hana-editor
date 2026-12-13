@@ -19,7 +19,7 @@
   import { run } from "./lib/run.svelte";
   import { git } from "./lib/git.svelte";
   import { tests } from "./lib/tests.svelte";
-  import { debug } from "./lib/debug.svelte";
+  import { debugLite, debugActive, loadDebug } from "./lib/debugLite.svelte";
   import SideView from "./organisms/SideView.svelte";
   import EntryDialog from "./organisms/EntryDialog.svelte";
   import OpenFolderDialog from "./organisms/OpenFolderDialog.svelte";
@@ -40,11 +40,14 @@
   import { edits } from "./lib/harnessEdits.svelte";
   import { openLinks } from "./lib/openLinks";
   import { layout } from "./lib/layout";
+  import { workbenchStyle, isThemedWorkbench, loadThemes, needsThemes } from "./lib/editorThemes";
   import { ellipsize } from "./lib/ellipsize";
   import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
   
   $effect(() => layout.init());
+  /** A named theme's palettes are a lazy part: they come in when the saved theme needs them (the first paint carries only Hana Dark / Light). */
+  $effect(() => { if (needsThemes(app.settings.editor_theme)) void loadThemes(); });
   $effect(() => startPublishingState());
   /** Lane L6: Hana Harness status (every 30 s while visible) and the answers of the AI chat. */
   $effect(() => harness.start());
@@ -86,16 +89,16 @@
       keymap.on("editor.find", () => app.openFind("find")),
       keymap.on("replace.inFile", () => app.openFind("replace")),
       // lane B5: Debug (F5 starts or continues, F10 / F11 / Shift F11 step, F9 sets a Breakpoint on the cursor line)
-      keymap.on("debug.start", async () => { await debug.init(); await debug.startOrContinue(); }),
-      keymap.on("debug.continue", () => { if (debug.paused) void debug.control("continue"); }),
-      keymap.on("debug.stepOver", () => { if (debug.paused) void debug.control("next"); }),
-      keymap.on("debug.stepInto", () => { if (debug.paused) void debug.control("step_in"); }),
-      keymap.on("debug.stepOut", () => { if (debug.paused) void debug.control("step_out"); }),
-      keymap.on("debug.restart", () => { if (debug.active) void debug.control("restart"); }),
-      keymap.on("debug.pause", () => { if (debug.state.status === "running") void debug.control("pause"); }),
-      keymap.on("debug.toggleBreakpoint", async () => { if (app.current && !app.current.diff) { await debug.init(); await debug.toggleBreakpoint(app.current.path, app.cursor.line); } }),
+      keymap.on("debug.start", async () => (await loadDebug()).startOrContinue()),
+      keymap.on("debug.continue", async () => { if (debugLite.status === "paused") (await loadDebug()).control("continue"); }),
+      keymap.on("debug.stepOver", async () => { if (debugLite.status === "paused") (await loadDebug()).control("next"); }),
+      keymap.on("debug.stepInto", async () => { if (debugLite.status === "paused") (await loadDebug()).control("step_in"); }),
+      keymap.on("debug.stepOut", async () => { if (debugLite.status === "paused") (await loadDebug()).control("step_out"); }),
+      keymap.on("debug.restart", async () => { if (debugActive()) (await loadDebug()).control("restart"); }),
+      keymap.on("debug.pause", async () => { if (debugLite.status === "running") (await loadDebug()).control("pause"); }),
+      keymap.on("debug.toggleBreakpoint", async () => { if (app.current && !app.current.diff) (await loadDebug()).toggleBreakpoint(app.current.path, app.cursor.line); }),
       keymap.on("run.start", () => { if (run.selected && !run.running(run.selected)) void run.start(run.selected); else app.side = "run"; }),
-      keymap.on("run.stop", () => { if (debug.active) void debug.control("stop"); else if (run.selected) void run.stop(run.selected); }),
+      keymap.on("run.stop", async () => { if (debugActive()) (await loadDebug()).control("stop"); else if (run.selected) void run.stop(run.selected); }),
       // lane L6: the AI chat (Ctrl L asks about the selection, Ctrl Shift L opens the chat)
       keymap.on("ai.selection", () => ai.askAboutSelection()),
       keymap.on("ai.chat", () => { app.rightOpen = !app.rightOpen; if (app.rightOpen) ai.open(); }),
@@ -128,16 +131,16 @@
 <RenameDialog />
 <OpenFolderDialog />
 {#if app.palette}<SearchEverywhere />{/if}
-{#if debug.editing}{#await import("./organisms/BreakpointEditor.svelte") then m}<m.default />{/await}{/if}
+{#if debugLite.editing}{#await import("./organisms/BreakpointEditor.svelte") then m}<m.default />{/await}{/if}
 <!-- the dialog and its outbox load after the first paint (the editor keeps its script budget) -->
 {#if reportOn.on && reportOn.host}{#await import("./hana-ui/organisms/ReportHost.svelte") then m}<m.default send={reportSend} facts={reportFacts} />{/await}{/if}
 
-<div class="frame">
+<div class="frame" style={workbenchStyle(app.settings.editor_theme)} data-wb-theme={app.settings.editor_theme}>
   <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")} onreport={reportOn.on ? () => reportOn.open() : undefined}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>
-  <div class="shell">
+  <div class="shell" class:wb-themed={isThemedWorkbench(app.settings.editor_theme)}>
     <ActivityRail />
     {#if app.page === "editor"}
       <Sidebar {layout} label={t("frame.sidebar")}><SideView /></Sidebar>
@@ -147,13 +150,14 @@
       {#if app.page === "onboarding"}{#await loadOnboarding() then m}{@const Onboarding = m.default}<Onboarding />{/await}{:else if app.page === "settings"}{#await loadSettings() then m}{@const Settings = m.default}<Settings />{/await}{:else}<EditorPage />{/if}
     </main>
   </div>
+  <div class="statuswrap" class:wb-themed={isThemedWorkbench(app.settings.editor_theme)}>
   <StatusBar>
     {#snippet left()}
       {#if branch}<StatusItem icon="branch" words={t("status.branch", { name: branch })} testid="status-branch" />{/if}
       {#if git.status && (git.status.ahead || git.status.behind)}<StatusItem words={`↑${git.status.ahead} ↓${git.status.behind}`} testid="status-sync" />{/if}
       {#if lsp.stateOf("java")?.state === "starting"}<StatusItem dot="warn" words={detailText(lsp.stateOf("java")?.detail) || t("lsp.state.starting")} tipText={t("status.helper")} onclick={() => (app.bottom = "health")} testid="status-helper" />{:else if app.helperReady}<StatusItem dot="ok" words={t("status.helperReady")} tipText={t("status.helper")} onclick={() => (app.bottom = "health")} testid="status-helper" />{/if}
       <StatusItem dot={java.allOk ? "ok" : "warn"} words={java.project ? t("status.javaChip", { java: javaLabel(java.project) }) : t("status.javaNone")} tipText={t("status.javaOpen")} on={java.open} onclick={() => (java.open = !java.open)} testid="status-java" />
-    {#if debug.state.status !== "off"}<StatusItem dot={debug.paused ? "warn" : debug.active ? "ok" : undefined} words={debug.headline()} onclick={() => (app.side = "run")} testid="status-debug" />{/if}
+    {#if debugLite.status !== "off"}<StatusItem dot={debugLite.status === "paused" ? "warn" : debugActive() ? "ok" : undefined} words={debugLite.headline} onclick={() => (app.side = "run")} testid="status-debug" />{/if}
     {#each run.services.filter((x) => run.running(x.id)) as x (x.id)}<StatusItem dot="ok" words={x.port ? t("status.running", { name: x.name, port: x.port }) : t("status.runningNoPort", { name: x.name })} onclick={() => { run.selected = x.id; app.bottom = "run"; }} testid="status-run-{x.id}" />{/each}
     {/snippet}
     {#snippet right()}
@@ -168,6 +172,7 @@
       {#if app.mock}<StatusItem icon="info" words={t("status.mock")} tipText={t("app.mock")} testid="status-mock" />{/if}
     {/snippet}
   </StatusBar>
+  </div>
 </div>
 
 <style>
@@ -178,6 +183,7 @@
   :global(html), :global(body) { overflow: clip; }
   .frame { display: flex; flex-direction: column; height: 100%; max-height: 100%; overflow: clip; }
   .shell { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; overflow: clip; }
+  .statuswrap { flex: none; display: flex; flex-direction: column; }
   .sr { position: absolute; width: var(--border-w); height: var(--border-w); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--c-bg); }
 </style>

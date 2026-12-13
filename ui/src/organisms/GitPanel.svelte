@@ -20,6 +20,12 @@
   let branch = $state("");
   $effect(() => { branch = git.branch; });
   const mark = (s: string) => (s === "?" ? "U" : s);
+  /** One Pull for the whole Editor: the graph's (it asks merge or rebase when the branch has diverged). */
+  async function pull() {
+    const { graph } = await import("../lib/gitGraph.svelte");
+    await graph.open();
+    await graph.pull();
+  }
 </script>
 
 <div class="git" data-testid="git-panel">
@@ -30,6 +36,7 @@
   {:else if git.status}
     <div class="row">
       <Dropdown value={branch} options={branchOptions} label={t("git.branch")} search={t("git.branchSearch")} onopen={() => git.loadBranches()} onchange={(b) => git.switchTo(b)} fill testid="git-branch" />
+      <Button variant="ghost" size="sm" icon="branch" label={t("git.g.open")} onclick={() => void import("../lib/gitGraph.svelte").then((m) => m.graph.open())} testid="git-open-graph" />
       <Button variant="ghost" size="sm" icon="refresh" label={t("git.refresh")} onclick={() => git.refresh()} testid="git-refresh" />
     </div>
     <div class="box">
@@ -37,7 +44,7 @@
       <div class="row">
         <Button variant="primary" label={t("git.commit")} disabled={!!why || !!git.busy} disabledReason={why} quietReason onclick={() => git.commit()} testid="git-commit">{t("git.commit")}</Button>
         <Button label={t("git.push", { n: ahead })} disabled={!!git.busy} onclick={() => git.push()} testid="git-push">{t("git.push", { n: ahead })} {ahead ? "↑" : ""}</Button>
-        <Button variant="ghost" label={t("git.pull")} disabled={!!git.busy} onclick={() => git.pull()} testid="git-pull">{t("git.pull")}{behind ? ` ↓${behind}` : ""}</Button>
+        <Button variant="ghost" label={t("git.pull")} disabled={!!git.busy} onclick={pull} testid="git-pull">{t("git.pull")}{behind ? ` ↓${behind}` : ""}</Button>
       </div>
       {#if git.error}<p class="err" role="alert" data-testid="git-error">{git.error}</p>{/if}
       {#if git.done}<p class="ok" role="status" data-testid="git-done">{git.done}</p>{/if}
@@ -47,7 +54,7 @@
       {#each files as f (f.path + f.staged)}
         <li class="file" class:on={app.active === `diff:${f.staged ? "staged" : "head"}:${f.path}`}>
           <Checkbox checked={f.staged} label={t("git.stage", { name: baseName(f.path) })} onchange={(on) => git.setStaged(f.path, on)} testid="git-stage-{baseName(f.path)}" />
-          <button type="button" class="name" onclick={() => git.openDiff(f.path, f.staged)} data-testid="git-file-{baseName(f.path)}" use:tip={f.path}>{baseName(f.path)}</button>
+          <button type="button" class="name" onclick={() => (f.status === "U" ? void import("../lib/gitGraph.svelte").then((m) => m.graph.openConflict(f.path)) : git.openDiff(f.path, f.staged))} data-testid="git-file-{baseName(f.path)}" use:tip={f.path}>{baseName(f.path)}</button>
           <span class="st s-{f.status}" use:tip={t(`git.status.${f.status}` as MsgKey)} aria-label={t(`git.status.${f.status}` as MsgKey)}>{mark(f.status)}</span>
         </li>
       {/each}

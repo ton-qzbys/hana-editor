@@ -22,6 +22,7 @@
       { id: "close-all", label: t("tabmenu.closeAll"), run: () => [...app.openFiles].forEach((f) => app.closeFile(f.path)) },
       { id: "split", label: t("tabmenu.split"), separatorBefore: true, run: () => { if (path === app.active) { const other = others[0]; if (other) { app.split = path; app.active = other.path; } } else app.split = path; }, disabledReason: app.openFiles.length > 1 ? null : t("tabmenu.splitWhy") },
       { id: "copy-path", label: t("tabmenu.copyPath"), run: () => void copyText(path) },
+      ...(app.openFiles.find((f) => f.path === path)?.view ? [] : [{ id: "history", label: t("git.h.menuFile"), separatorBefore: true, run: () => void import("../lib/gitGraph.svelte").then((m) => m.graph.openHistory(path)) }]),
     ];
   }));
 
@@ -39,7 +40,7 @@
     {@const on = f.path === app.active}
     <div class="tab" class:on data-tab-path={f.path}>
       <button type="button" class="pick" aria-current={on ? "true" : undefined} data-testid="tab-{f.name}" onclick={() => (app.active = f.path)}>
-        <span class="badge" aria-hidden="true">{badgeOf(f.name)}</span>
+        <span class="badge" aria-hidden="true">{#if f.view}<Icon name="branch" size="sm" />{:else}{badgeOf(f.name)}{/if}</span>
         <span class="name">{f.name}</span>
         {#if app.isDirty(f)}<i class="dot" aria-label={t("tab.unsaved")} use:tip={t("tab.unsaved")}></i>{/if}
       </button>
@@ -49,9 +50,9 @@
 </nav>
 
 <style>
-  .tabs { flex: none; display: flex; height: var(--h-editor-tab); border-bottom: var(--border-w) solid var(--c-border); overflow-x: auto; scrollbar-width: none; }
+  .tabs { flex: none; background: var(--wb-tabbar); display: flex; height: var(--h-editor-tab); border-bottom: var(--border-w) solid var(--c-border); overflow-x: auto; scrollbar-width: none; }
   .tab { flex: none; display: flex; align-items: center; max-width: var(--w-tab-max); border-right: var(--border-w) solid var(--c-border); color: var(--c-text-muted); }
-  .tab.on { background: var(--c-bg); color: var(--c-text); box-shadow: var(--ring-tab); }
+  .tab.on { background: var(--wb-tab-active); color: var(--c-text); box-shadow: var(--ring-tab); }
   .pick { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: 100%; padding: 0 var(--space-1) 0 var(--space-4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-14); cursor: pointer; }
   .pick:focus-visible, .close:focus-visible { outline: var(--border-w-focus) solid var(--c-focus); outline-offset: calc(var(--border-w) * -1); }
   .badge { flex: none; font-size: var(--fs-12); font-weight: var(--fw-medium); color: var(--c-text-faint); }

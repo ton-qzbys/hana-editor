@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 // Screenshots (dark, 1280) go to e2e/screens/ (gitignored) for the PR; they are not baselines yet (the look is still the scaffold).
 mkdirSync("e2e/screens", { recursive: true });
 
-const API_DIRS = ["src", "src/main", "src/main/java", "src/main/java/com", "src/main/java/com/acme", "src/main/java/com/acme/order", "src/main/java/com/acme/order/api"];
+const API_DIRS = ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/api"];
 async function openController(page: Page) {
   await page.goto("/?theme=dark&lang=th");
   await page.waitForSelector('[data-testid="file-tree"]');
@@ -122,7 +122,7 @@ test("Run lists the services, picks profiles, runs one with its log and port in 
 test("Tests: the gutter runs a class, the Test tab shows the failure with expected and actual, and reruns only the failed one", async ({ page }) => {
   await page.goto("/?theme=dark&lang=th");
   await page.waitForSelector('[data-testid="file-tree"]');
-  for (const d of ["src", "src/test", "src/test/java", "src/test/java/com", "src/test/java/com/acme", "src/test/java/com/acme/order", "src/test/java/com/acme/order/api"]) await page.click(`[data-testid="tree-${d}"]`);
+  for (const d of ["src", "src/test", "src/test/java/com/acme/order/api"]) await page.click(`[data-testid="tree-${d}"]`);
   await page.click('[data-testid="tree-src/test/java/com/acme/order/api/OrderControllerTest.java"]');
   await page.waitForSelector(".cm-content");
   await expect(page.getByTestId("test-mark")).toHaveCount(4); // the class and three methods

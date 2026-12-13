@@ -264,7 +264,13 @@ pub fn action(root: &Path, action: &str, args: &Value) -> Result<GitActionResult
                 "rebase" => &["pull", "--rebase"],
                 _ => &["pull", "--ff-only"],
             };
-            step(root, a, NET_LIMIT, b)
+            let ff = a[1] == "--ff-only";
+            match step(root, a, NET_LIMIT, b) {
+                Err(EditorError::Git(m)) if ff && (m.contains("fast-forward") || m.contains("diverging")) => {
+                    Err(git_err("engine.gitDiverged"))
+                }
+                r => r,
+            }
         }
         "push" => {
             crate::git::push(root)?;
@@ -851,5 +857,29 @@ mod tests {
         std::fs::write(r.join("w.txt"), "a\r\nb\r\n").unwrap();
         resolve(r, "w.txt", "a\nc").unwrap();
         assert_eq!(std::fs::read(r.join("w.txt")).unwrap(), b"a\r\nc\r\n");
+    }
+
+    #[test]
+    fn pull_on_a_diverged_branch_says_so_and_merge_or_rebase_work() {
+        let d = repo();
+        let r = d.path();
+        let remote = tempfile::tempdir().unwrap();
+        g(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        g(r, &["remote", "add", "origin", remote.path().to_str().unwrap()]);
+        g(r, &["push", "-q", "-u", "origin", "main"]);
+        // someone else pushes b2.txt; we commit c2.txt locally
+        let other = tempfile::tempdir().unwrap();
+        g(other.path(), &["clone", "-q", remote.path().to_str().unwrap(), "."]);
+        g(other.path(), &["config", "user.email", "o@example.com"]);
+        g(other.path(), &["config", "user.name", "Other"]);
+        g(other.path(), &["config", "commit.gpgsign", "false"]);
+        write(other.path(), "b2.txt", "x\n");
+        commit_all(other.path(), "theirs");
+        g(other.path(), &["push", "-q"]);
+        write(r, "c2.txt", "y\n");
+        commit_all(r, "ours");
+        assert_eq!(action(r, "pull", &json!({ "mode": "ff" })), Err(EditorError::Git("engine.gitDiverged".into())));
+        assert!(action(r, "pull", &json!({ "mode": "rebase" })).unwrap().ok);
+        assert!(r.join("b2.txt").exists() && r.join("c2.txt").exists());
     }
 }

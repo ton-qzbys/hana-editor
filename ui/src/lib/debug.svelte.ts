@@ -1,6 +1,7 @@
 import type { DebugBreakpoint, DebugOutput, DebugState, DebugStartRequest, DebugVariable } from "./contract";
 import { app } from "./state.svelte";
 import { run } from "./run.svelte";
+import { debugLite } from "./debugLite.svelte";
 import { t, type MsgKey } from "./i18n";
 import { baseName } from "./files";
 
@@ -22,7 +23,9 @@ export function debugWords(detail: string | null | undefined): string {
 /** B5 Debug: the one session (starting, running, paused, ended), the breakpoints of the open folder, the variables of the selected
  *  frame, the Watch list and the Debug console. The core pushes `debug_state` and `debug_output`; everything else is asked for. */
 class DebugStore {
-  state = $state<DebugState>({ ...OFF });
+  private current = $state<DebugState>({ ...OFF });
+  get state(): DebugState { return this.current; }
+  set state(v: DebugState) { this.current = v; debugLite.status = v.status; debugLite.headline = this.headline(); }
   /** Project-relative path → breakpoints (kept by the core per folder). */
   breakpoints = $state<Record<string, DebugBreakpoint[]>>({});
   /** Bumped when breakpoints or the paused spot changed: the editors draw their gutter again. */
@@ -33,7 +36,8 @@ class DebugStore {
   watches = $state<Watch[]>([]);
   console = $state<ConsoleLine[]>([]);
   /** The breakpoint box (condition / log message) is open for this line, at this spot. */
-  editing = $state<{ path: string; line: number; x: number; y: number } | null>(null);
+  get editing() { return debugLite.editing; }
+  set editing(v: { path: string; line: number; x: number; y: number } | null) { debugLite.editing = v; }
   error = $state<string | null>(null);
   private started = false;
   private sessionId: string | null = null;

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { addMenuSource } from "../hana-ui/lib/contextMenu";
   import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -24,12 +25,16 @@
   import { edits } from "../lib/harnessEdits.svelte";
   import { ai } from "../lib/ai.svelte";
   import { lspExtensions } from "../lib/lspExtensions";
-  import { hasHelper } from "../lib/lsp.svelte";
+  import { hasHelper, lsp } from "../lib/lsp.svelte";
   import { navNote } from "../lib/nav/note.svelte";
   import { debug } from "../lib/debug.svelte";
   import { dt } from "../lib/debugWords";
   import { debugGutter, debugChanged } from "../lib/debugGutter";
-  import { addMenuSource } from "../hana-ui/lib/contextMenu";
+  import { navMenu } from "../lib/nav/menu.svelte";
+  import { symbols } from "../lib/nav/symbols.svelte";
+  import { lensSymbols } from "../lib/nav/codeLens";
+  import { dismiss } from "../hana-ui/lib/dismiss";
+  import type { DocSymbol } from "../lib/contract";
 
   /** The code area: one CodeMirror view for the file in front. Each open file keeps its own editor state (so its undo history and
    *  cursor stay while another tab is in front). Lanes add their extensions here: L1 themes + encodings, L3 completion + diagnostics
@@ -94,6 +99,7 @@
       })] : []),
       aiKeys(),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+      EditorView.domEventHandlers({ scroll: () => { updateSticky(); return false; } }),
       slot.of([]), hanaTheme, EditorView.contentAttributes.of({ "aria-label": `${t("editor.label")}: ${file.name}` }),
       EditorView.updateListener.of((u) => {
         const f = app.openFiles.find((x) => x.path === file.path);
@@ -118,10 +124,62 @@
           const head = u.state.selection.main.head;
           const line = u.state.doc.lineAt(head);
           app.cursor = { line: line.number, col: head - line.from + 1 };
+          const m = u.state.selection.main;
+          app.selLines = m.empty ? null : { path: file.path, from: u.state.doc.lineAt(m.from).number, to: u.state.doc.lineAt(m.to).number };
         }
       }),
     ];
   }
+
+  /** Right-click in the code: "History of this file", and "History of these lines" when lines are selected. */
+  onMount(() => addMenuSource(({ el }) => {
+    if (!el?.closest(".cm-editor") || !app.current || app.current.view || app.current.diff) return null;
+    const path = app.current.path;
+    const open = (a?: number, b?: number) => void import("../lib/gitGraph.svelte").then((m) => m.graph.openHistory(path, a, b));
+    const s = app.selLines?.path === path ? app.selLines : null;
+    return [
+      { id: "history-lines", label: t("git.h.menuLines"), run: () => open(s?.from, s?.to), disabledReason: s ? null : t("git.h.linesWhy") },
+      { id: "history-file", label: t("git.h.menuFile"), run: () => open() },
+    ];
+  }));
+
+  /** Sticky scroll: the class and method lines that have scrolled out above the first visible line stay at the top (3 at most). */
+  let sticky = $state<{ sym: DocSymbol; text: string }[]>([]);
+  function updateSticky() {
+    const v = view, f = app.current;
+    if (!v || !f || symbols.path !== f.path) { sticky = []; return; }
+    const top = v.state.doc.lineAt(v.lineBlockAtHeight(v.scrollDOM.scrollTop).from).number - 1;
+    const kinds = ["class", "interface", "enum", "method", "function"];
+    sticky = symbols.list.filter((s) => kinds.includes(s.kind) && s.depth <= 2 && s.line < top && s.end_line >= top).slice(-3)
+      .map((sym) => ({ sym, text: v.state.doc.line(Math.min(v.state.doc.lines, sym.line + 1)).text.trim() }));
+  }
+  // the symbols of the file in front go to the code lens and the sticky lines
+  $effect(() => {
+    const list = app.current && symbols.path === app.current.path ? symbols.list : [];
+    void app.active;
+    queueMicrotask(() => { view?.dispatch({ effects: lensSymbols.of(list) }); updateSticky(); });
+  });
+
+  /** The quick-fix menu: the first line has focus, arrows move, Enter picks. */
+  function menuKeys(node: HTMLElement) {
+    const items = () => [...node.querySelectorAll<HTMLElement>("button")];
+    // keep the whole menu on screen: above the cursor when there is no room below
+    const r = node.getBoundingClientRect();
+    if (r.bottom > window.innerHeight) node.style.top = `${Math.max(8, window.innerHeight - r.height - 8)}px`;
+    if (r.right > window.innerWidth) node.style.left = `${Math.max(8, window.innerWidth - r.width - 8)}px`;
+    items()[0]?.focus();
+    const key = (e: KeyboardEvent) => {
+      const all = items(), i = all.indexOf(document.activeElement as HTMLElement);
+      if (e.key === "ArrowDown") { all[(i + 1) % all.length]?.focus(); e.preventDefault(); }
+      if (e.key === "ArrowUp") { all[(i - 1 + all.length) % all.length]?.focus(); e.preventDefault(); }
+    };
+    node.addEventListener("keydown", key);
+    return { destroy() { node.removeEventListener("keydown", key); view?.focus(); } };
+  }
+
+  // the helper's problems are asked for every 2 s while a file with a helper is in front: the underlines and the quick-fix bulb need them
+  const wantsProblems = $derived(!!app.current && !app.current.diff && hasHelper(app.current.path));
+  $effect(() => { if (!wantsProblems) return; lsp.watch(true); return () => lsp.watch(false); });
 
   let currentPath = "";
   // the Breakpoints of the folder are read the first time a code area opens (not at first paint)
@@ -193,7 +251,23 @@
   onDestroy(() => view?.destroy());
 </script>
 
-<div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={codeStyle(app.settings)}></div>
+<div class="codewrap">
+  <div class="code" bind:this={host} role="region" aria-label={t("editor.label")} data-testid="code-editor" data-editor-theme={app.settings.editor_theme} style={codeStyle(app.settings)}></div>
+  {#if sticky.length}
+    <div class="sticky" data-testid="sticky-scroll">
+      {#each sticky as s (s.sym.start_line + s.sym.name)}
+        <button type="button" onclick={() => app.current && void app.openAt(app.current.path, s.sym.line + 1, s.sym.col + 1)}>{s.text}</button>
+      {/each}
+    </div>
+  {/if}
+</div>
+{#if navMenu.open}
+  <div class="nav-menu" role="menu" style="left: {navMenu.open.x}px; top: {navMenu.open.y}px" use:dismiss={() => navMenu.hide()} use:menuKeys data-testid="nav-menu">
+    {#each navMenu.open.items as it, i (i)}
+      <button type="button" role="menuitem" data-testid="nav-menu-item" onclick={() => { navMenu.hide(); void it.run(); }}>{it.label}{#if it.hint}<span class="hint">{it.hint}</span>{/if}</button>
+    {/each}
+  </div>
+{/if}
 {#if navNote.note}
   <div class="nav-note" role="status" style="left: {navNote.note.x}px; top: {navNote.note.y}px" data-testid="nav-note">{navNote.note.text}</div>
 {/if}
@@ -205,7 +279,15 @@
 {/if}
 
 <style>
+  .codewrap { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; }
   .code { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+  .sticky { position: absolute; top: 0; left: 0; right: var(--space-4); z-index: var(--z-sticky); display: flex; flex-direction: column; background: var(--c-bg); border-bottom: var(--border-w) solid var(--c-border); }
+  .sticky button { text-align: left; font: inherit; font-family: var(--font-term); font-size: var(--fs-13); border: 0; background: transparent; color: var(--c-text-muted); padding: var(--space-1) var(--space-4); padding-inline-start: calc(var(--space-8) * 2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .sticky button:hover { color: var(--c-text); background: var(--c-surface-sunken); }
+  .nav-menu { position: fixed; z-index: var(--z-overlay); display: flex; flex-direction: column; min-width: 14rem; max-width: min(36rem, 90vw); padding: var(--space-1); background: var(--c-surface); border: var(--border-w) solid var(--c-border); border-radius: var(--radius-md); box-shadow: var(--shadow-raised); }
+  .nav-menu button { display: flex; justify-content: space-between; gap: var(--space-3); text-align: left; font: inherit; font-size: var(--fs-13); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--c-text); padding: var(--space-1) var(--space-3); cursor: pointer; }
+  .nav-menu button:hover, .nav-menu button:focus-visible { background: var(--c-surface-sunken); outline: none; }
+  .nav-menu .hint { color: var(--c-text-muted); }
   .code :global(.cm-editor) { height: 100%; }
   .code :global(.cm-test-gutter) { width: var(--space-6); }
   .code :global(.cm-bp-gutter) { width: var(--w-debug-gutter); cursor: pointer; }

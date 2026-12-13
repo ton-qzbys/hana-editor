@@ -11,7 +11,7 @@ const SERVICE = "src/main/java/com/acme/order/service/OrderService.java";
 async function openService(page: Page, lang = "th") {
   await page.goto(`/?theme=dark&lang=${lang}`);
   await page.waitForSelector('[data-testid="file-tree"]');
-  for (const d of ["src", "src/main", "src/main/java", "src/main/java/com", "src/main/java/com/acme", "src/main/java/com/acme/order", "src/main/java/com/acme/order/service"]) await page.click(`[data-testid="tree-${d}"]`);
+  for (const d of ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/service"]) await page.click(`[data-testid="tree-${d}"]`);
   await page.click(`[data-testid="tree-${SERVICE}"]`);
   await page.waitForSelector(".cm-content");
 }

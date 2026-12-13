@@ -7,11 +7,11 @@ import { theme } from "../hana-ui/lib/theme.svelte";
 export type Page = "editor" | "settings" | "onboarding";
 export type SideView = "explorer" | "search" | "git" | "run" | "tools";
 export type PaletteMode = "all" | "files" | "text" | "symbols" | "commands";
-export type BottomTab = "problems" | "usages" | "run" | "tests" | "terminal" | "request" | "health" | "debug";
+export type BottomTab = "problems" | "usages" | "hierarchy" | "run" | "tests" | "terminal" | "request" | "health" | "debug";
 
 /** A diff opened as a tab (L5): the file it is about, which side, and per document line what it is and which number to show. */
 export interface OpenDiff { source: string; staged: boolean; kinds: ("add" | "remove" | "context" | "gap")[]; numbers: (number | null)[] }
-export interface OpenFile { path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean; diff?: OpenDiff }
+export interface OpenFile { /** A tab that is not a code file: the Git graph, or the conflict view of one file (lane B3). */ view?: "graph" | "conflict" | "history"; path: string; name: string; content: FileContent; /** the text as typed (not yet saved when it differs from `content.text`) */ text: string; /** the encoding or line ending was changed and not saved yet */ meta?: boolean; diff?: OpenDiff }
 
 /** The app's one state: the api, the settings, the open project, the open files. Lanes add their own state files beside this one. */
 class AppState {
@@ -34,6 +34,8 @@ class AppState {
   /** The right panel shows the AI chat or the Harness edits list (lane L6). */
   rightTab = $state<"chat" | "edits">("chat");
   cursor = $state({ line: 1, col: 1 });
+  /** The selected lines of the code area (1-based, inclusive), or null when nothing is selected: "History of these lines" reads it. */
+  selLines = $state<{ path: string; from: number; to: number } | null>(null);
   /** The search-everywhere box (Ctrl P, Ctrl T, Ctrl Shift P, Shift Shift): which tab it opens on, or null when closed. */
   palette = $state<PaletteMode | null>(null);
   /** The in-file find / replace bar (Ctrl F, Ctrl H): closed, find only, or find + replace. */

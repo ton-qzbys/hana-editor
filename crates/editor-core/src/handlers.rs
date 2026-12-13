@@ -212,6 +212,11 @@ impl Core {
                 self.files_changed();
                 r.map(|_| Value::Null)
             }
+            "copy_entry" => {
+                let r = self.with_project(|p| p.copy_entry(arg_str(args, "from")?, arg_str(args, "to")?));
+                self.files_changed();
+                r.map(|_| Value::Null)
+            }
             "delete_entry" => {
                 let r = self.with_project(|p| p.delete_entry(&self.data_dir, arg_str(args, "path")?));
                 self.files_changed();
@@ -445,7 +450,7 @@ impl Core {
             "import_vscode" => Ok(json!(crate::firstrun::import_vscode(args["what"].as_str().unwrap_or("vscode")))),
             "list_themes" => Ok(json!(crate::firstrun::list_themes())),
             "open_folder" | "close_folder" | "recent_projects" | "forget_recent" | "list_dir" | "read_file" | "save_file"
-            | "create_entry" | "rename_entry" | "delete_entry" | "undo_delete" => self.handle_files(command, args),
+            | "create_entry" | "rename_entry" | "copy_entry" | "delete_entry" | "undo_delete" => self.handle_files(command, args),
             "list_commands" => Ok(json!(search::list_commands())),
             "search_files" | "search_text" | "cancel_search" | "replace_preview" | "replace_apply" | "undo_replace" | "search_symbols" => {
                 self.handle_search(command, args)
