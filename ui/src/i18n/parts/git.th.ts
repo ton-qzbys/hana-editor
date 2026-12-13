@@ -23,6 +23,8 @@ export const GIT_TH = {
   "git.g.stash": "Stash",
   "git.g.stashTip": "เก็บงานที่ยังไม่เสร็จไว้ก่อน หรือเอากลับมา",
   "git.g.cherry": "Cherry-pick",
+  "git.g.more": "เพิ่มเติม",
+  "git.g.busy": "กำลังทำอีกอย่างอยู่ รอสักครู่",
   "git.g.cherryTip": "คัดลอก commit ที่เลือกมาไว้ใน branch นี้",
   "git.g.filterBranch": "แสดง branch ไหน",
   "git.g.allBranches": "ทุก branch",

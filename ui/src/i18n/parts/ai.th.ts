@@ -5,7 +5,7 @@ export const AI_TH = {
   "settings.ai.langsHelp": "ปิดการเติมโค้ดด้วย AI เฉพาะบางภาษา",
   "settings.ai.langsTitle": "ภาษาที่ปิดการเติมโค้ดด้วย AI",
   "settings.ai.langSwitch": "เติมโค้ดด้วย AI ใน {name}",
-  "edits.tab": "ที่ Harness แก้",
+  "edits.tab": "งานจาก Harness",
   "edits.empty": "ตอนนี้ไม่มีงานใน Harness ที่กำลังแก้โฟลเดอร์นี้ แก้ต่อเองได้เลย Harness จะเห็นของที่แก้ในรอบถัดไป",
   "edits.openHarness": "เปิดงานใน Harness",
   "edits.failed": "ไม่รับไม่สำเร็จ: {why}",

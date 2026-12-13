@@ -114,14 +114,19 @@ test("new branch from a commit, stash list", async ({ page }) => {
   await page.getByTestId("dlg-branch-name").fill("hotfix/x");
   await page.getByTestId("dlg-branch-ok").click();
   await expect(page.getByTestId("graph-ref-hotfix/x")).toBeVisible();
-  await page.getByTestId("graph-stash").click();
+  // at 1280 the graph is under 60rem wide: Stash lives in the More menu
+  await page.getByTestId("graph-more").click();
+  await page.getByRole("option", { name: "Stash" }).click();
   await page.getByTestId("dlg-stash-msg").fill("half done");
   await page.getByTestId("dlg-stash-ok").click();
-  await page.getByTestId("graph-stash").click();
+  await page.getByTestId("graph-more").click();
+  await page.getByRole("option", { name: /Stash 1/ }).click();
   await expect(page.getByTestId("stash-list")).toContainText("half done");
   await page.getByTestId("stash-drop").click();
   await page.getByTestId("stash-drop-confirm").click();
-  await expect(page.getByTestId("graph-stash")).not.toContainText("1");
+  await page.getByTestId("graph-more").click();
+  await expect(page.getByRole("option", { name: /Stash 1/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("drag a branch label onto another: the merge card opens with the preview, nothing is touched until the button", async ({ page }) => {
@@ -233,4 +238,20 @@ test("the Git panel's Pull button uses the same dialog when the branch has diver
   await page.click('[data-testid="rail-git"]');
   await page.getByTestId("git-pull").click();
   await expect(page.getByTestId("dlg-pull")).toBeVisible();
+});
+
+test("at 1024 the graph toolbar is one row: icons only, Rebase / Stash / Cherry-pick in More", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.click('[data-testid="rail-git"]');
+  await page.click('[data-testid="git-open-graph"]');
+  await expect(page.getByTestId("graph-more")).toBeVisible();
+  await expect(page.getByTestId("graph-stash")).toBeHidden();
+  const bar = await page.locator(".graph .bar").boundingBox();
+  expect(bar!.height).toBeLessThan(70);
+  const last = await page.getByTestId("graph-filter-branch").boundingBox();
+  const area = await page.locator(".graph").boundingBox();
+  expect(last!.x + last!.width).toBeLessThanOrEqual(area!.x + area!.width);
+  await expect(page.getByTestId("graph-merge")).toHaveAccessibleName(/.+/);
 });
