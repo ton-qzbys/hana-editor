@@ -557,7 +557,15 @@ impl Lsp {
         Ok(convert::doc_symbols(&self.ask("textDocument/documentSymbol", path, json!({}), 0, 0)?))
     }
     /// Quick fixes for the range (the helper's own diagnostics that touch it go along, so "Import List" is offered on the error).
-    pub fn code_actions(&self, path: &str, line: u32, col: u32, end_line: u32, end_col: u32) -> Result<Vec<CodeAction>, EditorError> {
+    pub fn code_actions(
+        &self,
+        path: &str,
+        line: u32,
+        col: u32,
+        end_line: u32,
+        end_col: u32,
+        only: &str,
+    ) -> Result<Vec<CodeAction>, EditorError> {
         let s = self.server_for(path)?;
         let uri = convert::path_to_uri(path);
         let diags: Vec<Value> = s
@@ -579,7 +587,11 @@ impl Lsp {
                     .collect()
             })
             .unwrap_or_default();
-        let extra = json!({"range": {"start": {"line": line, "character": col}, "end": {"line": end_line, "character": end_col}}, "context": {"diagnostics": diags}});
+        let mut context = json!({"diagnostics": diags});
+        if !only.is_empty() {
+            context["only"] = json!([only]);
+        }
+        let extra = json!({"range": {"start": {"line": line, "character": col}, "end": {"line": end_line, "character": end_col}}, "context": context});
         let v = self.ask("textDocument/codeAction", path, extra, line, col)?;
         Ok(convert::code_actions(&v))
     }
@@ -739,7 +751,7 @@ pub fn handle(lsp: &Lsp, root: Option<&Path>, command: &str, args: &Value) -> Re
         "lsp_format" => lsp.format(&s("path")).map(|v| json!(v)),
         "lsp_symbols" => lsp.symbols(&s("path")).map(|v| json!(v)),
         "lsp_implementation" => lsp.implementation(&s("path"), n("line"), n("col")).map(|v| json!(v)),
-        "lsp_code_actions" => lsp.code_actions(&s("path"), n("line"), n("col"), n("endLine"), n("endCol")).map(|v| json!(v)),
+        "lsp_code_actions" => lsp.code_actions(&s("path"), n("line"), n("col"), n("endLine"), n("endCol"), &s("only")).map(|v| json!(v)),
         "lsp_hierarchy" => lsp.hierarchy(&s("path"), n("line"), n("col"), &s("direction")).map(|v| json!(v)),
         "list_problems" => Ok(json!(lsp.problems())),
         _ => Err(EditorError::Internal(format!("not an L3 command: {command}"))),

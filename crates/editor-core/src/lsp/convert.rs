@@ -246,17 +246,32 @@ fn symbol_kind(k: u64) -> u64 {
     }
 }
 
-/// `CodeAction[]` of the helper (commands without an edit are left out: this client runs no server commands).
+/// The workspace edit of one code action: its `edit`, or the edit jdtls wraps in a `java.apply.workspaceEdit` command.
+pub fn action_edit(c: &Value) -> Option<&Value> {
+    if c["edit"].is_object() {
+        return Some(&c["edit"]);
+    }
+    let cmd = if c["command"].is_object() { &c["command"] } else { c };
+    if cmd["command"].as_str() == Some("java.apply.workspaceEdit") {
+        return cmd["arguments"].as_array().and_then(|a| a.first()).filter(|e| e.is_object());
+    }
+    None
+}
+
+/// `CodeAction[]` of the helper (other server commands are left out: this client runs none).
 pub fn code_actions(v: &Value) -> Vec<CodeAction> {
     v.as_array()
         .map(|a| {
             a.iter()
-                .filter(|c| c["title"].is_string() && c["edit"].is_object())
-                .map(|c| CodeAction {
-                    title: c["title"].as_str().unwrap_or("").to_string(),
-                    kind: c["kind"].as_str().map(str::to_string),
-                    preferred: c["isPreferred"].as_bool().unwrap_or(false),
-                    edits: workspace_edit(&c["edit"]),
+                .filter(|c| c["title"].is_string())
+                .filter_map(|c| {
+                    let e = action_edit(c)?;
+                    Some(CodeAction {
+                        title: c["title"].as_str().unwrap_or("").to_string(),
+                        kind: c["kind"].as_str().map(str::to_string),
+                        preferred: c["isPreferred"].as_bool().unwrap_or(false),
+                        edits: workspace_edit(e),
+                    })
                 })
                 .collect()
         })

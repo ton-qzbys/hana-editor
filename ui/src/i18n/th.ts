@@ -376,6 +376,8 @@ export const TH = {
   "settings.editor.tabSize": "ช่องว่างต่อหนึ่งระดับย่อหน้า",
   "settings.editor.tabSizeHelp": "ใช้กับไฟล์ที่เปิดใหม่",
   "settings.editor.formatOnSave": "จัดรูปแบบเมื่อบันทึก",
+  "settings.editor.organizeOnSave": "จัด import เมื่อบันทึก",
+  "settings.editor.organizeOnSaveHelp": "ลบ import ที่ไม่ใช้และเรียงที่เหลือ เมื่อตัวช่วยภาษาพร้อม ถ้ายังไม่พร้อมจะบันทึกตามเดิม",
   "settings.editor.formatOnSaveHelp": "ใช้ตัวช่วยภาษาของไฟล์นั้น ถ้ายังไม่พร้อมจะบันทึกตามเดิม",
   "settings.theme.help": "ธีมเปลี่ยนสีเฉพาะพื้นที่โค้ด ส่วนอื่นของแอปใช้สีของ Hana",
   "settings.theme.sample": "ตัวอย่างโค้ด",

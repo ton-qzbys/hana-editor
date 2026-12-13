@@ -171,7 +171,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   lsp_sync: ["path", "text"],
   lsp_symbols: ["path"],
   lsp_implementation: ["path", "line", "col"],
-  lsp_code_actions: ["path", "line", "col", "endLine", "endCol"],
+  lsp_code_actions: ["path", "line", "col", "endLine", "endCol", "only"],
   lsp_hierarchy: ["path", "line", "col", "direction"],
   list_problems: [],
   java_overview: [],
@@ -263,6 +263,7 @@ export interface Settings {
   font_size: number;
   tab_size: number;
   format_on_save: boolean;
+  organize_imports_on_save: boolean;
   ai_completion: boolean;
   ai_completion_off_languages: string[];
   language_helper_mode: string;
@@ -865,6 +866,7 @@ export const DEFAULT_SETTINGS: Settings = {
   font_size: 14,
   tab_size: 4,
   format_on_save: false,
+  organize_imports_on_save: false,
   ai_completion: true,
   ai_completion_off_languages: [],
   language_helper_mode: "on_open",
@@ -930,7 +932,7 @@ export interface Api {
   lspSync(path: string, text: string): Promise<void>;
   lspSymbols(path: string): Promise<DocSymbol[]>;
   lspImplementation(path: string, line: number, col: number): Promise<Location[]>;
-  lspCodeActions(path: string, line: number, col: number, endLine: number, endCol: number): Promise<CodeAction[]>;
+  lspCodeActions(path: string, line: number, col: number, endLine: number, endCol: number, only?: string): Promise<CodeAction[]>;
   lspHierarchy(path: string, line: number, col: number, direction: HierarchyDirection): Promise<HierarchyItem[]>;
   listProblems(): Promise<Problem[]>;
   javaOverview(): Promise<JavaOverview>;
