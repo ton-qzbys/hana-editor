@@ -26,6 +26,7 @@ pub const COMMANDS: &[&str] = &[
     "save_file",
     "create_entry",
     "rename_entry",
+    "copy_entry",
     "delete_entry",
     "undo_delete",
     // L2
@@ -706,6 +707,7 @@ pub fn lane_of(command: &str) -> Option<&'static str> {
                 "save_file",
                 "create_entry",
                 "rename_entry",
+                "copy_entry",
                 "delete_entry",
                 "undo_delete",
             ],

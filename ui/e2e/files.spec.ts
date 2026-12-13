@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 // Lane L1: save, save all, encodings, files changed by another program, the tree's right-click menu, opening a folder.
 mkdirSync("e2e/screens", { recursive: true });
 
-const API_DIRS = ["src", "src/main", "src/main/java", "src/main/java/com", "src/main/java/com/acme", "src/main/java/com/acme/order", "src/main/java/com/acme/order/api"];
+const API_DIRS = ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/api"];
 const CTRL = "src/main/java/com/acme/order/api/OrderController.java";
 async function openController(page: Page) {
   await page.goto("/?theme=dark&lang=th");

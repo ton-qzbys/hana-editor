@@ -25,7 +25,7 @@
 </nav>
 
 <style>
-  .rail { flex: none; width: var(--w-activity); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--c-surface); border-right: var(--border-w) solid var(--c-border); }
+  .rail { flex: none; width: var(--w-activity); display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--wb-rail); border-right: var(--border-w) solid var(--c-border); }
   .gap { flex: 1; }
   .btn { position: relative; display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--c-text-muted); cursor: pointer; }
   .badge { position: absolute; top: 0; right: 0; min-width: var(--space-4); padding: 0 var(--space-1); border-radius: var(--radius-full); background: var(--c-accent); color: var(--c-on-accent); font-size: var(--fs-12); line-height: var(--lh-ui); text-align: center; }

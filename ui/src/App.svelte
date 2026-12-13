@@ -39,6 +39,7 @@
   import { edits } from "./lib/harnessEdits.svelte";
   import { openLinks } from "./lib/openLinks";
   import { layout } from "./lib/layout";
+  import { workbenchStyle, isThemedWorkbench } from "./lib/editorThemes";
   import { ellipsize } from "./lib/ellipsize";
   import { t, type MsgKey } from "./lib/i18n";
   import { matches } from "./hana-ui/lib/keys";
@@ -119,12 +120,12 @@
 <!-- the dialog and its outbox load after the first paint (the editor keeps its script budget) -->
 {#if reportOn.on && reportOn.host}{#await import("./hana-ui/organisms/ReportHost.svelte") then m}<m.default send={reportSend} facts={reportFacts} />{/await}{/if}
 
-<div class="frame">
+<div class="frame" style={workbenchStyle(app.settings.editor_theme)} data-wb-theme={app.settings.editor_theme}>
   <TitleBar {layout} appName={t("app.name")} brandHref="" onsearch={() => (app.palette = "all")} searchHint={t("search.hint")} searchTip={t("search.tip")} onreport={reportOn.on ? () => reportOn.open() : undefined}>
     {#snippet mark()}<EditorMark />{/snippet}
     {#snippet crumb()}<span class="here" data-testid="crumb-project">{project?.name ?? ""}</span>{/snippet}
   </TitleBar>
-  <div class="shell">
+  <div class="shell" class:wb-themed={isThemedWorkbench(app.settings.editor_theme)}>
     <ActivityRail />
     {#if app.page === "editor"}
       <Sidebar {layout} label={t("frame.sidebar")}><SideView /></Sidebar>
@@ -134,6 +135,7 @@
       {#if app.page === "onboarding"}{#await loadOnboarding() then m}{@const Onboarding = m.default}<Onboarding />{/await}{:else if app.page === "settings"}{#await loadSettings() then m}{@const Settings = m.default}<Settings />{/await}{:else}<EditorPage />{/if}
     </main>
   </div>
+  <div class="statuswrap" class:wb-themed={isThemedWorkbench(app.settings.editor_theme)}>
   <StatusBar>
     {#snippet left()}
       {#if branch}<StatusItem icon="branch" words={t("status.branch", { name: branch })} testid="status-branch" />{/if}
@@ -154,6 +156,7 @@
       {#if app.mock}<StatusItem icon="info" words={t("status.mock")} tipText={t("app.mock")} testid="status-mock" />{/if}
     {/snippet}
   </StatusBar>
+  </div>
 </div>
 
 <style>
@@ -164,6 +167,7 @@
   :global(html), :global(body) { overflow: clip; }
   .frame { display: flex; flex-direction: column; height: 100%; max-height: 100%; overflow: clip; }
   .shell { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; overflow: clip; }
+  .statuswrap { flex: none; display: flex; flex-direction: column; }
   .sr { position: absolute; width: var(--border-w); height: var(--border-w); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--c-bg); }
 </style>
