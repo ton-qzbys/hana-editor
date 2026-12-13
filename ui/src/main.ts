@@ -21,6 +21,12 @@ async function boot() {
   textSize.storageKey = "editor.textSize";
   textSize.init(new URLSearchParams(location.search));
   await pageZoom.initApp("editor.zoom");
+  if (new URLSearchParams(location.search).has("review1")) {
+    // review-1 mock scenes (never shipped): static screens for ต้นอ่อน's picks
+    const { default: Review1 } = await import("./mock-review1/Review1.svelte");
+    mount(Review1, { target: document.getElementById("app")! });
+    return;
+  }
   const real = inTauri();
   // the mock is its own chunk: the real app never loads it
   try {
