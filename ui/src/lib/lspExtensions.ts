@@ -98,9 +98,9 @@ function lensExtras(path: string, sym: DocSymbol): LensExtra[] {
   if (isTestFile(path) && (sym.kind === "class" || sym.kind === "method")) {
     const spots = findTests(app.openFiles.find((f) => f.path === path)?.text ?? "");
     const spot = sym.kind === "class" ? spots.find((x) => !x.method) : spots.find((x) => x.method === sym.name);
-    if (spot) out.push({ label: t("lens.test"), run: () => void tests.start(service(), spot.method ? `${spot.cls}.${spot.method}` : spot.cls) });
+    if (spot) out.push({ label: t("bottom.tests"), run: () => void tests.start(service(), spot.method ? `${spot.cls}.${spot.method}` : spot.cls) });
   }
-  if (sym.kind === "method" && sym.name === "main") out.push({ label: t("lens.run"), run: () => void run.start(service() ?? "") });
+  if (sym.kind === "method" && sym.name === "main") out.push({ label: t("bottom.run"), run: () => void run.start(service() ?? "") });
   return out;
 }
 

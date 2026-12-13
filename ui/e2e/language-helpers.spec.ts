@@ -206,8 +206,9 @@ test("the call hierarchy opens in the bottom panel and goes one level deeper on 
   await page.keyboard.press("Shift+Alt+h");
   await expect(page.getByTestId("hier-incoming")).toBeVisible();
   await expect(page.getByTestId("hier-row").first()).toBeVisible();
-  await page.getByTestId("hier-row").first().getByRole("button").first().click();
   await expect(page.getByTestId("hier-row").nth(1)).toContainText("OrderController.create");
+  await page.getByTestId("hier-row").nth(1).getByRole("button").first().click(); // open the next level
+  await expect(page.getByTestId("bottom-panel")).toContainText("ไม่มีรายการ"); // the mock has no deeper level
   await page.screenshot({ path: "e2e/screens/b1-hierarchy-1280-dark.png" });
 });
 

@@ -12,7 +12,7 @@
 
 {#snippet row(n: HNode, depth: number)}
   <div class="row" style="padding-inline-start: calc(var(--space-4) * {depth})" data-testid="hier-row">
-    <button type="button" class="chev" aria-label={n.open ? t("hier.collapse") : t("hier.expand")} aria-expanded={n.open} onclick={() => void hierarchy.toggle(n)}><Icon name={n.open ? "chevron-down" : "chevron-right"} size="sm" /></button>
+    <button type="button" class="chev" aria-label={t("hier.toggle")} aria-expanded={n.open} onclick={() => void hierarchy.toggle(n)}><Icon name={n.open ? "chevron-down" : "chevron-right"} size="sm" /></button>
     <button type="button" class="name" onclick={() => void app.openAt(n.item.path, n.item.line + 1, n.item.col + 1)}>
       <span>{n.item.name}</span>{#if n.item.detail}<span class="detail">{n.item.detail}</span>{/if}<span class="file">{n.item.path.split("/").pop()}:{n.item.line + 1}</span>
     </button>
@@ -30,7 +30,7 @@
 {:else if !hierarchy.root}
   <p class="note">{t("hier.hint")}</p>
 {:else}
-  <div class="pick" role="group" aria-label={t("hier.label")}>
+  <div class="pick" role="group" aria-label={t("bottom.hierarchy")}>
     {#each dirs as [id, label] (id)}<button type="button" class:on={hierarchy.direction === id} aria-pressed={hierarchy.direction === id} data-testid="hier-{id}" onclick={() => void hierarchy.setDirection(id)}>{label}</button>{/each}
   </div>
   {@render row(hierarchy.root, 0)}

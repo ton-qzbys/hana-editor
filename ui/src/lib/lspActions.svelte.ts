@@ -24,6 +24,8 @@ const words = (e: unknown, fallback: MsgKey): string => {
 class LspActions {
   usages = $state<{ word: string; items: Usage[] } | null>(null);
   rename = $state<RenameDraft | null>(null);
+  /** The Hierarchy tab shows in the bottom panel once a hierarchy was asked for. */
+  hierarchyUsed = $state(false);
   private undoRename: { path: string; text: string; encoding: string; lineEnding: string }[] | null = null;
 
   /** The code area's file and the cursor in it, or null when no file with a helper is in front. */
@@ -62,7 +64,8 @@ class LspActions {
   async hierarchyAt(kind: "calls" | "types") {
     const h = this.here();
     if (!h) return;
-    if (!h.word) { ops.say({ text: t("nav.noName") }, 3); return; }
+    if (!h.word) { ops.say({ text: t("rename.noWord") }, 3); return; }
+    this.hierarchyUsed = true;
     await (await import("./nav/hierarchy.svelte")).hierarchy.show(kind, h.path, h.line, h.col, h.word);
   }
   /** Shift F12: who uses the cursor's name, as a peek under the line; "Show in panel" keeps the list in the bottom tab. */

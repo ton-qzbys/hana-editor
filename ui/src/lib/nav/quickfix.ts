@@ -49,7 +49,7 @@ class Bulb extends GutterMarker {
     el.className = "cm-bulb";
     el.dataset.testid = "quickfix-bulb";
     el.setAttribute("role", "button");
-    el.setAttribute("aria-label", t("fix.bulb"));
+    el.setAttribute("aria-label", t("cmd.editor.quickFix"));
     el.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h4M6.5 14h3M8 2a4 4 0 0 0-2.4 7.2c.3.3.4.6.4.8V11h4v-1c0-.2.1-.5.4-.8A4 4 0 0 0 8 2Z"/></svg>';
     return el;
   }

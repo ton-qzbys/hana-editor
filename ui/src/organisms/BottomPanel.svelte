@@ -5,8 +5,6 @@
   import RunLog from "./RunLog.svelte";
   import ProblemsList from "./ProblemsList.svelte";
   import UsagesList from "./UsagesList.svelte";
-  import HierarchyList from "./HierarchyList.svelte";
-  import { hierarchy } from "../lib/nav/hierarchy.svelte";
   import { lspActions } from "../lib/lspActions.svelte";
   import TestPanel from "./TestPanel.svelte";
   import { t } from "../lib/i18n";
@@ -17,7 +15,7 @@
   const tabs = $derived([
     { id: "problems", label: t("bottom.problems") },
     ...(lspActions.usages || app.bottom === "usages" ? [{ id: "usages", label: t("bottom.usages") }] : []),
-    ...(hierarchy.root || app.bottom === "hierarchy" ? [{ id: "hierarchy", label: t("bottom.hierarchy") }] : []),
+    ...(lspActions.hierarchyUsed || app.bottom === "hierarchy" ? [{ id: "hierarchy", label: t("bottom.hierarchy") }] : []),
     { id: "run", label: t("bottom.run") },
     ...(app.requestTab || app.bottom === "request" ? [{ id: "request", label: t("bottom.request") }] : []),
     ...(app.bottom === "health" ? [{ id: "health", label: t("bottom.health") }] : []),
@@ -48,7 +46,7 @@
     </div>
   {:else}
   <div class="body">
-    {#if app.bottom === "problems"}<ProblemsList />{:else if app.bottom === "usages"}<UsagesList />{:else if app.bottom === "hierarchy"}<HierarchyList />{:else if app.bottom === "run"}<div class="run"><RunLog /></div>{:else if app.bottom === "tests"}<div class="run"><TestPanel /></div>{:else if app.bottom === "request"}{#await import("./RequestPanel.svelte") then m}<m.default />{/await}{:else if app.bottom === "health"}{#await import("./HealthPanel.svelte") then m}<m.default />{/await}{:else}<p class="note">{t("bottom.notBuilt")}</p>{/if}
+    {#if app.bottom === "problems"}<ProblemsList />{:else if app.bottom === "usages"}<UsagesList />{:else if app.bottom === "hierarchy"}{#await import("./HierarchyList.svelte") then m}<m.default />{/await}{:else if app.bottom === "run"}<div class="run"><RunLog /></div>{:else if app.bottom === "tests"}<div class="run"><TestPanel /></div>{:else if app.bottom === "request"}{#await import("./RequestPanel.svelte") then m}<m.default />{/await}{:else if app.bottom === "health"}{#await import("./HealthPanel.svelte") then m}<m.default />{/await}{:else}<p class="note">{t("bottom.notBuilt")}</p>{/if}
   </div>
   {/if}
 </section>
