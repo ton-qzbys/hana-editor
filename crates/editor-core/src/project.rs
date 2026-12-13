@@ -161,6 +161,28 @@ impl Project {
         std::fs::rename(&a, &b).map_err(|e| io_error(e, &ra))
     }
 
+    /// Copy a file or a folder (with everything in it) to a new place inside the project; never overwrites.
+    pub fn copy_entry(&self, from: &str, to: &str) -> Result<(), EditorError> {
+        let (a, ra) = self.resolve(from)?;
+        let (b, rb) = self.resolve(to)?;
+        if ra.is_empty() || rb.is_empty() {
+            return Err(outside());
+        }
+        if !a.exists() {
+            return Err(EditorError::NotFound(ra));
+        }
+        if b.exists() {
+            return Err(EditorError::File("engine.alreadyExists".into()));
+        }
+        if b.starts_with(&a) {
+            return Err(EditorError::File("engine.copyIntoItself".into()));
+        }
+        if let Some(parent) = b.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| io_error(e, &rb))?;
+        }
+        copy_tree(&a, &b).map_err(|e| io_error(e, &ra))
+    }
+
     /// Move to the Editor's own trash in the data folder (so undo always works, also across drives); entries older than a week go.
     pub fn delete_entry(&self, data_dir: &Path, given: &str) -> Result<String, EditorError> {
         let (abs, rel) = self.resolve(given)?;
@@ -326,6 +348,24 @@ pub fn forget(data_dir: &Path, path: &str) -> Result<(), EditorError> {
     save_recent(data_dir, &list)
 }
 
+/// Recursive copy; a link inside the tree is copied as the file it points to is not followed (links are skipped).
+fn copy_tree(a: &Path, b: &Path) -> std::io::Result<()> {
+    let meta = std::fs::symlink_metadata(a)?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        std::fs::create_dir(b)?;
+        for e in std::fs::read_dir(a)? {
+            let e = e?;
+            copy_tree(&e.path(), &b.join(e.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(a, b).map(|_| ())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,6 +434,22 @@ mod tests {
         );
         let src = p.list_dir("src").unwrap();
         assert_eq!((src[0].path.as_str(), src[0].ignored), ("src/gen", true));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn copy_entry_copies_a_folder_and_never_overwrites() {
+        let d = temp("copy");
+        let root = d.join("proj");
+        std::fs::create_dir_all(root.join("a/sub")).unwrap();
+        std::fs::write(root.join("a/sub/x.txt"), "hello").unwrap();
+        let p = Project::open(root.to_str().unwrap()).unwrap();
+        p.copy_entry("a", "b").unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("b/sub/x.txt")).unwrap(), "hello");
+        assert!(root.join("a/sub/x.txt").exists(), "the original stays");
+        assert!(p.copy_entry("a", "b").is_err(), "no overwrite");
+        assert!(p.copy_entry("a", "a/inside").is_err(), "not into itself");
+        assert!(p.copy_entry("nope", "c").is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

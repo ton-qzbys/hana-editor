@@ -90,8 +90,7 @@ class FileOps {
       if (ask.kind === "rename") {
         const to = join(dirName(ask.path), name.replace(/^\/+/, ""));
         await app.api.renameEntry(ask.path, to);
-        app.openFiles = app.openFiles.map((f) => (f.path === ask.path || f.path.startsWith(ask.path + "/") ? { ...f, path: to + f.path.slice(ask.path.length), name: f.path === ask.path ? baseName(to) : f.name } : f));
-        if (app.active && (app.active === ask.path || app.active.startsWith(ask.path + "/"))) app.active = to + app.active.slice(ask.path.length);
+        this.follow(ask.path, to);
         await this.refreshDir(dirName(ask.path));
       } else {
         const path = join(ask.parent, name);
@@ -103,6 +102,54 @@ class FileOps {
       this.entry = null;
       return true;
     } catch (e) { this.fail(e); return false; }
+  }
+  /** What Ctrl C / Ctrl X put aside for Ctrl V in the tree. */
+  clip = $state<{ path: string; cut: boolean } | null>(null);
+
+  /** Open files that live under `from` follow it to `to` (rename and move share this). */
+  private follow(from: string, to: string) {
+    app.openFiles = app.openFiles.map((f) => (f.path === from || f.path.startsWith(from + "/") ? { ...f, path: to + f.path.slice(from.length), name: f.path === from ? baseName(to) : f.name } : f));
+    if (app.active && (app.active === from || app.active.startsWith(from + "/"))) app.active = to + app.active.slice(from.length);
+  }
+  /** Drag and drop (or paste after cut): move `from` into the folder `toDir`; the notice line offers Undo, which moves it back. */
+  async move(from: string, toDir: string): Promise<boolean> {
+    const to = join(toDir, baseName(from));
+    if (to === from || dirName(from) === toDir) return false;
+    if (toDir === from || toDir.startsWith(from + "/")) { this.say({ text: t("tree.intoItself") }); return false; }
+    try {
+      await app.api.renameEntry(from, to);
+      this.follow(from, to);
+      if (toDir && !app.tree[toDir]) await app.toggleDir(toDir);
+      await this.refreshDir(dirName(from));
+      await this.refreshDir(toDir);
+      this.say({ text: t("tree.moved", { name: baseName(from) }), action: { label: t("tree.undoMove"), run: async () => {
+        try { await app.api.renameEntry(to, from); this.follow(to, from); await this.refreshDir(toDir); await this.refreshDir(dirName(from)); this.say(null); } catch (e) { this.fail(e); }
+      } } }, 15);
+      return true;
+    } catch (e) { this.fail(e); return false; }
+  }
+  /** Ctrl C / Ctrl X in the tree. */
+  setClip(path: string, cut: boolean) {
+    this.clip = { path, cut };
+    this.say({ text: t(cut ? "tree.cut" : "tree.copied", { name: baseName(path) }) }, 4);
+  }
+  /** Ctrl V in the tree: into `toDir`. A copy of a file that is already there gets "name copy.ext". */
+  async paste(toDir: string): Promise<void> {
+    const c = this.clip;
+    if (!c) { this.say({ text: t("tree.pasteNothing") }, 4); return; }
+    if (c.cut) { if (await this.move(c.path, toDir)) this.clip = null; return; }
+    const name = baseName(c.path);
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    const taken = new Set((app.tree[toDir] ?? []).map((n) => n.name));
+    let target = name;
+    for (let i = 1; taken.has(target); i++) target = i === 1 ? `${stem} copy${ext}` : `${stem} copy ${i}${ext}`;
+    try {
+      await app.api.copyEntry(c.path, join(toDir, target));
+      if (toDir && !app.tree[toDir]) await app.toggleDir(toDir);
+      await this.refreshDir(toDir);
+      this.say({ text: t("tree.pasted", { name: target }) }, 4);
+    } catch (e) { this.fail(e); }
   }
   async remove(path: string) {
     try {

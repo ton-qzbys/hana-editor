@@ -16,6 +16,7 @@ export const COMMANDS = [
   "save_file",
   "create_entry",
   "rename_entry",
+  "copy_entry",
   "delete_entry",
   "undo_delete",
   "search_files",
@@ -146,6 +147,7 @@ export const ARGS: Record<Command, readonly string[]> = {
   save_file: ["path", "text", "encoding", "lineEnding"],
   create_entry: ["path", "isDir"],
   rename_entry: ["from", "to"],
+  copy_entry: ["from", "to"],
   delete_entry: ["path"],
   undo_delete: ["token"],
   search_files: ["query", "limit"],
@@ -904,6 +906,7 @@ export interface Api {
   saveFile(path: string, text: string, encoding: string, lineEnding: string): Promise<void>;
   createEntry(path: string, isDir: boolean): Promise<void>;
   renameEntry(from: string, to: string): Promise<void>;
+  copyEntry(from: string, to: string): Promise<void>;
   deleteEntry(path: string): Promise<UndoToken>;
   undoDelete(token: UndoToken): Promise<void>;
   searchFiles(query: string, limit: number): Promise<FileHit[]>;

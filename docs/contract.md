@@ -17,6 +17,7 @@ One line per command, grouped by lane (the contract vitest checks that every com
 - `save_file(path, text, encoding, line_ending)` → `void`: Write a file in its own encoding and line ending.
 - `create_entry(path, is_dir)` → `void`: New file or folder.
 - `rename_entry(from, to)` → `void`: Rename or move inside the project.
+- `copy_entry(from, to)` → `void`: Copy a file or folder inside the project; never overwrites.
 - `delete_entry(path)` → `UndoToken`: Move to the recycle bin; the token undoes it.
 - `undo_delete(token)` → `void`: Bring a deleted entry back.
 

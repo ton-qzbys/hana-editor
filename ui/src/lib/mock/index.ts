@@ -196,6 +196,13 @@ export function createMockApi(): Api {
       for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) { FILES[b + k.slice(a.length)] = FILES[k]; delete FILES[k]; }
       for (const d of [...emptyDirs]) if (d === a || d.startsWith(a + "/")) { emptyDirs.delete(d); emptyDirs.add(b + d.slice(a.length)); }
     },
+    copyEntry: async (from, to) => {
+      const a = relPath(from), b = relPath(to);
+      if (FILES[b] !== undefined || emptyDirs.has(b)) return fail("file", "engine.alreadyExists");
+      if (b.startsWith(a + "/")) return fail("file", "engine.copyIntoItself");
+      for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) FILES[b + k.slice(a.length)] = FILES[k];
+      for (const d of [...emptyDirs]) if (d === a || d.startsWith(a + "/")) emptyDirs.add(b + d.slice(a.length));
+    },
     deleteEntry: async (path) => {
       const a = relPath(path);
       const taken: Record<string, string> = {};
