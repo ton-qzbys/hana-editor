@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 // L6: the AI side chat and the Harness link on the browser mock (the mock "Harness" streams a canned Thai answer).
 mkdirSync("e2e/screens", { recursive: true });
 
-const DIRS = ["src", "src/main", "src/main/java", "src/main/java/com", "src/main/java/com/acme", "src/main/java/com/acme/order", "src/main/java/com/acme/order/api"];
+const DIRS = ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/api"];
 async function openController(page: Page, query = "") {
   await page.goto(`/?theme=dark&lang=th${query}`);
   await page.waitForSelector('[data-testid="file-tree"]');

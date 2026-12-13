@@ -13,3 +13,6 @@
   - Terminal: Harness's terminal moves into hana-ui and is shared by Harness and Editor.
   - Everything listed under "Decided from taste" in the proposal.
 - No ⭐ overridden, so nothing for the taste profile.
+
+## 2026-12-13: a theme drives the workbench (owner review 1, fork F1)
+Replaces "editor themes colour only the code area". A theme now also sets `--wb-*` tokens (rail, sidebar, tab bar, active tab, editor, panel, status bar, border, accent, text levels, hover, selected row, active line, selection, focus, scrollbar, error). Title bar, dialogs, buttons and popups keep Hana tokens. Hana Dark / Hana Light set nothing: `--wb-*` default to Hana's tokens in `app-tokens.css`, so they look as before. Reason: the owner found the frame "too flat" next to the themed code. Contrast of every theme's workbench is a unit test.

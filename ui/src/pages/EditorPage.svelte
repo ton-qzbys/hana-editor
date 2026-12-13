@@ -49,6 +49,8 @@
     <HarnessBanner />
     {#if app.current?.view === "graph"}
       {#await import("../organisms/GitGraph.svelte") then { default: GitGraph }}<GitGraph />{/await}
+    {:else if app.current?.view === "conflict"}
+      {#await import("../organisms/ConflictView.svelte") then { default: ConflictView }}{#key app.current.path}<ConflictView file={app.current.path.slice("conflict:".length)} />{/key}{/await}
     {:else if app.current}
       <nav class="crumb" aria-label={app.current.name} data-testid="breadcrumb-file">
         {#each [...dirName(app.current.diff?.source ?? app.current.path).split("/").filter(Boolean), app.current.name] as part, i (i)}

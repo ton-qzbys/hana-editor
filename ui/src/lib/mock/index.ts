@@ -196,6 +196,13 @@ export function createMockApi(): Api {
       for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) { FILES[b + k.slice(a.length)] = FILES[k]; delete FILES[k]; }
       for (const d of [...emptyDirs]) if (d === a || d.startsWith(a + "/")) { emptyDirs.delete(d); emptyDirs.add(b + d.slice(a.length)); }
     },
+    copyEntry: async (from, to) => {
+      const a = relPath(from), b = relPath(to);
+      if (FILES[b] !== undefined || emptyDirs.has(b)) return fail("file", "engine.alreadyExists");
+      if (b.startsWith(a + "/")) return fail("file", "engine.copyIntoItself");
+      for (const k of Object.keys(FILES)) if (k === a || k.startsWith(a + "/")) FILES[b + k.slice(a.length)] = FILES[k];
+      for (const d of [...emptyDirs]) if (d === a || d.startsWith(a + "/")) emptyDirs.add(b + d.slice(a.length));
+    },
     deleteEntry: async (path) => {
       const a = relPath(path);
       const taken: Record<string, string> = {};
@@ -333,7 +340,7 @@ export function createMockApi(): Api {
     get(target, prop: string) {
       if (prop in target) return (target as unknown as Record<string, unknown>)[prop];
       // the Git graph's sample history is its own chunk: it loads the first time the graph asks (first paint stays small)
-      if (/^git(Graph|Commit[FD]|Hist|Stash|Merge|Confl|Action)/.test(prop)) return (...a: unknown[]) => (graphMock ??= import("./gitGraph").then((m) => m.gitGraphMock({ get: () => branch, set: (b) => { branch = b; } })).then((m) => m))!.then((m) => (m as never as Record<string, (...x: unknown[]) => unknown>)[prop](...a));
+      if (/^git(Graph|Commit[FD]|Hist|Stash|Merge|Confl|Resolve|Action)/.test(prop)) return (...a: unknown[]) => (graphMock ??= import("./gitGraph").then((m) => m.gitGraphMock({ get: () => branch, set: (b) => { branch = b; } })).then((m) => m))!.then((m) => (m as never as Record<string, (...x: unknown[]) => unknown>)[prop](...a));
       if (/^on[A-Z]/.test(prop)) return on(prop.slice(2).replace(/^./, (c) => c.toLowerCase()).replace(/[A-Z]/g, (c) => "_" + c.toLowerCase()) as EventName);
       return notBuilt;
     },

@@ -123,3 +123,58 @@ test("new branch from a commit, stash list", async ({ page }) => {
   await page.getByTestId("stash-drop-confirm").click();
   await expect(page.getByTestId("graph-stash")).not.toContainText("1");
 });
+
+test("drag a branch label onto another: the merge card opens with the preview, nothing is touched until the button", async ({ page }) => {
+  await openGraph(page);
+  await page.getByTestId("graph-ref-fix/null-customer").dragTo(page.getByTestId("graph-ref-main"));
+  await expect(page.getByTestId("dlg-merge")).toBeVisible();
+  await expect(page.getByTestId("dlg-merge")).toContainText("main");
+  await expect(page.getByTestId("merge-preview")).toContainText("Fix null customer id");
+  await page.screenshot({ path: "e2e/screens/b3-4-drag-merge-1280-dark.png" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("dlg-merge")).toHaveCount(0);
+  await expect(page.getByTestId("graph-row")).toHaveCount(10);
+});
+
+test("conflicts: three columns, choose per conflict or write it, the result follows, then finish the merge", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openGraph(page);
+  await page.getByTestId("graph-merge").click();
+  await page.getByTestId("dlg-source").click();
+  await pick(page, /^feature\/payment/).click();
+  await page.getByTestId("dlg-merge-ok").click();
+  await page.getByTestId("graph-resolve-OrderService.java").click();
+  await expect(page.getByTestId("conflict-view")).toBeVisible();
+  await expect(page.getByTestId("conflict-count")).toContainText("2");
+  await expect(page.getByTestId("conflict-save")).toBeDisabled();
+  await page.screenshot({ path: "e2e/screens/b3-5-conflict-1280-dark.png" });
+  await page.getByTestId("conflict-mid-theirs-0").click();
+  await expect(page.getByTestId("conflict-body")).toContainText("request.card()");
+  await page.getByTestId("conflict-mid-both-1").click();
+  await expect(page.getByTestId("conflict-count")).toContainText("2");
+  await expect(page.getByTestId("conflict-save")).toBeEnabled();
+  const axe = await new AxeBuilder({ page }).include('[data-testid="conflict-view"]').analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  await page.screenshot({ path: "e2e/screens/b3-6-conflict-fixed-1280-dark.png" });
+  await page.getByTestId("conflict-save").click();
+  await expect(page.getByTestId("conflict-finished")).toBeVisible();
+  await page.getByTestId("conflict-continue").click();
+  await expect(row(page, "Merge branch 'feature/payment'")).toHaveCount(1);
+  await expect(page.getByTestId("graph-op")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a conflict can be written by hand and a whole file can be taken from one side", async ({ page }) => {
+  await openGraph(page);
+  await page.getByTestId("graph-merge").click();
+  await page.getByTestId("dlg-source").click();
+  await pick(page, /^feature\/payment/).click();
+  await page.getByTestId("dlg-merge-ok").click();
+  await page.getByTestId("graph-resolve-OrderService.java").click();
+  await page.getByTestId("conflict-mid-custom-0").click();
+  await page.getByTestId("conflict-custom-0").fill("        payments.authorize(order.total(), request.card(), true);");
+  await expect(page.getByTestId("conflict-custom-0")).toHaveValue(/true\);/);
+  await page.getByTestId("conflict-all-ours").click();
+  await expect(page.getByTestId("conflict-finished")).toBeVisible();
+});

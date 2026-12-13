@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 // L3 on the browser mock: the Problems tab, the helper list in Settings, "choose a zip" when the Java download is blocked, and completion in the code area.
 mkdirSync("e2e/screens", { recursive: true });
 
-const API_DIRS = ["src", "src/main", "src/main/java", "src/main/java/com", "src/main/java/com/acme", "src/main/java/com/acme/order", "src/main/java/com/acme/order/api"];
+const API_DIRS = ["src", "src/main", "src/main/java", "src/main/java/com/acme/order/api"];
 async function openController(page: Page, query = "") {
   await page.goto(`/?theme=dark&lang=th${query}`);
   await page.waitForSelector('[data-testid="file-tree"]');

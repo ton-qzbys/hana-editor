@@ -49,9 +49,9 @@
 </nav>
 
 <style>
-  .tabs { flex: none; display: flex; height: var(--h-editor-tab); border-bottom: var(--border-w) solid var(--c-border); overflow-x: auto; scrollbar-width: none; }
+  .tabs { flex: none; background: var(--wb-tabbar); display: flex; height: var(--h-editor-tab); border-bottom: var(--border-w) solid var(--c-border); overflow-x: auto; scrollbar-width: none; }
   .tab { flex: none; display: flex; align-items: center; max-width: var(--w-tab-max); border-right: var(--border-w) solid var(--c-border); color: var(--c-text-muted); }
-  .tab.on { background: var(--c-bg); color: var(--c-text); box-shadow: var(--ring-tab); }
+  .tab.on { background: var(--wb-tab-active); color: var(--c-text); box-shadow: var(--ring-tab); }
   .pick { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: 100%; padding: 0 var(--space-1) 0 var(--space-4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-14); cursor: pointer; }
   .pick:focus-visible, .close:focus-visible { outline: var(--border-w-focus) solid var(--c-focus); outline-offset: calc(var(--border-w) * -1); }
   .badge { flex: none; font-size: var(--fs-12); font-weight: var(--fw-medium); color: var(--c-text-faint); }
