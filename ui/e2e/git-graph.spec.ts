@@ -178,3 +178,51 @@ test("a conflict can be written by hand and a whole file can be taken from one s
   await page.getByTestId("conflict-all-ours").click();
   await expect(page.getByTestId("conflict-finished")).toBeVisible();
 });
+
+test("file history: right-click a file in the tree, the commits that changed it, the diff, and open one in the graph", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.click('[data-testid="rail-git"]');
+  await page.click('[data-testid="rail-explorer"]').catch(() => {});
+  await page.locator('[data-testid="file-tree"] [data-path$="pom.xml"], [data-testid="file-tree"] [data-path$="build.gradle"]').first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ประวัติของไฟล์นี้" }).click();
+  await expect(page.getByTestId("file-history")).toBeVisible();
+  await expect(page.getByTestId("history-row").first()).toBeVisible();
+  await expect(page.getByTestId("history-diff")).toBeVisible();
+  const axe = await new AxeBuilder({ page }).include('[data-testid="file-history"]').analyze();
+  expect(axe.violations).toEqual([]);
+  await page.screenshot({ path: "e2e/screens/b3-7-file-history-1280-dark.png" });
+  await page.getByTestId("history-in-graph").click();
+  await expect(page.getByTestId("git-graph")).toBeVisible();
+});
+
+test("line history: select lines in the code, right-click, History of these lines", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.keyboard.press("Control+p");
+  await page.keyboard.type("OrderService");
+  await page.keyboard.press("Enter");
+  const code = page.locator(".cm-content").first();
+  await code.click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await code.click({ button: "right", position: { x: 40, y: 10 } });
+  await page.getByRole("menuitem", { name: "ประวัติของบรรทัดที่เลือก" }).click();
+  await expect(page.getByTestId("file-history")).toContainText("บรรทัด 1-3");
+  await expect(page.getByTestId("history-row").first()).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/b3-8-line-history-1280-dark.png" });
+});
+
+test("Pull on a diverged branch asks merge or rebase instead of only saying it cannot", async ({ page }) => {
+  await page.goto("/?theme=dark&lang=th&diverged");
+  await page.waitForSelector('[data-testid="file-tree"]');
+  await page.click('[data-testid="rail-git"]');
+  await page.click('[data-testid="git-open-graph"]');
+  await page.waitForSelector('[data-testid="graph-row"]');
+  await page.getByTestId("graph-pull").click();
+  await expect(page.getByTestId("dlg-pull")).toBeVisible();
+  await page.screenshot({ path: "e2e/screens/b3-9-pull-diverged-1280-dark.png" });
+  await page.getByTestId("dlg-pull-rebase").click();
+  await expect(page.getByTestId("dlg-pull")).toBeHidden();
+});

@@ -42,6 +42,7 @@
   const markWords = (m: string) => t(`tree.git.${m}` as never);
 
   onMount(() => { void lsp.refreshProblems(); });
+  const graph = { openHistory: (p: string) => import("../lib/gitGraph.svelte").then((m) => m.graph.openHistory(p)) };
   $effect(() => { void lsp.servers; untrack(() => void lsp.refreshProblems()); });
 
   /** Right-click in the tree: New file / New folder (inside the folder clicked, or beside the file clicked), Rename, Delete (undo in the notice line). */
@@ -56,6 +57,7 @@
       { id: "new-file", label: t("file.newFile"), run: () => { ops.entry = { kind: "new-file", parent }; } },
       { id: "new-folder", label: t("file.newFolder"), run: () => { ops.entry = { kind: "new-folder", parent }; } },
     ];
+    if (row && !isDir) out.push({ id: "history", label: t("git.h.menuFile"), run: () => void graph.openHistory(path), separatorBefore: true } as never);
     if (row) out.push(
       { id: "rename", label: t("file.rename"), run: () => { ops.entry = { kind: "rename", path }; }, separatorBefore: true } as never,
       { id: "copy", label: t("tree.copy"), run: () => ops.setClip(path, false) },

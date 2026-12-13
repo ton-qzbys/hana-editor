@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { addMenuSource } from "../hana-ui/lib/contextMenu";
   import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
   import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -108,10 +109,24 @@
           const head = u.state.selection.main.head;
           const line = u.state.doc.lineAt(head);
           app.cursor = { line: line.number, col: head - line.from + 1 };
+          const m = u.state.selection.main;
+          app.selLines = m.empty ? null : { path: file.path, from: u.state.doc.lineAt(m.from).number, to: u.state.doc.lineAt(m.to).number };
         }
       }),
     ];
   }
+
+  /** Right-click in the code: "History of this file", and "History of these lines" when lines are selected. */
+  onMount(() => addMenuSource(({ el }) => {
+    if (!el?.closest(".cm-editor") || !app.current || app.current.view || app.current.diff) return null;
+    const path = app.current.path;
+    const open = (a?: number, b?: number) => void import("../lib/gitGraph.svelte").then((m) => m.graph.openHistory(path, a, b));
+    const s = app.selLines?.path === path ? app.selLines : null;
+    return [
+      { id: "history-lines", label: t("git.h.menuLines"), run: () => open(s?.from, s?.to), disabledReason: s ? null : t("git.h.linesWhy") },
+      { id: "history-file", label: t("git.h.menuFile"), run: () => open() },
+    ];
+  }));
 
   /** Sticky scroll: the class and method lines that have scrolled out above the first visible line stay at the top (3 at most). */
   let sticky = $state<{ sym: DocSymbol; text: string }[]>([]);
