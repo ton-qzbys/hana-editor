@@ -69,7 +69,8 @@ export function gitGraphMock(cur: { get: () => string; set: (b: string) => void 
     if (["merge", "rebase", "cherry_pick", "revert", "reset"].includes(action)) snaps.push({ head: before, commits: structuredClone(commits), branch: cur.get() });
     const name = String(a.name ?? "");
     switch (action) {
-      case "fetch": case "pull": case "push": return ok();
+      case "pull": if (a.mode === "ff" && typeof location !== "undefined" && location.search.includes("diverged")) return fail("git", "engine.gitDiverged"); return ok();
+      case "fetch": case "push": return ok();
       case "branch_create": {
         const from = commits.find((c) => c.id === a.from) ?? head();
         commits = commits.map((c) => (c.id === from.id ? { ...c, refs: [...c.refs, { name, kind: "branch", current: false }] } : c));

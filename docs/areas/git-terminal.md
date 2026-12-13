@@ -42,3 +42,9 @@ Browser mock: `lib/mock/gitGraph.ts` (own chunk, 10 commits, 4 branches, a tag; 
 **Conflict view** (`organisms/ConflictView.svelte`, tab `conflict:<file>`, `OpenFile.view = "conflict"`): three columns theirs | result | ours; per block take theirs / ours / both / own text; unchanged stretches folded; "take all theirs / ours" for the whole file; "Mark as resolved" is greyed until every block is chosen (then `git_resolve`, which refuses leftover markers). When no file is left the banner and the view offer Carry on (`*_continue`) or Abort. Files with status U in the Git panel open it.
 
 NOT tried: a real repository with thousands of commits in the real window, Windows, drag and drop in the real WebView2 (tested with Playwright drag only), real conflicts from a real rebase in the window, colour of lanes in the light theme, file / line history UI (core `git_history` exists, no screen yet).
+
+**File and line history** (`organisms/FileHistory.svelte`, tab `history:<file>[#from-to]`, `OpenFile.view = "history"`): right-click a file in the Explorer or its tab, or in the code area, gives "History of this file"; with lines selected the code area also gives "History of these lines" (`app.selLines`, `git log -L` in core `git_history`). Left the commits (author, Bangkok time, message, short hash; arrows move), right the diff of that file in the selected commit; "Open in the Git graph" selects the same commit there.
+
+**Pull on a diverged branch**: fast-forward only now answers `engine.gitDiverged` (core test with a bare remote); the graph opens a dialog with Merge / Rebase (the chosen way is not remembered, the dropdown stays as it was).
+
+NOT tried: line history on a real file with renames / big history, Windows, real WebView2 right-click.

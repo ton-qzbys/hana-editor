@@ -22,6 +22,7 @@
       { id: "close-all", label: t("tabmenu.closeAll"), run: () => [...app.openFiles].forEach((f) => app.closeFile(f.path)) },
       { id: "split", label: t("tabmenu.split"), separatorBefore: true, run: () => { if (path === app.active) { const other = others[0]; if (other) { app.split = path; app.active = other.path; } } else app.split = path; }, disabledReason: app.openFiles.length > 1 ? null : t("tabmenu.splitWhy") },
       { id: "copy-path", label: t("tabmenu.copyPath"), run: () => void copyText(path) },
+      ...(app.openFiles.find((f) => f.path === path)?.view ? [] : [{ id: "history", label: t("git.h.menuFile"), separatorBefore: true, run: () => void import("../lib/gitGraph.svelte").then((m) => m.graph.openHistory(path)) }]),
     ];
   }));
 

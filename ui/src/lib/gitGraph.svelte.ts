@@ -16,7 +16,8 @@ export type GraphDialog =
   | { kind: "tag"; id: string; short: string }
   | { kind: "rename"; name: string }
   | { kind: "delete"; name: string; remote: boolean }
-  | { kind: "dropStash"; index: number };
+  | { kind: "dropStash"; index: number }
+  | { kind: "pull" };
 
 const PULL_KEY = "editor.git.pullMode";
 
@@ -182,7 +183,31 @@ class GraphState {
   }
 
   fetch() { return this.run("fetch", {}, t("git.g.fetched")); }
-  pull() { return this.run("pull", { mode: this.pullMode }, t("git.done.pull"), this.pullMode !== "ff"); }
+  /** Pull in the chosen way. Fast-forward only that cannot move forward (both sides have new commits) asks merge or rebase instead of just failing. */
+  async pull() {
+    const res = await this.run("pull", { mode: this.pullMode }, t("git.done.pull"), this.pullMode !== "ff");
+    if (!res && this.pullMode === "ff" && this.failed === t("engine.gitDiverged" as MsgKey)) { this.error = ""; this.failed = ""; this.dialog = { kind: "pull" }; }
+    return res;
+  }
+  /** One tab with the history of a file, or of lines `from`-`to` of it (the "History of these lines" menu row). */
+  async openHistory(file: string, from?: number, to?: number) {
+    await import("../i18n/gitWords");
+    const range = from && to ? `#${from}-${to}` : "";
+    const path = `history:${file}${range}`;
+    const base = file.split("/").pop() ?? file;
+    if (!app.openFiles.some((f) => f.path === path)) {
+      const content = { path, text: "", encoding: "UTF-8", line_ending: "LF", read_only: true, size: 0 };
+      const name = range ? t("git.h.tabLines", { name: base, from: from!, to: to! }) : t("git.h.tab", { name: base });
+      app.openFiles = [...app.openFiles, { view: "history", path, name, content, text: "" }];
+    }
+    app.active = path;
+    app.page = "editor";
+  }
+  /** Shows one commit in the Git graph tab. */
+  async showInGraph(id: string) {
+    await this.open();
+    await this.select(id);
+  }
   push() { return this.run("push", {}, t("git.done.push")); }
   checkout(branch: string) { return git.switchTo(branch).then(() => this.load()); }
   cherryPick(id: string, short: string) { return this.run("cherry_pick", { id }, t("git.g.did.cherryPick", { id: short }), true); }
