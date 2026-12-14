@@ -27,7 +27,7 @@ function thaiLines(): { at: string; line: string }[] {
       if (!thai.test(line) || /human-ok/i.test(line)) return;
       out.push({ at: `${name}:${i + 1}`, line: line.trim().slice(0, 110) });
     });
-  for (const f of files(ROOT)) read(f, relative(ROOT, f));
+  for (const f of files(ROOT)) read(f, relative(ROOT, f).replaceAll("\\", "/"));
   read(join(ROOT, "../../crates/editor-core/src/words.rs"), "words.rs");
   return out;
 }
