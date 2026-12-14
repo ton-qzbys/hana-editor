@@ -557,6 +557,7 @@ mod tests {
         g(r, &["config", "user.email", "t@example.com"]);
         g(r, &["config", "user.name", "Tester"]);
         g(r, &["config", "commit.gpgsign", "false"]);
+        g(r, &["config", "core.autocrlf", "false"]); // Git for Windows turns it on system-wide
         write(r, "a.txt", "one\ntwo\nthree\n");
         commit_all(r, "first");
         write(r, "b.txt", "b\n");
